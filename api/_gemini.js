@@ -73,7 +73,7 @@ export function toGeminiParts(blocks) {
 }
 
 // Asks Gemini for JSON that follows `schema`. Returns { data, costMicro }.
-export async function geminiJSON(parts, schema, maxTokens, deadlineMs = 55_000) {
+export async function geminiJSON(parts, schema, maxTokens, deadlineMs = 40_000) {
   const contents = [{ role: "user", parts }];
   const signal = AbortSignal.timeout(deadlineMs); // one deadline for all the models together
   let data, lastErr;

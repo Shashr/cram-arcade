@@ -55,7 +55,7 @@ const BOARD_ITEM = {
       type: "array",
       description: `For sketch: 2-18 shapes on a canvas 100 wide and 60 tall (x goes right, y goes DOWN, so y=0 is the top). Leave a margin of 4.
 Shape types and their fields:
-- line / arrow: from (x,y) to (x2,y2). arrow has a head at (x2,y2). Optional dashed.
+- line / arrow: from (x,y) to (x2,y2); always give all four numbers. arrow has a head at (x2,y2). Optional dashed.
 - curve: a smooth line through 3-8 points [{x,y}]; set arrow true for a head at the last point (field lines, paths, graph lines).
 - circle: centre (x,y), radius r. rect: top-left (x,y), size w × h.
 - coil: a coil of wire / solenoid / spring from (x,y) to (x2,y2) with turns loops (4-12).
@@ -88,7 +88,7 @@ color: ink (default), blue, red, green or orange. Use red for N / positive / cur
       type: "array",
       description: `For scene3d: 3-14 parts in 3D space from -10 to 10 on each axis: x to the right, y UP, z toward the student. The scene turns slowly and the student can drag it.
 Part types and their fields:
-- line / arrow: from (x,y,z) to (x2,y2,z2). arrow has a head at the end (current, force, field, velocity vectors).
+- line / arrow: from (x,y,z) to (x2,y2,z2); always give all six numbers. arrow has a head at the end (current, force, field, velocity vectors). A wire must be long enough to pass through the middle of every ring around it (e.g. y from -9 to 9).
 - ring: a circle centred at (x,y,z) with radius r, lying flat around the axis "x", "y" or "z" (e.g. a field line around a wire that runs along that axis). arrow true adds arrowheads going round by the right-hand rule about that axis; reverse true for the other way.
 - helix: a coil / solenoid centred at (x,y,z) along axis, length w, radius r, turns loops.
 - box: a block centred at (x,y,z) with size w (along x), h (along y), d (along z). magnet true makes it a bar magnet along axis, with its N half on the + side.
@@ -186,6 +186,8 @@ right-hand rule, forces, circuits, waves, cells, the solar system, angles and sh
 (axes plus a curve). In a science or math lesson, at least a third of the steps should have a sketch,
 with labels on the important parts. Draw it accurately: place shapes so they don't overlap
 by accident, keep labels next to what they name, and keep everything inside the 100 × 60 canvas.
+In 3D, parts that touch must share coordinates: a wire runs right through the centre of its
+rings, a field line starts and ends at the magnet's poles.
 Use a diagram for a process, cycle or cause and effect; compare for differences; formula for any
 equation; and a worked example with numbers for math and science. Use plain, friendly language.
 Keep everything accurate and appropriate for a school classroom. If a request isn't something a
@@ -287,6 +289,12 @@ function cleanPart(raw) {
   if (text) p.text = text;
   if (COLORS.has(raw.color) && raw.color !== "ink") p.color = raw.color;
   for (const k of ["arrow", "reverse", "magnet"]) if (raw[k] === true) p[k] = true;
+  // A line given as two points instead of an end point.
+  if ((p.type === "line" || p.type === "arrow") && p.x2 === undefined && p.y2 === undefined && p.z2 === undefined && p.points?.length >= 2) {
+    Object.assign(p, p.points[0], { x2: p.points.at(-1).x, y2: p.points.at(-1).y, z2: p.points.at(-1).z });
+    delete p.points;
+  }
+  if ((p.type === "line" || p.type === "arrow") && [p.x2, p.y2, p.z2].every((v) => v === undefined)) return null;
   if (p.type === "label" && !p.text) return null;
   if (p.type === "curve" && (!p.points || p.points.length < 2)) return null;
   return p;
@@ -312,6 +320,10 @@ function cleanShape(raw) {
   if (text) s.text = text;
   if (COLORS.has(raw.color) && raw.color !== "ink") s.color = raw.color;
   for (const k of ["dashed", "arrow", "cw"]) if (raw[k] === true) s[k] = true;
+  if ((s.type === "line" || s.type === "arrow") && s.x2 === undefined && s.y2 === undefined && s.points?.length >= 2) {
+    Object.assign(s, s.points[0], { x2: s.points.at(-1).x, y2: s.points.at(-1).y });
+    delete s.points;
+  }
   if (s.type === "label" && !s.text) return null;
   if (s.type === "curve" && (!s.points || s.points.length < 2)) return null;
   return s;
@@ -359,7 +371,7 @@ export function parseLesson(data) {
 // difference. Any failure returns null and the caller uses Claude instead.
 // Gemini gets this long to write a lesson; after that Claude takes over, with time to spare
 // before the function's own limit (vercel.json), so the student always gets a lesson.
-const GEMINI_LESSON_DEADLINE_MS = Number(process.env.GEMINI_DEADLINE_MS) || 55_000;
+const GEMINI_LESSON_DEADLINE_MS = Number(process.env.GEMINI_DEADLINE_MS) || 40_000;
 async function askGemini(parts, schema, maxTokens, parse, deadlineMs) {
   try {
     const g = await geminiJSON([...parts], schema, maxTokens, deadlineMs);
