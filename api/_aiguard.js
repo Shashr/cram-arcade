@@ -26,8 +26,8 @@ export const LIMITS = {
   perNetworkDay: num("AI_DAILY_PER_NETWORK", 60),
   perNetworkMinute: num("AI_PER_MINUTE_PER_NETWORK", 12),
   perDay: num("AI_DAILY_TOTAL", 300),
-  dailyBudget: num("AI_DAILY_BUDGET_USD", 2), // dollars per day, across everyone
-  monthlyBudget: num("AI_MONTHLY_BUDGET_USD", 30), // dollars per month, across everyone
+  dailyBudget: num("AI_DAILY_BUDGET_USD", 0.5), // dollars per day, across everyone
+  monthlyBudget: num("AI_MONTHLY_BUDGET_USD", 4), // dollars per month, across everyone
   priceIn: num("AI_PRICE_IN_PER_M", 0.1), // dollars per million input tokens
   priceOut: num("AI_PRICE_OUT_PER_M", 0.5), // dollars per million output tokens
   // Questions asked during a lesson are small, so they have their own, bigger allowance

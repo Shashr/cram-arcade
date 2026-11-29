@@ -14,10 +14,10 @@ import { LIMITS, AI_ENABLED, QUESTIONS, costMicro, originAllowed, clientIp, whoI
 import { fileBlocks, UserError, setsForMaterial } from "./generate.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5"; // quick answers to questions, and the backup for lessons
-// Lessons are written by a stronger model: it draws more accurately and covers topics better,
-// at about 20 times the price (roughly 5-10 cents a lesson). Set LESSON_MODEL to the same
-// value as CLAUDE_MODEL to go back to the cheap one.
-const LESSON_MODEL = process.env.LESSON_MODEL || "claude-sonnet-5-5";
+// Lessons can be written by a stronger model by setting LESSON_MODEL (e.g. claude-sonnet-5-5).
+// It was tried and took over 85 seconds a lesson (and costs about 20 times more), so the
+// default is the quick model. It would need lessons to stream in step by step first.
+const LESSON_MODEL = process.env.LESSON_MODEL || MODEL;
 const LESSON_PRICE = { in: Number(process.env.LESSON_PRICE_IN_PER_M) || 2, out: Number(process.env.LESSON_PRICE_OUT_PER_M) || 10 }; // dollars per million tokens
 const lessonCostMicro = (tokensIn, tokensOut) => (LESSON_MODEL === MODEL ? costMicro(tokensIn, tokensOut) : Math.ceil(tokensIn * LESSON_PRICE.in + tokensOut * LESSON_PRICE.out));
 const API = process.env.ANTHROPIC_API_URL || "https://api.anthropic.com";
