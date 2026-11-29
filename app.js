@@ -277,14 +277,11 @@ document.addEventListener("click", (e) => {
 });
 $("brand-home")?.addEventListener("click", (e) => { e.preventDefault(); goPage("home"); });
 
-// The note under the notes box says exactly where the notes go, for this screen and age.
-async function renderFormNote() {
+// The note under the notes box says exactly where the notes go, for this screen.
+function renderFormNote() {
   const note = $("form-note");
-  const gemini = currentPage === "learn" && safeGet("cram-age") === "adult" && Boolean((await getConfig()).gemini);
-  const where = gemini
-    ? "Because you're 18 or older, your notes and files go to Google's Gemini to plan the lesson. On Google's free tier, Google may use them to improve its products and people may review them, so"
-    : `Your notes and files are sent to Anthropic's Claude to ${currentPage === "learn" ? "plan your lesson" : "make the set"}, and Cram Arcade doesn't keep them.`;
-  note.replaceChildren(document.createTextNode(`${where}${gemini ? " don't" : " Don't"} include passwords or private details. `));
+  const where = `Your notes and files are sent to Anthropic's Claude to ${currentPage === "learn" ? "plan your lesson" : "make the set"}, and Cram Arcade doesn't keep them.`;
+  note.replaceChildren(document.createTextNode(`${where} Don't include passwords or private details. `));
   const a = document.createElement("a");
   a.href = "privacy.html";
   a.textContent = "Privacy Policy";
@@ -302,7 +299,7 @@ function renderHome() {
   $("recent-list").replaceChildren(...recent.map(setCard));
 }
 document.querySelectorAll(".quick-game").forEach((b) => b.addEventListener("click", () => { goStudy(b.dataset.game); fx.play("click"); }));
-$("continue-lesson").addEventListener("click", () => { if (state.set?.lesson) { unlockAudio(); openLesson(state.set.lesson); } });
+$("continue-lesson").addEventListener("click", () => { if (state.set?.lesson) { openLesson(state.set.lesson); } });
 
 // A small card for a saved set (Home's recent sets and Learn's lessons).
 function setCard(s) {
@@ -311,7 +308,7 @@ function setCard(s) {
   b.append(el("span", "set-card-title", s.title), el("span", "set-card-meta", s.lesson ? `Lesson, ${s.cards.length} cards` : `${s.cards.length} cards`));
   b.addEventListener("click", () => {
     loadSet(s, s.kind);
-    if (s.lesson && currentPage === "learn") { unlockAudio(); openLesson(s.lesson); return; }
+    if (s.lesson && currentPage === "learn") { openLesson(s.lesson); return; }
     goStudy("cards");
     fx.play("click");
   });
@@ -4378,64 +4375,11 @@ const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
 try { lesson.voiceOn = safeGet("cram-lesson-voice") !== "off"; } catch { /* default on */ }
 
 // ----- The teacher's voice -----
-// 18 or older (and the site has Gemini): Google's natural, expressive voices, one line at a
-// time, with the next line fetched while this one plays. Everyone else, or if that fails:
-// the device's own voice, picking the most natural one it has and reading sentence by
-// sentence with small changes in pitch and pace so it doesn't sound flat.
+// The device's own voice, picking the most natural one it has (the student can choose) and
+// reading sentence by sentence with small changes in pitch and pace so it doesn't sound flat.
 const VOICE_PICK_KEY = "cram-lesson-voice-name";
-const voiceState = { gemini: null, failed: false, clips: new Map(), audio: null };
-async function geminiVoiceOn() {
-  if (!isAdult() || voiceState.failed) return false;
-  const cfg = await getConfig();
-  voiceState.gemini = cfg.gemini || null;
-  const pick = safeGet(VOICE_PICK_KEY) || "";
-  return Boolean(voiceState.gemini) && !pick.startsWith("device:");
-}
-function geminiVoiceName() {
-  const pick = safeGet(VOICE_PICK_KEY) || "";
-  const voices = voiceState.gemini?.voices || {};
-  return pick.startsWith("gemini:") && voices[pick.slice(7)] ? pick.slice(7) : voiceState.gemini?.defaultVoice;
-}
-// Gets (and remembers) the audio for one line. Returns a blob: URL.
-function geminiClip(text) {
-  const key = `${geminiVoiceName()}|${text}`;
-  if (!voiceState.clips.has(key)) {
-    const job = (async () => {
-      const ctrl = new AbortController();
-      const timer = setTimeout(() => ctrl.abort(), 20000);
-      try {
-        const res = await fetch(API + "/api/voice", {
-          method: "POST", headers: aiHeaders(true), signal: ctrl.signal,
-          body: JSON.stringify({ text, voice: geminiVoiceName(), device: DEVICE_ID, adult: true }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.audio) throw new Error(data.error || "No audio");
-        const bytes = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0));
-        return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
-      } finally { clearTimeout(timer); }
-    })();
-    job.catch(() => voiceState.clips.delete(key));
-    voiceState.clips.set(key, job);
-  }
-  return voiceState.clips.get(key);
-}
-// Safari only lets audio play right after a tap. Tapping to start or replay a lesson plays a
-// moment of silence on one shared player, which then stays allowed for the teacher's voice.
-function unlockAudio() {
-  voiceState.player ||= new Audio();
-  try {
-    const rate = 8000, n = 400, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
-    const str = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
-    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
-    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
-    v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
-    voiceState.player.src = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
-    voiceState.player.play().catch(() => {});
-  } catch { /* nothing to unlock */ }
-}
 function stopVoice() {
   if (synth) synth.cancel();
-  if (voiceState.audio) { voiceState.audio.pause(); voiceState.audio = null; }
   $("teacher").classList.remove("talking");
 }
 
@@ -4483,31 +4427,9 @@ async function sayAloud(text, token, upcoming) {
   const words = text.split(/\s+/).length;
   const readTime = Math.max(2600, words * 360);
   const teacher = $("teacher");
-  if (!lesson.voiceOn || (!synth && !(await geminiVoiceOn()))) { await new Promise((r) => setTimeout(r, readTime)); return; }
+  if (!lesson.voiceOn || !synth) { await new Promise((r) => setTimeout(r, readTime)); return; }
   teacher.classList.add("talking");
   try {
-    if (await geminiVoiceOn()) {
-      try {
-        const url = await geminiClip(text);
-        if (upcoming) geminiClip(upcoming).catch(() => {}); // fetch the next line while this one plays
-        if (token !== lesson.token) return;
-        await new Promise((resolve) => {
-          const audio = voiceState.player || new Audio();
-          audio.src = url;
-          voiceState.audio = audio;
-          audio.onended = resolve;
-          audio.onerror = resolve;
-          audio.onpause = resolve;
-          audio.play().catch(resolve);
-        });
-        return;
-      } catch (err) {
-        voiceState.failed = true; // use the device voice for the rest of this visit
-        $("lesson-status").textContent = "The natural voice isn't available right now, so your device's voice is reading instead.";
-        renderVoicePicker();
-      }
-    }
-    if (!synth) { await new Promise((r) => setTimeout(r, readTime)); return; }
     // Some browsers never fire "end"; never get stuck waiting.
     await Promise.race([speakDevice(text, token), new Promise((r) => setTimeout(r, words * 650 + 5000))]);
   } finally {
@@ -4515,19 +4437,15 @@ async function sayAloud(text, token, upcoming) {
   }
 }
 
-// The voice menu in the lesson: Gemini's voices (18+) and the device's own.
-async function renderVoicePicker() {
+// The voice menu in the lesson: the device's best voices.
+function renderVoicePicker() {
   const sel = $("lesson-voice-pick");
   if (!sel) return;
-  const gem = (await geminiVoiceOn().catch(() => false)) || (isAdult() && voiceState.gemini && !voiceState.failed);
   const options = [];
-  if (isAdult() && voiceState.gemini && !voiceState.failed) {
-    for (const [name, mood] of Object.entries(voiceState.gemini.voices)) options.push([`gemini:${name}`, `${name} (${mood.toLowerCase()})`]);
-  }
-  for (const v of deviceVoices().slice(0, 8)) options.push([`device:${v.name}`, `${v.name.replace(/^(Microsoft|Google) /, "").replace(/ Online \(Natural\).*$/, " (natural)")} · device`]);
+  for (const v of deviceVoices().slice(0, 8)) options.push([`device:${v.name}`, v.name.replace(/^(Microsoft|Google) /, "").replace(/ Online \(Natural\).*$/, " (natural)")]);
   sel.replaceChildren(...options.map(([value, label]) => { const o = document.createElement("option"); o.value = value; o.textContent = label; return o; }));
   const saved = safeGet(VOICE_PICK_KEY);
-  sel.value = options.some(([v]) => v === saved) ? saved : (gem ? `gemini:${voiceState.gemini.defaultVoice}` : options[0]?.[0] || "");
+  sel.value = options.some(([v]) => v === saved) ? saved : options[0]?.[0] || "";
   sel.hidden = options.length < 2;
 }
 if (synth) synth.addEventListener?.("voiceschanged", () => renderVoicePicker());
@@ -5300,8 +5218,7 @@ function showLessonCheck() {
 // ----- Controls -----
 $("lesson-play").addEventListener("click", () => {
   if (!lesson.data) return;
-  unlockAudio();
-  if (lesson.finished) { setPlaying(true); goToStep(0); return; }
+    if (lesson.finished) { setPlaying(true); goToStep(0); return; }
   if (lesson.playing) { setPlaying(false); return; }
   setPlaying(true);
   goToStep(lesson.i < 0 ? 0 : lesson.i);
@@ -5354,7 +5271,7 @@ $("lesson-ask").addEventListener("submit", async (e) => {
   try {
     const res = await fetch(API + "/api/lesson", {
       method: "POST", headers: aiHeaders(true),
-      body: JSON.stringify({ action: "ask", question, lesson: lessonContext(), device: DEVICE_ID, adult: isAdult() }),
+      body: JSON.stringify({ action: "ask", question, lesson: lessonContext(), device: DEVICE_ID }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "The teacher couldn't answer. Try again.");
@@ -5424,11 +5341,10 @@ $("teach-btn").addEventListener("click", async () => {
     : "Your teacher is planning the lesson. This takes about 15 seconds.";
   // Unlock speech and audio on this click, so the teacher can talk once the lesson arrives.
   if (synth && lesson.voiceOn) { try { synth.speak(new SpeechSynthesisUtterance("")); } catch { /* ignore */ } }
-  unlockAudio();
-  try {
+    try {
     const res = await fetch(API + "/api/lesson", {
       method: "POST", headers: aiHeaders(true),
-      body: JSON.stringify({ action: "start", text, device: DEVICE_ID, adult: isAdult(), files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+      body: JSON.stringify({ action: "start", text, device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
     });
     const data = await res.json().catch(() => ({}));
     setAiLimit(data);
@@ -5451,7 +5367,7 @@ $("teach-btn").addEventListener("click", async () => {
     renderAiLimit();
   }
 });
-$("replay-lesson").addEventListener("click", () => { if (state.set?.lesson) { unlockAudio(); openLesson(state.set.lesson); } });
+$("replay-lesson").addEventListener("click", () => { if (state.set?.lesson) { openLesson(state.set.lesson); } });
 
 /* ---------- Installable app ----------
    The service worker (sw.js) lets the app open offline. On Android/Chrome, the browser
@@ -5570,12 +5486,10 @@ loadSet(EXAMPLE_SET, "example");
 renderSaved();
 
 /* ---------- First-visit tour ----------
-   The first time someone opens Cram Arcade, it asks their age (adults' AI teacher uses
-   Google Gemini, under-18s' uses Claude), then walks through the main features: everything
+   The first time someone opens Cram Arcade, a welcome card offers a tour of the main
+   features: everything
    goes dark except the one being explained, with a card beside it. It can be skipped at any
    point and replayed from the account panel. */
-const AGE_KEY = "cram-age"; // "adult" or "teen", kept on this device only
-const isAdult = () => safeGet(AGE_KEY) === "adult";
 const TOUR_STEPS = [
   { target: ".hud", title: "Your player card", text: "Every game earns tickets, and tickets level you up. Press Play to jump straight into a boss battle." },
   { target: "#mode-learn", title: "Learn it with the AI teacher", text: "Type, say or upload what you need to learn. The teacher explains it out loud on a whiteboard, and you can ask questions anytime." },
@@ -5589,7 +5503,7 @@ const TOUR_STEPS = [
 ];
 const tour = { i: -1, layer: null, spot: null, card: null };
 
-function startTour({ askAge = !safeGet(AGE_KEY) } = {}) {
+function startTour({ welcome = true } = {}) {
   if (tour.layer) return;
   goPage("home");
   document.querySelectorAll("dialog[open]").forEach((d) => d.close());
@@ -5607,7 +5521,7 @@ function startTour({ askAge = !safeGet(AGE_KEY) } = {}) {
   Object.assign(tour, { layer, spot, card });
   addEventListener("resize", placeTour);
   addEventListener("keydown", tourKeys, true);
-  if (askAge) showAgeStep(); else showTourStep(0);
+  if (welcome) showWelcome(); else showTourStep(0);
 }
 
 function endTour() {
@@ -5624,31 +5538,29 @@ function endTour() {
 function tourKeys(e) {
   if (!tour.layer) return;
   if (e.key === "Escape") { e.preventDefault(); endTour(); }
-  if (tour.i < 0) return; // the age question needs an answer
+  if (tour.i < 0) return; // the welcome card has its own buttons
   if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); showTourStep(tour.i + 1); }
   if (e.key === "ArrowLeft") { e.preventDefault(); showTourStep(tour.i - 1); }
 }
 
-function showAgeStep() {
+function showWelcome() {
   tour.i = -1;
   tour.spot.classList.add("none");
   tour.card.className = "tour-card center";
   tour.card.replaceChildren();
   const h = el("h2", "tour-title", "Welcome to Cram Arcade!");
   h.id = "tour-title";
-  const p = el("p", "", "Turn your notes into games, lessons and quizzes. First, one quick question so we can set up your AI teacher:");
-  const q = el("p", "tour-q", "Are you 18 or older?");
+  const p = el("p", "", "Turn your notes into games, lessons and quizzes. Want a quick look around?");
   const row = el("div", "tour-age");
-  const adult = el("button", "btn btn-primary", "Yes, I'm 18 or older");
-  const teen = el("button", "btn", "No, I'm under 18");
-  adult.type = teen.type = "button";
-  const pick = (age) => { safeSet(AGE_KEY, age); fx.play("click"); showTourStep(0); };
-  adult.addEventListener("click", () => pick("adult"));
-  teen.addEventListener("click", () => pick("teen"));
-  row.append(adult, teen);
-  const note = el("p", "tour-small", "18 or older: the AI teacher uses Google's Gemini, with natural voices. Under 18: it uses Anthropic's Claude. You can change this later in your account panel.");
-  tour.card.append(h, p, q, row, note);
+  const go = el("button", "btn btn-primary", "Show me around");
+  const skip = el("button", "btn", "Skip");
+  go.type = skip.type = "button";
+  go.addEventListener("click", () => { fx.play("click"); showTourStep(0); });
+  skip.addEventListener("click", endTour);
+  row.append(go, skip);
+  tour.card.append(h, p, row);
   tour.card.focus();
+  go.focus({ preventScroll: true });
 }
 
 function showTourStep(i) {
@@ -5681,28 +5593,13 @@ function showTourStep(i) {
   next.focus({ preventScroll: true });
 }
 
-// Account panel extras: the age setting (which AI teacher you get) and replaying the tour.
+// Account panel extras: replaying the tour.
 function renderAccountSettings() {
   const box = $("account-settings");
   box.replaceChildren();
-  box.append(el("h3", "sheet-sub", "AI teacher"));
-  const age = safeGet(AGE_KEY);
-  box.append(el("p", "small", age === "adult"
-    ? "You said you're 18 or older, so your AI teacher uses Google's Gemini with a natural voice."
-    : age === "teen" ? "You said you're under 18, so your AI teacher uses Anthropic's Claude." : "Tell us your age to set up your AI teacher."));
-  const row = el("div", "maker-row");
-  const adult = el("button", "btn btn-small", "I'm 18 or older");
-  const teen = el("button", "btn btn-small", "I'm under 18");
-  adult.type = teen.type = "button";
-  adult.setAttribute("aria-pressed", String(age === "adult"));
-  teen.setAttribute("aria-pressed", String(age === "teen"));
-  adult.addEventListener("click", () => { safeSet(AGE_KEY, "adult"); renderAccountSettings(); });
-  teen.addEventListener("click", () => { safeSet(AGE_KEY, "teen"); renderAccountSettings(); });
-  row.append(adult, teen);
-  box.append(row);
   const replay = el("button", "link-btn", "Show the tour again");
   replay.type = "button";
-  replay.addEventListener("click", () => { $("account").close(); startTour({ askAge: false }); });
+  replay.addEventListener("click", () => { $("account").close(); startTour({ welcome: false }); });
   box.append(replay);
 }
 

@@ -74,9 +74,6 @@
       "maxDuration": 60
     },
     "api/lesson.js": {
-      "maxDuration": 120
-    },
-    "api/voice.js": {
       "maxDuration": 60
     }
   }

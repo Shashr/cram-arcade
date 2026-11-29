@@ -11,10 +11,10 @@ const browser = await chromium.launch();
 let failed = 0;
 const pageErrors = [];
 
-async function newPage(width = 1200, { tourDone = true, age = "teen" } = {}) {
+async function newPage(width = 1200, { tourDone = true } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   // Skip the first-visit tour (it has its own test) unless asked.
-  await page.addInitScript(([done, a]) => { if (done) localStorage.setItem("cram-tour-done", "yes"); if (a) localStorage.setItem("cram-age", a); }, [tourDone, age]);
+  await page.addInitScript((done) => { if (done) localStorage.setItem("cram-tour-done", "yes"); }, tourDone);
   page.on("pageerror", (e) => pageErrors.push(e.message));
   page.on("console", (m) => { if (/Content Security Policy|Refused to/.test(m.text())) pageErrors.push(m.text()); });
   await page.route("**/accounts.google.com/**", (r) => r.abort()); // no real Google in tests
@@ -37,10 +37,10 @@ await step("home page loads with its security headers and fonts", async () => {
   check(fonts >= 2, `only ${fonts} fonts loaded`);
 });
 
-await step("first visit: the tour asks your age, then walks through every feature", async () => {
-  const t = await newPage(1200, { tourDone: false, age: null });
+await step("first visit: a welcome card, then the tour walks through every feature", async () => {
+  const t = await newPage(1200, { tourDone: false });
   await t.waitForSelector(".tour-card.center", { timeout: 3000 });
-  await t.click(".tour-age .btn:not(.btn-primary)");
+  await t.click(".tour-age .btn-primary");
   let steps = 0;
   while (await t.$(".tour-layer")) {
     const spot = await t.$eval(".tour-spot", (e) => e.getBoundingClientRect().width);
@@ -49,7 +49,6 @@ await step("first visit: the tour asks your age, then walks through every featur
     steps++;
     if (steps > 15) throw new Error("tour never ended");
   }
-  check(await t.evaluate(() => localStorage.getItem("cram-age")) === "teen", "age not saved");
   await t.reload(); await t.waitForTimeout(1200);
   check(!(await t.$(".tour-layer")), "tour came back on the second visit");
   await t.close();
@@ -77,7 +76,7 @@ await step("make a study set with AI (fake AI)", async () => {
   return await p.textContent("#status");
 });
 
-await step("AI lesson (under 18, Claude): the whiteboard teaches, answers a question, and saves a set", async () => {
+await step("AI lesson: the whiteboard teaches, answers a question, and saves a set", async () => {
   await p.evaluate(() => { lesson.voiceOn = false; goPage("learn"); });
   check(await p.isVisible("#teach-btn") && !(await p.isVisible("#make-btn")), "Learn screen shows the wrong button");
   await p.fill("#source", "photosynthesis");
@@ -114,24 +113,6 @@ await step("AI lesson (under 18, Claude): the whiteboard teaches, answers a ques
   await p.click("#lesson .sheet-close");
   check((await p.textContent("#lessons-list")).includes("Photosynthesis"), "the lesson isn't in Your lessons");
   check(await p.evaluate(() => savedSets()[0].kind === "lesson" && !!savedSets()[0].lesson), "lesson wasn't saved as a set");
-  check(!(await p.evaluate(() => savedSets()[0].title)).includes("Gemini"), "an under-18 lesson used Gemini");
-});
-
-await step("AI lesson (18+, Gemini): Gemini teaches and reads it aloud", async () => {
-  const a = await newPage(1200, { age: "adult" });
-  const before = stack.geminiCalls.length;
-  await a.evaluate(() => goPage("learn"));
-  await a.fill("#source", "photosynthesis");
-  await a.click("#teach-btn");
-  await a.waitForSelector("#lesson[open]", { timeout: 10000 });
-  await a.waitForFunction(() => voiceState.clips.size > 0, null, { timeout: 8000 });
-  check((await a.textContent("#lesson-title")).includes("Gemini"), "18+ lesson wasn't written by Gemini");
-  const voices = await a.$$eval("#lesson-voice-pick option", (o) => o.map((x) => x.value));
-  check(voices.some((v) => v.startsWith("gemini:")), "no Gemini voices in the voice menu");
-  await a.click("#lesson .sheet-close");
-  await a.close();
-  check(stack.geminiCalls.slice(before).some((c) => c.url.includes("/gemini-3.6-flash:")), "didn't move on to the next Gemini model when the first was busy");
-  return `${stack.geminiCalls.length - before} Gemini calls, busy model skipped`;
 });
 
 await step("flashcards open with the new set", async () => {

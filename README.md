@@ -40,10 +40,6 @@ you're studying now, your tests and recent sets. **Learn**, **Create**, **Librar
   to turn**, all drawn stroke by stroke in time with the voice. Ask questions by typing or speaking, and the teacher answers on the board.
   It ends with check questions for tickets, and is saved as a study set you can replay or
   play as games.
-- **Two AI teachers by age.** The app asks once whether you're 18 or older. Adults get
-  Google's Gemini, with natural, expressive voices; under-18s get Claude (Gemini's terms don't
-  allow under-18s) and the most natural voice their device has. If Gemini isn't available,
-  lessons quietly fall back to Claude. Questions during a lesson always go to Claude, which answers in a few seconds.
 
 **Studying it**
 - **Flashcards** you can flip, shuffle and sort into "got it" and "still learning".

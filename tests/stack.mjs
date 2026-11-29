@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { startFakeClaude, startFakeGoogle, startFakeGemini } from "./fake-services.mjs";
+import { startFakeClaude, startFakeGoogle } from "./fake-services.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -16,7 +16,6 @@ export async function startStack({ port = 3000, quiet = false } = {}) {
   if (taken) throw new Error(`Something is already running on port ${port}. Stop it (or close the other terminal) and try again.`);
   const ai = await startFakeClaude(port + 99);
   const google = await startFakeGoogle(port + 98, "test-client");
-  const gemini = await startFakeGemini(port + 97);
   const env = {
     ...process.env,
     PORT: String(port),
@@ -25,8 +24,6 @@ export async function startStack({ port = 3000, quiet = false } = {}) {
     GOOGLE_CLIENT_ID: "test-client",
     GOOGLE_TOKENINFO_URL: `http://localhost:${port + 98}/tokeninfo`,
     SESSION_SECRET: "local-test-secret",
-    GEMINI_API_KEY: "fake-gemini-key",
-    GEMINI_API_URL: `http://localhost:${port + 97}`,
     // No database settings, so accounts, crews and classes use memory ("test mode").
     KV_REST_API_URL: "", KV_REST_API_TOKEN: "", UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
   };
@@ -36,8 +33,8 @@ export async function startStack({ port = 3000, quiet = false } = {}) {
     try { if ((await fetch(`http://localhost:${port}/api/config`)).ok) break; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
-  const stop = () => { app.kill(); ai.server.close(); google.server.close(); gemini.server.close(); };
-  return { url: `http://localhost:${port}`, aiCalls: ai.calls, geminiCalls: gemini.calls, stop };
+  const stop = () => { app.kill(); ai.server.close(); google.server.close(); };
+  return { url: `http://localhost:${port}`, aiCalls: ai.calls, stop };
 }
 
 // `node tests/stack.mjs` (npm run dev): keep it running until you press Ctrl+C.

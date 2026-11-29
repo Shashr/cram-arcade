@@ -60,33 +60,6 @@ export function startFakeClaude(port) {
   return new Promise((resolve) => server.listen(port, () => resolve({ server, calls })));
 }
 
-// Fake Gemini: lessons and answers as JSON (titles end in "(Gemini)" so tests can tell who
-// taught), and a short tone as raw PCM audio for the voice.
-export function startFakeGemini(port) {
-  const calls = [];
-  const server = http.createServer(async (req, res) => {
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    const request = JSON.parse(body || "{}");
-    calls.push({ url: req.url, key: req.headers["x-goog-api-key"] });
-    res.setHeader("content-type", "application/json");
-    // Text containing GEMFAIL makes "Gemini" fail, to test falling back to Claude.
-    if (body.includes("GEMFAIL")) { res.statusCode = 500; return res.end(JSON.stringify({ error: { message: "test failure" } })); }
-    if (request.generationConfig?.responseModalities?.includes("AUDIO")) {
-      const pcm = Buffer.alloc(24000 * 2 * 0.4);
-      for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 8) * 3000), i * 2);
-      return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "audio/L16;codec=pcm;rate=24000", data: pcm.toString("base64") } }] } }], usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 10 } }));
-    }
-    // The main text model is always "busy", like a free-tier demand spike, so the tests prove
-    // lessons move on to the next Gemini model instead of falling back to Claude.
-    if (req.url.includes("/gemini-3.8-flash:")) { res.statusCode = 503; return res.end(JSON.stringify({ error: { code: 503, message: "This model is currently experiencing high demand.", status: "UNAVAILABLE" } })); }
-    const schema = request.generationConfig?.responseJsonSchema || request.generationConfig?.responseFormat?.text?.schema || {};
-    const out = schema.properties?.cards ? { ...FAKE_LESSON, title: "Photosynthesis (Gemini)" } : FAKE_ANSWER;
-    res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 1200 } }));
-  });
-  return new Promise((resolve) => server.listen(port, () => resolve({ server, calls })));
-}
-
 export function startFakeGoogle(port, clientId) {
   const server = http.createServer((req, res) => {
     const token = new URL(req.url, "http://x").searchParams.get("id_token") || "";

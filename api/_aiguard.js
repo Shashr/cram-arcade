@@ -37,16 +37,10 @@ export const LIMITS = {
   questionsPerNetworkDay: num("AI_DAILY_QUESTIONS_PER_NETWORK", 200),
   questionsPerNetworkMinute: num("AI_QUESTIONS_PER_MINUTE_PER_NETWORK", 30),
   questionsPerDay: num("AI_DAILY_QUESTIONS_TOTAL", 1000),
-  // Lines read aloud by Gemini's voice (18+ only). A lesson is about 10-16 lines.
-  voicePerPerson: num("AI_DAILY_VOICE_PER_PERSON", 160),
-  voicePerNetworkDay: num("AI_DAILY_VOICE_PER_NETWORK", 1200),
-  voicePerNetworkMinute: num("AI_VOICE_PER_MINUTE_PER_NETWORK", 60),
-  voicePerDay: num("AI_DAILY_VOICE_TOTAL", 8000),
 };
 // Which set of counters a request uses: AI sets and lessons, or lesson questions.
 const SETS = { prefix: "", minute: () => LIMITS.perNetworkMinute, ipDay: () => LIMITS.perNetworkDay, all: () => LIMITS.perDay };
 export const QUESTIONS = { prefix: "q:", minute: () => LIMITS.questionsPerNetworkMinute, ipDay: () => LIMITS.questionsPerNetworkDay, all: () => LIMITS.questionsPerDay };
-export const VOICE = { prefix: "v:", minute: () => LIMITS.voicePerNetworkMinute, ipDay: () => LIMITS.voicePerNetworkDay, all: () => LIMITS.voicePerDay };
 export const AI_ENABLED = process.env.AI_ENABLED !== "false"; // emergency off switch
 
 const MICRO = 1_000_000; // budgets are stored in millionths of a dollar (whole numbers)
@@ -102,10 +96,6 @@ export function questionsWho(who) {
   return { ...who, limit, counters: who.counters.map(([key]) => [`q:${key}`, limit]) };
 }
 
-// The same person, counted against the read-aloud allowance.
-export function voiceWho(who) {
-  return { ...who, limit: LIMITS.voicePerPerson, counters: who.counters.map(([key]) => [`v:${key}`, LIMITS.voicePerPerson]) };
-}
 
 export async function usageFor(who) {
   const counts = await db.hgetall(dayKey());
