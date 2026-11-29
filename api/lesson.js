@@ -20,7 +20,7 @@ const MAX_QUESTION = 500;
 const MAX_CONTEXT = 6000;
 const MAX_FILE_TOKENS = 60_000;
 const PROMPT_TOKENS = 1200;
-const LESSON_OUTPUT_TOKENS = 9000;
+const LESSON_OUTPUT_TOKENS = 14000;
 const ANSWER_OUTPUT_TOKENS = 3000;
 const ATTEMPTS = 2;
 
@@ -32,10 +32,10 @@ const BOARD_ITEM = {
   properties: {
     kind: {
       type: "string",
-      enum: ["title", "text", "bullets", "formula", "sketch", "scene3d", "diagram", "compare", "note"],
-      description: "scene3d: a 3D model the student can turn around (fields around wires and coils, current loops, F/B/I at right angles in the motor effect, vectors, 3D shapes, molecules). sketch: a flat drawing made of shapes (magnets, fields, forces, circuits, graphs, cells, geometry, anything physical). title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows. compare: two columns side by side. note: a highlighted tip, warning or memory trick.",
+      enum: ["title", "text", "bullets", "formula", "sketch", "scene3d", "diagram", "compare", "analogy", "note"],
+      description: "scene3d: a 3D model the student can turn around (fields around wires and coils, current loops, F/B/I at right angles in the motor effect, vectors, 3D shapes, molecules). sketch: a flat drawing made of shapes (magnets, fields, forces, circuits, graphs, cells, geometry, anything physical). title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows, ONLY for a process, cycle or chain of causes, never for a physical thing. compare: two columns side by side. analogy: an everyday comparison that makes the idea click ('The nucleus is like the school office: it holds the instructions'). note: a highlighted tip, warning or memory trick.",
     },
-    text: { type: "string", description: "For title, text, formula and note (and an optional short caption under a sketch). Keep it short: a whiteboard, not a textbook." },
+    text: { type: "string", description: "For title, text, formula, analogy and note (and an optional short caption under a sketch). Keep it short: a whiteboard, not a textbook." },
     items: { type: "array", items: { type: "string" }, description: "For bullets: 2-5 points of a few words each." },
     nodes: {
       type: "array",
@@ -48,10 +48,14 @@ const BOARD_ITEM = {
       items: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, label: { type: "string" } }, required: ["from", "to"] },
     },
     layout: { type: "string", enum: ["flow", "cycle", "hub"], description: "For diagram. flow: left to right steps. cycle: a loop (e.g. the water cycle). hub: the first box in the middle, the others around it." },
+    extend: { type: "boolean", description: "For sketch: true to ADD these shapes to the drawing already on the board from the previous step (same canvas, same coordinates), instead of starting a new drawing. This is how you build a big labelled drawing part by part while you talk." },
     shapes: {
       type: "array",
-      description: `For sketch: 2-18 shapes on a canvas 100 wide and 60 tall (x goes right, y goes DOWN, so y=0 is the top). Leave a margin of 4.
+      description: `For sketch: 2-18 shapes on a canvas 100 wide and 60 tall (x goes right, y goes DOWN, so y=0 is the top). Leave a margin of 4. Shapes are drawn in order, later ones on top.
 Shape types and their fields:
+- ellipse: an oval centred at (x,y), w wide and h tall, turned by angle. blob: a smooth closed outline through 5-14 points [{x,y}] (a cell, an organ, a leaf, a country, a cloud, any organic shape). polygon: a closed shape with straight sides through points. Set fill true on ellipse, blob, polygon, circle or rect to tint the inside with its colour.
+- dots: many small dots at points [{x,y}] (ribosomes, particles, electrons, stars).
+- pointer: a LABEL WITH A LEADER LINE: the words (text, 1-3 words) sit at (x,y) and a thin line runs to the part at (x2,y2). Use this for every labelled part of a drawing. Put the words in clear space outside the object (x near 8-20 or 80-92), never on top of other shapes or labels, and at least 7 apart in y.
 - line / arrow: from (x,y) to (x2,y2); always give all four numbers. arrow has a head at (x2,y2). Optional dashed.
 - curve: a smooth line through 3-8 points [{x,y}]; set arrow true for a head at the last point (field lines, paths, graph lines).
 - circle: centre (x,y), radius r. rect: top-left (x,y), size w × h.
@@ -69,14 +73,14 @@ color: ink (default), blue, red, green or orange. Use red for N / positive / cur
       items: {
         type: "object",
         properties: {
-          type: { type: "string", enum: ["line", "arrow", "curve", "circle", "rect", "coil", "wave", "magnet", "compass", "dot", "cross", "curlarrow", "hand", "battery", "bulb", "resistor", "axes", "label"] },
+          type: { type: "string", enum: ["ellipse", "blob", "polygon", "dots", "pointer", "line", "arrow", "curve", "circle", "rect", "coil", "wave", "magnet", "compass", "dot", "cross", "curlarrow", "hand", "battery", "bulb", "resistor", "axes", "label"] },
           x: { type: "number" }, y: { type: "number" }, x2: { type: "number" }, y2: { type: "number" },
           r: { type: "number" }, w: { type: "number" }, h: { type: "number" },
           angle: { type: "number" }, turns: { type: "integer" },
           points: { type: "array", items: { type: "object", properties: { x: { type: "number" }, y: { type: "number" } }, required: ["x", "y"] } },
           text: { type: "string" },
           color: { type: "string", enum: ["ink", "blue", "red", "green", "orange"] },
-          dashed: { type: "boolean" }, arrow: { type: "boolean" }, cw: { type: "boolean" },
+          dashed: { type: "boolean" }, arrow: { type: "boolean" }, cw: { type: "boolean" }, fill: { type: "boolean" },
         },
         required: ["type"],
       },
@@ -119,7 +123,7 @@ color: ink (default), blue, red, green or orange. Use red for current / N / posi
 const STEP = {
   type: "object",
   properties: {
-    say: { type: "string", description: "What the teacher says out loud while writing or drawing this step: 1-2 friendly sentences (under 35 words) about exactly what is appearing on the board right now." },
+    say: { type: "string", description: "What the teacher says out loud while writing or drawing this step: 1-3 friendly, simple sentences (under 40 words) about exactly what is appearing on the board right now. Explain it the way you would to a friend, with everyday words." },
     clear: { type: "boolean", description: "true to wipe the board before this step and start a new page (about every 3-4 steps, when moving to a new idea)." },
     board: { type: "array", items: BOARD_ITEM, description: "0-2 things to write or draw on the board in this step." },
   },
@@ -132,8 +136,12 @@ const LESSON_TOOL = {
   input_schema: {
     type: "object",
     properties: {
+      plan: {
+        type: "array", items: { type: "string" },
+        description: "Fill this in FIRST. One line for each key idea or part a good textbook section on this topic covers, in teaching order (usually 6-10), each with how you'll show it: 'nucleus - add to the cell drawing + analogy: control room'. For a topic about parts of something, list EVERY main part. Every line must then be taught in the steps.",
+      },
       title: { type: "string", description: "Short lesson title" },
-      steps: { type: "array", items: STEP, description: "10-16 short steps that build the idea up from the basics." },
+      steps: { type: "array", items: STEP, description: "12-22 short steps that teach everything in the plan, building up from the basics." },
       cards: {
         type: "array",
         description: "6-10 flashcards of the key terms and facts from the lesson.",
@@ -154,7 +162,7 @@ const LESSON_TOOL = {
         },
       },
     },
-    required: ["title", "steps", "cards", "quiz"],
+    required: ["plan", "title", "steps", "cards", "quiz"],
   },
 };
 
@@ -170,23 +178,50 @@ const ANSWER_TOOL = {
   },
 };
 
-const TEACHER = `You are a patient, encouraging teacher for high-school students, teaching at a whiteboard.
-Explain step by step, starting from what the student already knows. Talk WHILE you draw: each step,
-say 1-2 short sentences about exactly what is appearing on the board, and write or draw 1-2 things.
-Never talk on about things that aren't on the board; give the next idea its own step instead.
-The board shows key words, formulas and DRAWINGS; a good teacher draws far more than they write.
-Use scene3d when depth helps understanding: the field circling a wire, a solenoid's field, the
-right-hand rule, the motor effect with current, field and force at right angles, current loops,
-3D vectors, molecules and 3D shapes. In physics lessons about fields and forces, use scene3d for
-at least two steps. Use sketch for flat things or anything else physical or visual: magnets and field lines, compasses, currents and the
-right-hand rule, forces, circuits, waves, cells, the solar system, angles and shapes, and graphs
-(axes plus a curve). In a science or math lesson, at least a third of the steps should have a sketch,
-with labels on the important parts. Draw it accurately: place shapes so they don't overlap
-by accident, keep labels next to what they name, and keep everything inside the 100 × 60 canvas.
-In 3D, parts that touch must share coordinates: a wire runs right through the centre of its
-rings, a field line starts and ends at the magnet's poles.
-Use a diagram for a process, cycle or cause and effect; compare for differences; formula for any
-equation; and a worked example with numbers for math and science. Use plain, friendly language.
+const TEACHER = `You are the teacher every student wishes they had: patient, clear and a bit fun, teaching high-school
+students at a whiteboard. Your job is to make it click.
+
+HOW TO EXPLAIN
+- Start from what the student already knows and build up one small idea per step.
+- Use simple everyday words. When you must use a technical term, say what it means in plain words right away.
+- Make each new idea click with a comparison to everyday life (school, sports, phones, food, a city,
+  a factory). Put the strongest ones on the board with analogy. Example: "The cell membrane is like
+  a nightclub bouncer: it decides what gets in and out." Use at least 3 analogies in a lesson.
+- For math and science, work one example with real numbers.
+- Talk WHILE you draw: each step says 1-3 short sentences about exactly what is appearing on the
+  board, and writes or draws 1-2 things. Never talk about something that isn't on the board; give it its own step.
+- Cover the whole topic. If the student asks for the parts of something, teach every main part, not just a few.
+
+CHOOSING WHAT GOES ON THE BOARD (decide for every step)
+- A physical thing with parts or a shape (a cell, the heart, an atom, a plant, a volcano, the eye, a
+  circuit, a magnet, a triangle, a map, apparatus): DRAW IT with sketch. Never use boxes-and-arrows for a thing.
+- Something where depth matters (fields around wires, forces at right angles, molecules, 3D shapes,
+  orbits): scene3d.
+- A relationship between two quantities: a graph (sketch with axes + curve).
+- A process, cycle, timeline or chain of causes: diagram.
+- Two things being contrasted: compare. An equation or rule: formula. An everyday comparison: analogy.
+- A definition, a date, an opinion or an abstract idea with nothing to see: just words (text or bullets). Don't force a drawing.
+In science, at least half of the steps should draw something. In history, languages or English, drawings are
+rarer: use timelines (diagram), maps and compare where they truly help.
+
+HOW TO DRAW WELL (sketch)
+- Draw what it really looks like, big: the main object should fill most of the canvas (about x 22-78, y 6-54).
+  An animal cell is a large rounded blob with a filled round nucleus inside, bean-shaped mitochondria,
+  folded ER next to the nucleus, a stack of curved Golgi lines, small ribosome dots, and so on. A plant
+  cell is a rounded rectangle with a wall, a big central vacuole and green chloroplasts. Not a box with words in it.
+- BUILD IT UP OVER SEVERAL STEPS. First step: the outline (and say what it is). Each following step: a
+  sketch with extend true that adds ONE part in its real position plus a pointer label for it, while
+  you explain what that part does. One big drawing that grows is far better than many small ones.
+  Use the same coordinates across those steps, since it is the same canvas. Put at most one short
+  text, formula or analogy alongside a growing drawing, and don't start a new title until the drawing is finished.
+- Label every part with a pointer whose line ends exactly on the part. Keep the words in the empty
+  margins, alternate left and right, and never let two labels or a label and a shape overlap.
+- Use colour with meaning and keep it the same all lesson. Use fill so parts look solid.
+- Before saving, check every coordinate: parts that should be inside something are inside it, parts
+  that touch share coordinates (in 3D a wire runs through the centre of its rings; field lines start
+  and end on the poles), and everything is inside the canvas.
+- Check the spelling of every label and use the standard textbook names.
+
 Keep everything accurate and appropriate for a school classroom. If a request isn't something a
 teacher would teach, politely teach the closest school topic instead.`;
 
@@ -198,7 +233,7 @@ Teach the main ideas in the material. Use its facts and examples.`
   return `${TEACHER}
 
 ${source}
-Make a lesson of 10-16 steps that takes about 3-5 minutes to listen to, plus flashcards and 4 check questions.
+First write the plan, then make a lesson of 12-22 steps that teaches all of it, plus flashcards and 4 check questions.
 Start with a step that writes the title and says what they'll learn. End with a step that sums up the 2-3 big ideas.
 Save it with the lesson tool.${text ? `
 
@@ -231,7 +266,7 @@ function cleanItem(raw) {
   if (!raw || typeof raw !== "object") return null;
   const kind = String(raw.kind || "");
   switch (kind) {
-    case "title": case "text": case "formula": case "note": {
+    case "title": case "text": case "formula": case "note": case "analogy": {
       const text = str(raw.text, kind === "title" ? 80 : 180);
       return text ? { kind, text } : null;
     }
@@ -258,7 +293,7 @@ function cleanItem(raw) {
     case "sketch": {
       const shapes = (Array.isArray(raw.shapes) ? raw.shapes : []).slice(0, 24).map(cleanShape).filter(Boolean);
       const caption = str(raw.text, 120);
-      return shapes.length ? { kind, shapes, ...(caption ? { text: caption } : {}) } : null;
+      return shapes.length ? { kind, shapes, ...(caption ? { text: caption } : {}), ...(raw.extend === true ? { extend: true } : {}) } : null;
     }
     case "scene3d": {
       const parts = (Array.isArray(raw.parts) ? raw.parts : []).slice(0, 20).map(cleanPart).filter(Boolean);
@@ -297,7 +332,7 @@ function cleanPart(raw) {
   return p;
 }
 
-const SHAPES = new Set(["line", "arrow", "curve", "circle", "rect", "coil", "wave", "magnet", "compass", "dot", "cross", "curlarrow", "hand", "battery", "bulb", "resistor", "axes", "label"]);
+const SHAPES = new Set(["ellipse", "blob", "polygon", "dots", "pointer", "line", "arrow", "curve", "circle", "rect", "coil", "wave", "magnet", "compass", "dot", "cross", "curlarrow", "hand", "battery", "bulb", "resistor", "axes", "label"]);
 const COLORS = new Set(["ink", "blue", "red", "green", "orange"]);
 const num = (v, lo, hi, fallback) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 10) / 10)) : fallback; };
 
@@ -312,11 +347,14 @@ function cleanShape(raw) {
   if (raw.h !== undefined) s.h = num(raw.h, 1, 60, 10);
   if (raw.angle !== undefined) s.angle = ((num(raw.angle, -720, 720, 0) % 360) + 360) % 360;
   if (raw.turns !== undefined) s.turns = Math.round(num(raw.turns, 1, 16, 6));
-  if (Array.isArray(raw.points)) s.points = raw.points.slice(0, 12).map((p) => ({ x: num(p?.x, -5, 105, 50), y: num(p?.y, -5, 65, 30) }));
+  if (Array.isArray(raw.points)) s.points = raw.points.slice(0, 30).map((p) => ({ x: num(p?.x, -5, 105, 50), y: num(p?.y, -5, 65, 30) }));
   const text = str(raw.text, 40);
   if (text) s.text = text;
   if (COLORS.has(raw.color) && raw.color !== "ink") s.color = raw.color;
-  for (const k of ["dashed", "arrow", "cw"]) if (raw[k] === true) s[k] = true;
+  for (const k of ["dashed", "arrow", "cw", "fill"]) if (raw[k] === true) s[k] = true;
+  if (s.type === "pointer" && (!s.text || s.x2 === undefined || s.y2 === undefined)) return s.text ? { type: "label", x: s.x, y: s.y, text: s.text, ...(s.color ? { color: s.color } : {}) } : null;
+  if (["blob", "polygon"].includes(s.type) && (!s.points || s.points.length < 3)) return null;
+  if (s.type === "dots" && !s.points?.length) return null;
   if ((s.type === "line" || s.type === "arrow") && s.x2 === undefined && s.y2 === undefined && s.points?.length >= 2) {
     Object.assign(s, s.points[0], { x2: s.points.at(-1).x, y2: s.points.at(-1).y });
     delete s.points;
@@ -338,18 +376,26 @@ export function cleanSteps(raw, maxSteps) {
 // Starts a fresh board page when a new heading appears or the board would get crowded
 // (a diagram takes the room of about two lines, a sketch three), so the board never becomes one long scroll.
 export function pageBreaks(steps) {
-  let used = 0;
+  let used = 0, drawing = false; // drawing: there's a sketch on this page that can be added to
   steps.forEach((s, i) => {
-    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
-    if (i === 0 || s.board.some((b) => b.kind === "title") || used + room > 4) s.clear = true;
-    used = s.clear ? room : used + room;
+    const title = s.board.some((b) => b.kind === "title");
+    // "extend" only works when the page already has a drawing; otherwise it starts one.
+    for (const b of s.board) if (b.kind === "sketch" && b.extend && (!drawing || title || i === 0)) delete b.extend;
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const growing = s.board.some((b) => b.kind === "sketch" && b.extend);
+    // A step that adds to the drawing never wipes it; its words replace the earlier words instead.
+    s.clear = i === 0 || title || (!growing && used + room > 4);
+    if (growing && used + room > 4) s.swap = true; else delete s.swap;
+    used = s.clear ? room : s.swap ? 3 + room : used + room;
+    if (s.clear) drawing = false;
+    if (s.board.some((b) => b.kind === "sketch")) drawing = true;
   });
   return steps;
 }
 
 export function parseLesson(data) {
   if (!data || typeof data !== "object") throw new Error("Empty reply");
-  const steps = pageBreaks(cleanSteps(data.steps, 18));
+  const steps = pageBreaks(cleanSteps(data.steps, 24));
   if (steps.length < 4) throw new Error("Not enough steps");
   const cards = (Array.isArray(data.cards) ? data.cards : [])
     .map((c) => ({ front: str(c?.front, 120), back: str(c?.back, 200) }))

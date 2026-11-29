@@ -4608,10 +4608,23 @@ function headAt(x, y, ux, uy, size = 2.2) {
   return `M${pt(x, y)}L${pt(bx - uy * size * 0.55, by + ux * size * 0.55)}L${pt(bx + uy * size * 0.55, by - ux * size * 0.55)}Z`;
 }
 
-function drawSketch(item, animate, startDelay) {
-  const svg = boardSvg("svg", { viewBox: "-8 -8 656 400", class: "sketch", role: "img" });
+// A closed smooth outline through points (for cells, organs, leaves…).
+function closedPath(points) {
+  const n = points.length, P = (i) => points[(i + n) % n];
+  let d = `M${pt(P(0).x, P(0).y)}`;
+  for (let i = 0; i < n; i++) {
+    const p0 = P(i - 1), p1 = P(i), p2 = P(i + 1), p3 = P(i + 2);
+    d += `C${pt(p1.x + (p2.x - p0.x) / 6, p1.y + (p2.y - p0.y) / 6)} ${pt(p2.x - (p3.x - p1.x) / 6, p2.y - (p3.y - p1.y) / 6)} ${pt(p2.x, p2.y)}`;
+  }
+  return d + "Z";
+}
+
+// Draws a sketch, or (with `into`) adds more shapes to one that's already on the board.
+function drawSketch(item, animate, startDelay, into) {
+  const svg = into || boardSvg("svg", { viewBox: "-8 -8 656 400", class: "sketch", role: "img" });
   const words = item.shapes.map((s) => s.text).filter(Boolean);
-  svg.setAttribute("aria-label", `Drawing${item.text ? `: ${item.text}` : ""}${words.length ? `. Labels: ${words.join(", ")}` : ""}`);
+  if (into) { if (words.length) svg.setAttribute("aria-label", `${svg.getAttribute("aria-label")}, ${words.join(", ")}`); }
+  else svg.setAttribute("aria-label", `Drawing${item.text ? `: ${item.text}` : ""}${words.length ? `. Labels: ${words.join(", ")}` : ""}`);
   let delay = startDelay;
   const strokeMs = paced(520), gap = paced(170);
   // Adds a line that draws itself, a shape that pops in, or text that pops in.
@@ -4636,7 +4649,34 @@ function drawSketch(item, animate, startDelay) {
   for (const s of item.shapes) {
     const g = boardSvg("g", { class: `sk sk-${s.color || "ink"}` });
     const x2 = s.x2 ?? s.x + 20, y2 = s.y2 ?? s.y;
+    const look = `${s.dashed ? "dashed" : ""}${s.fill ? " tint" : ""}`.trim();
+    let labelAt = null; // where a plain label for this shape goes, if not the default
     switch (s.type) {
+      case "ellipse": {
+        const w = s.w ?? 20, h = s.h ?? 12;
+        add(g, boardSvg("ellipse", { cx: s.x * SK, cy: s.y * SK, rx: (w / 2) * SK, ry: (h / 2) * SK, transform: `rotate(${-(s.angle ?? 0)} ${s.x * SK} ${s.y * SK})`, class: `sk-line ${look}`.trim() }), "stroke", delay);
+        break;
+      }
+      case "blob": case "polygon": {
+        stroke(g, s.type === "blob" ? closedPath(s.points) : polyPath(s.points) + "Z", look);
+        labelAt = { x: s.points.reduce((a, q) => a + q.x, 0) / s.points.length, y: Math.min(...s.points.map((q) => q.y)) - 3 };
+        break;
+      }
+      case "dots": {
+        s.points.forEach((q, qi) => add(g, boardSvg("circle", { cx: q.x * SK, cy: q.y * SK, r: (s.r ?? 0.8) * SK, class: "sk-fill" }), "pop", delay + (strokeMs * qi) / s.points.length));
+        labelAt = { x: s.points[0].x, y: s.points[0].y - 3.5 };
+        break;
+      }
+      case "pointer": {
+        // The words sit at (x,y), on the side away from the part, and a thin line runs to it.
+        const left = x2 < s.x;
+        add(g, boardSvg("path", { d: `M${pt(s.x + (left ? -0.8 : 0.8), s.y)}L${pt(x2, y2)}`, class: "sk-lead" }), "stroke", delay);
+        add(g, boardSvg("circle", { cx: x2 * SK, cy: y2 * SK, r: 3.2, class: "sk-fill" }), "pop", delay + strokeMs);
+        const t = boardSvg("text", { x: ((s.x + (left ? 0.4 : -0.4)) * SK).toFixed(1), y: (s.y * SK + 7).toFixed(1), "text-anchor": left ? "start" : "end", class: "sk-label" });
+        t.textContent = s.text;
+        add(g, t, "pop", delay);
+        break;
+      }
       case "line": case "arrow": {
         stroke(g, `M${pt(s.x, s.y)}L${pt(x2, y2)}`, s.dashed ? "dashed" : "");
         if (s.type === "arrow") fillShape(g, headAt(x2, y2, x2 - s.x, y2 - s.y), "sk-head");
@@ -4648,10 +4688,10 @@ function drawSketch(item, animate, startDelay) {
         break;
       }
       case "circle":
-        add(g, boardSvg("circle", { cx: s.x * SK, cy: s.y * SK, r: (s.r ?? 5) * SK, class: `sk-line${s.dashed ? " dashed" : ""}` }), "stroke", delay);
+        add(g, boardSvg("circle", { cx: s.x * SK, cy: s.y * SK, r: (s.r ?? 5) * SK, class: `sk-line ${look}`.trim() }), "stroke", delay);
         break;
       case "rect":
-        add(g, boardSvg("rect", { x: s.x * SK, y: s.y * SK, width: (s.w ?? 20) * SK, height: (s.h ?? 10) * SK, rx: 6, class: `sk-line${s.dashed ? " dashed" : ""}` }), "stroke", delay);
+        add(g, boardSvg("rect", { x: s.x * SK, y: s.y * SK, width: (s.w ?? 20) * SK, height: (s.h ?? 10) * SK, rx: 6, class: `sk-line ${look}`.trim() }), "stroke", delay);
         break;
       case "coil": {
         // Side view of a coil: loops along the line from (x,y) to (x2,y2).
@@ -4760,7 +4800,8 @@ function drawSketch(item, animate, startDelay) {
         break;
     }
     // Any shape can carry a short label next to it (labels have their own type too).
-    if (s.text && !["label", "axes"].includes(s.type)) {
+    if (s.text && labelAt) text(g, labelAt.x, labelAt.y, s.text, "sk-label", delay + strokeMs);
+    else if (s.text && !["label", "axes", "pointer"].includes(s.type)) {
       const lx = s.type === "line" || s.type === "arrow" || s.type === "coil" || s.type === "battery" || s.type === "resistor" ? (s.x + x2) / 2 : s.x;
       const ly = s.type === "line" || s.type === "arrow" || s.type === "coil" || s.type === "battery" || s.type === "resistor" ? (s.y + y2) / 2 - (s.r ?? 4) - 3
         : s.y + (s.r ?? (s.h ? s.h / 2 : 4)) + 4.5;
@@ -5002,6 +5043,12 @@ function drawItem(item, animate, delay) {
       node = el("p", "b-note", item.text);
       if (animate) { node.classList.add("stick"); node.style.animationDelay = `${delay}ms`; ms = 600; }
       break;
+    case "analogy": {
+      node = el("p", "b-analogy");
+      node.append(el("span", "b-analogy-tag", "Think of it like this"), document.createTextNode(item.text));
+      if (animate) { node.classList.add("stick"); node.style.animationDelay = `${delay}ms`; ms = 700; }
+      break;
+    }
     case "bullets": {
       node = el("ul", "b-bullets");
       let t = 0;
@@ -5032,6 +5079,9 @@ function drawItem(item, animate, delay) {
       break;
     }
     case "sketch": {
+      // "extend": add these shapes to the drawing that's already on the board.
+      const grown = item.extend && [...board.querySelectorAll(".b-sketch > svg.sketch")].at(-1);
+      if (grown) return drawSketch(item, animate, delay, grown).ms;
       const d = drawSketch(item, animate, delay);
       node = el("figure", "b-sketch");
       node.append(d.node);
@@ -5083,6 +5133,8 @@ function drawBoard(i, animateLast) {
   let total = 0;
   for (let k = start; k <= i; k++) {
     lesson.answering = Boolean(steps[k].answer);
+    // The drawing stays; the earlier words make room for this step's.
+    if (steps[k].swap) board.querySelectorAll(":scope > :not(.b-sketch):not(.b-title)").forEach((n) => n.remove());
     let delay = 0;
     for (const item of steps[k].board) {
       const ms = drawItem(item, animateLast && k === i, delay);
@@ -5132,11 +5184,17 @@ function setPlaying(on) {
 
 // Same page-break rule as the server (api/lesson.js), for lessons saved before it existed.
 function addPageBreaks(steps) {
-  let used = 0;
+  let used = 0, drawing = false;
   steps.forEach((s, i) => {
-    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
-    if (i === 0 || s.board.some((b) => b.kind === "title") || used + room > 4) s.clear = true;
-    used = s.clear ? room : used + room;
+    const title = s.board.some((b) => b.kind === "title");
+    for (const b of s.board) if (b.kind === "sketch" && b.extend && (!drawing || title || i === 0)) delete b.extend;
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const growing = s.board.some((b) => b.kind === "sketch" && b.extend);
+    s.clear = i === 0 || title || (!growing && used + room > 4);
+    if (growing && used + room > 4) s.swap = true; else delete s.swap;
+    used = s.clear ? room : s.swap ? 3 + room : used + room;
+    if (s.clear) drawing = false;
+    if (s.board.some((b) => b.kind === "sketch")) drawing = true;
   });
   return steps;
 }

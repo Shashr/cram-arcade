@@ -1580,3 +1580,12 @@ body.touring { overflow: hidden; }
 .s3-pole.n { fill: var(--marker-red); } .s3-pole.s { fill: var(--marker-blue); }
 .s3-hint { fill: #8a8aa0; font-size: 18px; }
 .b-scene svg:focus:not(:focus-visible) { outline: none; }
+
+/* Filled shapes, leader-line labels and analogy cards */
+.sk-line.tint { fill: color-mix(in srgb, var(--sk) 16%, #fdfdfb); }
+.sk-lead { fill: none; stroke: var(--marker-ink); stroke-width: 1.8; stroke-linecap: round; }
+.b-analogy {
+  margin: 4px 0; max-width: 34em; padding: 10px 14px 10px 16px; background: #e4f3ff; color: #12304d;
+  border-left: 6px solid var(--marker-blue); border-radius: 4px 12px 12px 4px; display: grid; gap: 2px;
+}
+.b-analogy-tag { font-size: 0.78em; color: var(--marker-blue); letter-spacing: 0.02em; }

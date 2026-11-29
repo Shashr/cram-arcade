@@ -91,6 +91,10 @@ await step("AI lesson: the whiteboard teaches, answers a question, and saves a s
   check(await p.evaluate((i) => lesson.data.steps[i].board[0].shapes.length === 5, sketchStep), "the server didn't clean the sketch's shapes");
   await p.evaluate((i) => goToStep(i), sketchStep);
   await p.waitForSelector("#board svg.sketch .sk-needle-n", { timeout: 3000 });
+  // The next step adds to the same drawing (it doesn't start a new one) and shows an analogy.
+  await p.evaluate((i) => { lesson.token++; drawBoard(i + 1, false); }, sketchStep);
+  check(await p.evaluate(() => board.querySelectorAll("svg.sketch").length === 1 && !!board.querySelector("svg.sketch .sk-lead") && !!board.querySelector("svg.sketch .tint")), "the drawing didn't grow in place");
+  check(await p.evaluate(() => !!board.querySelector(".b-analogy")), "no analogy card on the board");
   // 3D scenes: drawn, unknown parts dropped, and they turn with the arrow keys.
   const sceneStep = await p.evaluate(() => lesson.data.steps.findIndex((st) => st.board.some((b) => b.kind === "scene3d")));
   check(sceneStep >= 0, "the lesson has no 3D scene");
