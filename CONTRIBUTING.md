@@ -54,6 +54,7 @@ free and takes about 20 seconds. Everything should say PASS.
 | `style.css` | The whole look. Colour tokens are at the top (`--yellow`, `--blue`, …) |
 | `api/generate.js` | Makes AI study sets with Claude |
 | `api/lesson.js` | The AI teacher: whiteboard lessons and answers to questions (drawn by the "AI lessons" part of `app.js`) |
+| `api/_gemini.js`, `api/voice.js` | Gemini lessons and the natural voice, **only for people who said they're 18 or older** |
 | `api/_aiguard.js` | Limits and the spending budget for AI. **Every AI call must go through it.** |
 | `api/account.js` | Google sign-in, saving progress, deleting accounts |
 | `api/crew.js`, `api/classroom.js` | Crew leaderboards and teacher classes |
@@ -76,6 +77,8 @@ free and takes about 20 seconds. Everything should say PASS.
   limits and the dollar budget still apply.
 - **Clean anything a user sends to the server** (see `clean()` and `validPlayer()` in
   `api/classroom.js`) and cap its length.
+- **Never send anything from an under-18 user to Gemini.** Gemini's terms are 18+ only; the
+  server checks the `adult` flag, so keep that check on any new Gemini feature.
 - **If you store a new kind of data,** add it to the privacy policy and make sure
   "Delete my account" removes it.
 

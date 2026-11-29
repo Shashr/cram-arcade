@@ -27,6 +27,11 @@ Quizlet and Blooket are two of the most-used study tools at my school. However, 
   (`term - answer`, one per line; Quizlet exports work).
 - Every set is saved, and syncs across devices when you sign in with Google.
 
+**How it's organized** (like other study apps): **Home** shows your player card and four
+modes (learn with the AI teacher, make a set with AI, make your own, play a game), what
+you're studying now, your tests and recent sets. **Learn**, **Create**, **Library** and
+**Class** are tabs. First-time visitors get a guided tour that highlights each feature.
+
 **Learning it: the AI teacher**
 - **Teach me this** turns a topic, notes, a file or your voice into a narrated **whiteboard
   lesson**: the teacher talks you through it step by step while the board fills with
@@ -34,6 +39,10 @@ Quizlet and Blooket are two of the most-used study tools at my school. However, 
   arrow by arrow. Ask questions by typing or speaking, and the teacher answers on the board.
   It ends with check questions for tickets, and is saved as a study set you can replay or
   play as games.
+- **Two AI teachers by age.** The app asks once whether you're 18 or older. Adults get
+  Google's Gemini, with natural, expressive voices; under-18s get Claude (Gemini's terms don't
+  allow under-18s) and the most natural voice their device has. If Gemini isn't available,
+  lessons quietly fall back to Claude.
 
 **Studying it**
 - **Flashcards** you can flip, shuffle and sort into "got it" and "still learning".

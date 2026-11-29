@@ -8,10 +8,13 @@
 //        Counts as 1 AI set (big files count as 2 or 3, like study sets).
 //   POST { action: "ask", question, lesson, device } -> { steps, questionsLeft }
 //        Uses the separate daily question allowance, not AI sets.
+// With adult: true (the person said they're 18 or older) and GEMINI_API_KEY set, Gemini
+// writes the lesson; otherwise, or if Gemini fails, Claude does. Under-18s always get Claude.
 import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
 import { LIMITS, AI_ENABLED, QUESTIONS, costMicro, originAllowed, clientIp, whoIs, questionsWho, usageFor, reserve, settle, chargeExtra } from "./_aiguard.js";
 import { fileBlocks, UserError, setsForMaterial } from "./generate.js";
+import { geminiEnabled, geminiJSON, toGeminiParts } from "./_gemini.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
 const API = process.env.ANTHROPIC_API_URL || "https://api.anthropic.com";
@@ -223,6 +226,21 @@ export function parseLesson(data) {
   return { title: str(data.title, 80) || "Lesson", steps, cards, quiz };
 }
 
+// ---------- Calling Gemini (18+ only) ----------
+
+// Same prompt and the same JSON shape as Claude's tool, so the rest of the app can't tell the
+// difference. Any failure returns null and the caller uses Claude instead.
+async function askGemini(parts, schema, maxTokens, parse) {
+  try {
+    const g = await geminiJSON([...parts], schema, maxTokens);
+    return { result: parse(g.data), spent: g.costMicro };
+  } catch (err) {
+    console.error("Gemini lesson failed, using Claude", err.message);
+    return null;
+  }
+}
+const JSON_NOTE = "\n\nReply with JSON only, following the schema.";
+
 // ---------- Calling Claude ----------
 
 async function askClaude(headers, body, toolName, parse) {
@@ -279,6 +297,7 @@ export default async function handler(req, res) {
   const ip = clientIp(req);
   const headers = { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" };
   const action = req.body?.action;
+  const useGemini = req.body?.adult === true && geminiEnabled();
 
   // ---- A question during the lesson ----
   if (action === "ask") {
@@ -290,16 +309,20 @@ export default async function handler(req, res) {
     const r = await reserve(qWho, ip, worst, QUESTIONS).catch((err) => { console.error(err); return { reason: "site" }; });
     if (!r.ticket) return res.status(429).json({ error: QUESTION_MESSAGES[r.reason](qWho) });
     let out = { result: null, spent: 0 };
+    const parseAnswer = (input) => {
+      const steps = pageBreaks(cleanSteps(input?.steps, 5));
+      if (!steps.length) throw new Error("No steps");
+      return steps;
+    };
     try {
-      out = await askClaude(headers, {
-        max_tokens: ANSWER_OUTPUT_TOKENS,
-        messages: [{ role: "user", content: answerPrompt(question, context) }],
-        tools: [ANSWER_TOOL],
-      }, "answer", (input) => {
-        const steps = pageBreaks(cleanSteps(input?.steps, 5));
-        if (!steps.length) throw new Error("No steps");
-        return steps;
-      });
+      if (useGemini) out = (await askGemini([{ text: answerPrompt(question, context) + JSON_NOTE }], ANSWER_TOOL.input_schema, ANSWER_OUTPUT_TOKENS * 2, parseAnswer)) || out;
+      if (!out.result) {
+        out = await askClaude(headers, {
+          max_tokens: ANSWER_OUTPUT_TOKENS,
+          messages: [{ role: "user", content: answerPrompt(question, context) }],
+          tools: [ANSWER_TOOL],
+        }, "answer", parseAnswer);
+      }
     } catch (err) { console.error(err); }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
     const u = await usageFor(qWho).catch(() => null);
@@ -330,6 +353,7 @@ export default async function handler(req, res) {
   const messages = [{ role: "user", content: [...blocks, { type: "text", text: lessonPrompt(text, blocks.length) }] }];
   let out = { result: null, spent: 0 };
   let setsUsed = 1;
+  let provider = "claude";
   try {
     if (blocks.length) {
       // Measure the files first (free), like study sets: long files cost more.
@@ -346,13 +370,18 @@ export default async function handler(req, res) {
         return res.status(429).json({ error: `That file is big, so a lesson on it uses ${setsUsed} of your AI sets, but you have ${u ? u.left : "fewer"} left today. Upload a shorter part, or try again tomorrow.`, ...(u || {}) });
       }
     }
-    out = await askClaude(headers, { max_tokens: LESSON_OUTPUT_TOKENS, messages, tools: [LESSON_TOOL] }, "lesson", parseLesson);
+    if (useGemini) {
+      const parts = [...toGeminiParts(blocks), { text: lessonPrompt(text, blocks.length) + JSON_NOTE }];
+      const g = await askGemini(parts, LESSON_TOOL.input_schema, LESSON_OUTPUT_TOKENS * 2, parseLesson);
+      if (g) { out = g; provider = "gemini"; }
+    }
+    if (!out.result) out = await askClaude(headers, { max_tokens: LESSON_OUTPUT_TOKENS, messages, tools: [LESSON_TOOL] }, "lesson", parseLesson);
   } catch (err) {
     console.error(err);
   }
   await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
-  console.log("AI lesson", { ok: Boolean(out.result), steps: out.result?.steps.length, cost_usd: out.spent / 1_000_000, files: blocks.length, signedIn: who.signedIn });
+  console.log("AI lesson", { ok: Boolean(out.result), provider, steps: out.result?.steps.length, cost_usd: out.spent / 1_000_000, files: blocks.length, signedIn: who.signedIn });
   const u = await usageFor(who).catch(() => null);
   if (!out.result) return res.status(502).json({ error: "Couldn't make a lesson from that. Try again, or reword it. (This one didn't count toward your limit.)", ...(u || {}) });
-  return res.status(200).json({ ...out.result, ...(u || {}), setsUsed });
+  return res.status(200).json({ ...out.result, ...(u || {}), setsUsed, provider });
 }

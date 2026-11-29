@@ -11,8 +11,10 @@ const browser = await chromium.launch();
 let failed = 0;
 const pageErrors = [];
 
-async function newPage(width = 1200) {
+async function newPage(width = 1200, { tourDone = true, age = "teen" } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
+  // Skip the first-visit tour (it has its own test) unless asked.
+  await page.addInitScript(([done, a]) => { if (done) localStorage.setItem("cram-tour-done", "yes"); if (a) localStorage.setItem("cram-age", a); }, [tourDone, age]);
   page.on("pageerror", (e) => pageErrors.push(e.message));
   page.on("console", (m) => { if (/Content Security Policy|Refused to/.test(m.text())) pageErrors.push(m.text()); });
   await page.route("**/accounts.google.com/**", (r) => r.abort()); // no real Google in tests
@@ -35,15 +37,49 @@ await step("home page loads with its security headers and fonts", async () => {
   check(fonts >= 2, `only ${fonts} fonts loaded`);
 });
 
+await step("first visit: the tour asks your age, then walks through every feature", async () => {
+  const t = await newPage(1200, { tourDone: false, age: null });
+  await t.waitForSelector(".tour-card.center", { timeout: 3000 });
+  await t.click(".tour-age .btn:not(.btn-primary)");
+  let steps = 0;
+  while (await t.$(".tour-layer")) {
+    const spot = await t.$eval(".tour-spot", (e) => e.getBoundingClientRect().width);
+    check(spot > 0, `step ${steps + 1} has no highlight`);
+    await t.click(".tour-buttons .btn-primary");
+    steps++;
+    if (steps > 15) throw new Error("tour never ended");
+  }
+  check(await t.evaluate(() => localStorage.getItem("cram-age")) === "teen", "age not saved");
+  await t.reload(); await t.waitForTimeout(1200);
+  check(!(await t.$(".tour-layer")), "tour came back on the second visit");
+  await t.close();
+  return `${steps} steps`;
+});
+
+await step("screens: Home mode cards open Learn, Create, Study and Library", async () => {
+  for (const [card, page] of [["#mode-learn", "learn"], ["#mode-ai", "create"], ["#mode-play", "study"]]) {
+    await p.evaluate(() => goPage("home"));
+    await p.click(card);
+    check(await p.isVisible(`#page-${page}`), `${card} didn't open ${page}`);
+  }
+  await p.click("#nav-library");
+  check(await p.isVisible("#page-library"), "library tab didn't open");
+  await p.goBack();
+  check(await p.isVisible("#page-study"), "back button didn't go back");
+  await p.click("#go-home");
+});
+
 await step("make a study set with AI (fake AI)", async () => {
+  await p.click("#mode-ai");
   await p.fill("#source", "photosynthesis");
   await p.click("#make-btn");
-  await p.waitForSelector("text=Ready:", { timeout: 10000 });
+  await p.waitForFunction(() => $("status").textContent.startsWith("Ready:"), null, { timeout: 10000 });
   return await p.textContent("#status");
 });
 
-await step("AI lesson: the whiteboard teaches, answers a question, and saves a set", async () => {
-  await p.evaluate(() => { lesson.voiceOn = false; });
+await step("AI lesson (under 18, Claude): the whiteboard teaches, answers a question, and saves a set", async () => {
+  await p.evaluate(() => { lesson.voiceOn = false; goPage("learn"); });
+  check(await p.isVisible("#teach-btn") && !(await p.isVisible("#make-btn")), "Learn screen shows the wrong button");
   await p.fill("#source", "photosynthesis");
   await p.click("#teach-btn");
   await p.waitForSelector("#lesson[open]", { timeout: 10000 });
@@ -58,14 +94,32 @@ await step("AI lesson: the whiteboard teaches, answers a question, and saves a s
   await p.evaluate(() => document.querySelectorAll(".check-q").forEach((q, i) => q.querySelectorAll(".check-opt")[lesson.data.quiz[i].answer].click()));
   check((await p.evaluate(() => player.tickets)) > before, "no tickets for the lesson check");
   await p.click("#lesson .sheet-close");
-  check(await p.isVisible("#replay-lesson"), "no 'Watch the lesson again' button");
+  check((await p.textContent("#lessons-list")).includes("Photosynthesis"), "the lesson isn't in Your lessons");
   check(await p.evaluate(() => savedSets()[0].kind === "lesson" && !!savedSets()[0].lesson), "lesson wasn't saved as a set");
+  check(!(await p.evaluate(() => savedSets()[0].title)).includes("Gemini"), "an under-18 lesson used Gemini");
+});
+
+await step("AI lesson (18+, Gemini): Gemini teaches and reads it aloud", async () => {
+  const a = await newPage(1200, { age: "adult" });
+  const before = stack.geminiCalls.length;
+  await a.evaluate(() => goPage("learn"));
+  await a.fill("#source", "photosynthesis");
+  await a.click("#teach-btn");
+  await a.waitForSelector("#lesson[open]", { timeout: 10000 });
+  await a.waitForFunction(() => voiceState.clips.size > 0, null, { timeout: 8000 });
+  check((await a.textContent("#lesson-title")).includes("Gemini"), "18+ lesson wasn't written by Gemini");
+  const voices = await a.$$eval("#lesson-voice-pick option", (o) => o.map((x) => x.value));
+  check(voices.some((v) => v.startsWith("gemini:")), "no Gemini voices in the voice menu");
+  await a.click("#lesson .sheet-close");
+  await a.close();
+  return `${stack.geminiCalls.length - before} Gemini calls`;
 });
 
 await step("flashcards open with the new set", async () => {
+  await p.evaluate(() => goPage("create"));
   await p.fill("#source", "photosynthesis");
   await p.click("#make-btn");
-  await p.waitForSelector("text=Ready:", { timeout: 10000 });
+  await p.waitForFunction(() => $("status").textContent.startsWith("Ready:"), null, { timeout: 10000 });
   await p.evaluate(() => showView("cards"));
   check(await p.isVisible("#view-cards"), "flashcards screen didn't open");
   const text = await p.textContent("#view-cards");
@@ -88,6 +142,7 @@ await step("quiz: answer every question and earn tickets", async () => {
 });
 
 await step("boss battle: Play button opens it and the boss can be beaten", async () => {
+  await p.evaluate(() => goPage("home"));
   await p.click("#hud-play");
   await p.waitForTimeout(300);
   await p.evaluate(() => { boss.next = "exam"; renderBossIntro("exam"); });
@@ -104,6 +159,7 @@ await step("boss battle: Play button opens it and the boss can be beaten", async
 });
 
 await step("crew: start a crew and a friend joins it", async () => {
+  await p.evaluate(() => goPage("home"));
   await p.click("#open-crew"); await p.waitForTimeout(200);
   await p.fill("#crew-name-me", "Sam"); await p.fill("#crew-new-name", "Test crew");
   await p.click("#crew-create button[type=submit]"); await p.waitForTimeout(500);

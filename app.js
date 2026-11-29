@@ -226,6 +226,103 @@ function cardQuestions(cards) {
 }
 
 /* ---------- Saved sets (kept in this browser) ---------- */
+/* ---------- Screens ----------
+   The app has five screens, like other study apps: Home (your player card and the modes),
+   Learn (the AI teacher), Create (make a set), Study (the four games for one set) and
+   Library (everything you've saved). The address bar shows which one (#learn, #library …),
+   so the browser's back button works. The notes box is shared: it moves between Learn
+   and Create, so anything typed or attached stays when you switch. */
+const PAGES = ["home", "learn", "create", "study", "library"];
+let currentPage = "home";
+const makeForm = $("make-form");
+const createHome = { parent: makeForm.parentElement, before: makeForm.nextElementSibling };
+function goPage(name, { fromHash = false } = {}) {
+  if (!PAGES.includes(name)) name = "home";
+  const changed = name !== currentPage;
+  currentPage = name;
+  for (const page of PAGES) $(`page-${page}`).hidden = page !== name;
+  document.body.dataset.page = name;
+  // The shared notes box lives on Learn or Create.
+  if (name === "learn") {
+    $("learn-slot").append(makeForm);
+    makeForm.hidden = false;
+  } else if (name === "create" && makeForm.parentElement !== createHome.parent) {
+    createHome.parent.insertBefore(makeForm, createHome.before);
+    const own = document.querySelector('.mode-switch .tab[data-mode="own"]')?.getAttribute("aria-selected") === "true";
+    makeForm.hidden = own;
+  }
+  if (name === "home") renderHome();
+  if (name === "learn" || name === "create") renderFormNote();
+  if (name === "learn") renderLessonsList();
+  if (name === "library") renderSaved();
+  if (!fromHash && location.hash.slice(1) !== name) history.pushState(null, "", `#${name}`);
+  markTab(null);
+  if (changed) scrollTo({ top: 0 });
+}
+function goStudy(view) {
+  goPage("study");
+  if (view) showView(view);
+}
+window.addEventListener("hashchange", () => {
+  const name = location.hash.slice(1);
+  if (PAGES.includes(name)) goPage(name, { fromHash: true });
+});
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-go]");
+  if (!btn) return;
+  e.preventDefault();
+  goPage(btn.dataset.go);
+  if (btn.dataset.make) document.querySelector(`.mode-switch .tab[data-mode="${btn.dataset.make}"]`)?.click();
+  fx.play("click");
+});
+$("brand-home")?.addEventListener("click", (e) => { e.preventDefault(); goPage("home"); });
+
+// The note under the notes box says exactly where the notes go, for this screen and age.
+async function renderFormNote() {
+  const note = $("form-note");
+  const gemini = currentPage === "learn" && safeGet("cram-age") === "adult" && Boolean((await getConfig()).gemini);
+  const where = gemini
+    ? "Because you're 18 or older, your notes and files go to Google's Gemini to plan the lesson. On Google's free tier, Google may use them to improve its products and people may review them, so"
+    : `Your notes and files are sent to Anthropic's Claude to ${currentPage === "learn" ? "plan your lesson" : "make the set"}, and Cram Arcade doesn't keep them.`;
+  note.replaceChildren(document.createTextNode(`${where}${gemini ? " don't" : " Don't"} include passwords or private details. `));
+  const a = document.createElement("a");
+  a.href = "privacy.html";
+  a.textContent = "Privacy Policy";
+  note.append(a);
+}
+
+// Home: what you're studying now, and your latest sets.
+function renderHome() {
+  if (!state.set) return;
+  $("continue-title").textContent = state.set.title;
+  $("continue-meta").textContent = $("set-kind").textContent;
+  $("continue-lesson").hidden = !state.set.lesson;
+  const recent = savedSets().slice(0, 4);
+  $("recent").hidden = !recent.length;
+  $("recent-list").replaceChildren(...recent.map(setCard));
+}
+document.querySelectorAll(".quick-game").forEach((b) => b.addEventListener("click", () => { goStudy(b.dataset.game); fx.play("click"); }));
+$("continue-lesson").addEventListener("click", () => { if (state.set?.lesson) { unlockAudio(); openLesson(state.set.lesson); } });
+
+// A small card for a saved set (Home's recent sets and Learn's lessons).
+function setCard(s) {
+  const b = el("button", `set-card kind-${s.kind || "ai"}`);
+  b.type = "button";
+  b.append(el("span", "set-card-title", s.title), el("span", "set-card-meta", s.lesson ? `Lesson, ${s.cards.length} cards` : `${s.cards.length} cards`));
+  b.addEventListener("click", () => {
+    loadSet(s, s.kind);
+    if (s.lesson && currentPage === "learn") { unlockAudio(); openLesson(s.lesson); return; }
+    goStudy("cards");
+    fx.play("click");
+  });
+  return b;
+}
+function renderLessonsList() {
+  const lessons = savedSets().filter((s) => s.lesson);
+  $("lessons-section").hidden = !lessons.length;
+  $("lessons-list").replaceChildren(...lessons.slice(0, 12).map(setCard));
+}
+
 const SAVED_KEY = "cram-sets";
 function savedSets() {
   try { return JSON.parse(safeGet(SAVED_KEY) || "[]"); } catch { return []; }
@@ -235,15 +332,25 @@ function saveSet(set, kind, extra = {}) {
   list.unshift({ title: set.title, cards: set.cards, quiz: set.quiz, kind, ...extra, savedAt: Date.now() });
   safeSet(SAVED_KEY, JSON.stringify(list.slice(0, 30)));
   renderSaved();
+  if (currentPage === "learn") renderLessonsList();
   renderTests();
   scheduleSync();
 }
+let libraryFilter = "all";
+document.querySelectorAll(".library-filters [data-filter]").forEach((b) => b.addEventListener("click", () => {
+  libraryFilter = b.dataset.filter;
+  document.querySelectorAll(".library-filters [data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  renderSaved();
+}));
+const matchesFilter = (s) => libraryFilter === "all" || (libraryFilter === "lesson" ? Boolean(s.lesson) : libraryFilter === "ai" ? (s.kind === "ai" || (s.kind === "lesson" && !s.lesson)) : s.kind === libraryFilter);
 function renderSaved() {
   const list = savedSets();
-  $("saved").hidden = list.length === 0;
   const box = $("saved-list");
   box.innerHTML = "";
+  $("saved-empty").hidden = list.some(matchesFilter);
+  if (typeof renderHome === "function" && currentPage === "home") renderHome();
   list.forEach((s, i) => {
+    if (!matchesFilter(s)) return;
     const chip = document.createElement("div");
     chip.className = s.kind === "own" ? "saved-chip own" : "saved-chip";
     const open = document.createElement("button");
@@ -256,7 +363,7 @@ function renderSaved() {
       loadSet(s, s.kind);
       showView("cards");
       fx.play("click");
-      document.querySelector(".set").scrollIntoView({ behavior: "smooth", block: "start" });
+      goStudy();
     });
     const del = document.createElement("button");
     del.type = "button";
@@ -385,7 +492,7 @@ $("own-form").addEventListener("submit", (e) => {
   showView("cards");
   status.textContent = `Ready: ${cards.length} flashcards, saved on this device.`;
   fx.play("good");
-  document.querySelector(".set").scrollIntoView({ behavior: "smooth", block: "start" });
+  goStudy();
 });
 
 /* ---------- Player: tickets, prizes, crew ----------
@@ -1377,7 +1484,7 @@ function renderTests() {
         loadSet(linked, linked.kind);
         showView(days <= 1 ? "boss" : "cards");
         fx.play("click");
-        document.querySelector(".set").scrollIntoView({ behavior: "smooth", block: "start" });
+        goStudy();
       });
       actions.append(study);
       info.append(el("p", "small", `Study set: ${linked.title}`));
@@ -1390,7 +1497,7 @@ function renderTests() {
         $("source").value = [test.name, test.notes].filter(Boolean).join("\n");
         $("source").dispatchEvent(new Event("input"));
         $("source").focus();
-        $("make-form").scrollIntoView({ behavior: "smooth", block: "center" });
+        goPage("create");
       });
       actions.append(make);
     }
@@ -1652,16 +1759,16 @@ function studyFor(session) {
   if (set) {
     loadSet(set, set.kind);
     showView(test && daysUntil(test.date) <= 1 ? "boss" : "cards");
-    document.querySelector(".set").scrollIntoView({ behavior: "smooth", block: "start" });
+    goStudy();
   } else if (test) {
     // No study set yet: start making one for this test.
     linkingTestId = test.id;
     document.querySelector('.mode-switch [data-mode="ai"]').click();
     $("source").value = [test.name, test.notes].filter(Boolean).join("\n");
     $("source").dispatchEvent(new Event("input"));
-    $("make-form").scrollIntoView({ behavior: "smooth", block: "center" });
+    goPage("create");
   } else {
-    document.querySelector(".set").scrollIntoView({ behavior: "smooth", block: "start" });
+    goStudy();
   }
 }
 
@@ -1763,7 +1870,7 @@ function renderReminders() {
       go.type = "button";
       go.addEventListener("click", () => {
         const set = savedSets().find((x) => x.title === t.setTitle);
-        if (set) { loadSet(set, set.kind); showView("boss"); document.querySelector(".set").scrollIntoView({ behavior: "smooth", block: "start" }); }
+        if (set) { loadSet(set, set.kind); showView("boss"); goStudy(); }
         else studyFor({ testId: t.id });
       });
       actions.append(go);
@@ -1947,7 +2054,7 @@ function openTestReminder(test) {
   if (set) {
     loadSet(set, set.kind);
     showView("boss");
-    document.querySelector(".set").scrollIntoView({ behavior: "smooth", block: "start" });
+    goStudy();
   } else {
     studyFor({ testId: test.id });
   }
@@ -2195,7 +2302,7 @@ function playSet(title, view = "cards") {
   loadSet(set, set.kind);
   showView(view);
   $("classroom").close();
-  document.querySelector(".set").scrollIntoView({ behavior: "smooth", block: "start" });
+  goStudy();
 }
 
 async function renderStudent(body) {
@@ -2957,7 +3064,7 @@ function openSheet(id) {
   const sheet = $(id);
   if (id === "shop") renderShop();
   if (id === "crew") renderCrew(true);
-  if (id === "account") renderAccount();
+  if (id === "account") { renderAccount(); renderAccountSettings(); }
   if (id === "calendar") renderCalendar();
   if (id === "classroom") renderClassroom();
   if (sheet.showModal) sheet.showModal(); else sheet.setAttribute("open", "");
@@ -2968,17 +3075,18 @@ $("open-shop").addEventListener("click", () => openSheet("shop"));
 $("open-crew").addEventListener("click", () => openSheet("crew"));
 $("ticket-count").addEventListener("click", () => openSheet("shop"));
 $("nav-calendar").addEventListener("click", () => openSheet("calendar"));
-$("go-home").addEventListener("click", () => { scrollTo({ top: 0, behavior: "smooth" }); fx.play("click"); });
 
-// The tab bar highlights whichever panel is open, and Home otherwise.
+// The tab bar highlights the open panel if it's one of the tabs (Class), otherwise the
+// screen you're on.
 function markTab(sheetId) {
-  const tabs = [...document.querySelectorAll(".tab-btn")];
-  if (sheetId && !tabs.some((b) => b.dataset.sheet === sheetId)) sheetId = null; // not a tab: stay on Home
+  const tabs = [...document.querySelectorAll(".tabbar .tab-btn")];
+  if (sheetId && !tabs.some((b) => b.dataset.sheet === sheetId)) sheetId = null;
   tabs.forEach((b) => {
-    const on = sheetId ? b.dataset.sheet === sheetId : b.id === "go-home";
+    const on = sheetId ? b.dataset.sheet === sheetId : b.dataset.go === currentPage;
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
 }
+
 document.querySelectorAll(".sheet").forEach((sheet) => {
   sheet.querySelector("[data-close]").addEventListener("click", () => sheet.close());
   sheet.addEventListener("click", (e) => { if (e.target === sheet) sheet.close(); }); // click outside to close
@@ -3003,6 +3111,7 @@ function loadSet(set, kind) {
   const quizCount = (set.quiz || []).length;
   $("set-kind").textContent = `${source}, with ${set.cards.length} flashcards${quizCount ? ` and ${quizCount} quiz questions` : ""}`;
   $("replay-lesson").hidden = !set.lesson;
+  if (typeof renderHome === "function" && currentPage === "home") renderHome();
   renderCard();
   startQuiz();
   newMatchRound();
@@ -3015,8 +3124,7 @@ document.querySelectorAll(".tab[data-view]").forEach((tab) => {
 });
 // The big Play button: straight into a boss battle with the current set.
 document.getElementById("hud-play")?.addEventListener("click", () => {
-  $("tab-boss").click();
-  document.querySelector(".set").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  goStudy("boss");
 });
 
 function showView(view) {
@@ -4246,7 +4354,7 @@ $("make-form").addEventListener("submit", async (e) => {
     ai.files = [];
     renderFiles();
     status.textContent = `Ready: ${data.cards.length} flashcards and ${data.quiz.length} quiz questions.${data.setsUsed > 1 ? ` This was a big file, so it used ${data.setsUsed} of your AI sets.` : ""}`;
-    document.querySelector(".set").scrollIntoView({ behavior: "smooth", block: "start" });
+    goStudy();
   } catch (err) {
     status.classList.add("error");
     status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection." : err.message;
@@ -4269,43 +4377,164 @@ const board = $("board");
 const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
 try { lesson.voiceOn = safeGet("cram-lesson-voice") !== "off"; } catch { /* default on */ }
 
-// A clear English voice that runs on the device itself (localService), so the lesson's
-// words aren't sent to anyone else's servers to be spoken.
-function pickVoice() {
-  if (!synth) return null;
+// ----- The teacher's voice -----
+// 18 or older (and the site has Gemini): Google's natural, expressive voices, one line at a
+// time, with the next line fetched while this one plays. Everyone else, or if that fails:
+// the device's own voice, picking the most natural one it has and reading sentence by
+// sentence with small changes in pitch and pace so it doesn't sound flat.
+const VOICE_PICK_KEY = "cram-lesson-voice-name";
+const voiceState = { gemini: null, failed: false, clips: new Map(), audio: null };
+async function geminiVoiceOn() {
+  if (!isAdult() || voiceState.failed) return false;
+  const cfg = await getConfig();
+  voiceState.gemini = cfg.gemini || null;
+  const pick = safeGet(VOICE_PICK_KEY) || "";
+  return Boolean(voiceState.gemini) && !pick.startsWith("device:");
+}
+function geminiVoiceName() {
+  const pick = safeGet(VOICE_PICK_KEY) || "";
+  const voices = voiceState.gemini?.voices || {};
+  return pick.startsWith("gemini:") && voices[pick.slice(7)] ? pick.slice(7) : voiceState.gemini?.defaultVoice;
+}
+// Gets (and remembers) the audio for one line. Returns a blob: URL.
+function geminiClip(text) {
+  const key = `${geminiVoiceName()}|${text}`;
+  if (!voiceState.clips.has(key)) {
+    const job = (async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 20000);
+      try {
+        const res = await fetch(API + "/api/voice", {
+          method: "POST", headers: aiHeaders(true), signal: ctrl.signal,
+          body: JSON.stringify({ text, voice: geminiVoiceName(), device: DEVICE_ID, adult: true }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.audio) throw new Error(data.error || "No audio");
+        const bytes = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0));
+        return URL.createObjectURL(new Blob([bytes], { type: "audio/wav" }));
+      } finally { clearTimeout(timer); }
+    })();
+    job.catch(() => voiceState.clips.delete(key));
+    voiceState.clips.set(key, job);
+  }
+  return voiceState.clips.get(key);
+}
+// Safari only lets audio play right after a tap. Tapping to start or replay a lesson plays a
+// moment of silence on one shared player, which then stays allowed for the teacher's voice.
+function unlockAudio() {
+  voiceState.player ||= new Audio();
+  try {
+    const rate = 8000, n = 400, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const str = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+    voiceState.player.src = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+    voiceState.player.play().catch(() => {});
+  } catch { /* nothing to unlock */ }
+}
+function stopVoice() {
+  if (synth) synth.cancel();
+  if (voiceState.audio) { voiceState.audio.pause(); voiceState.audio = null; }
+  $("teacher").classList.remove("talking");
+}
+
+// The device's voices, most natural first.
+function deviceVoices() {
+  if (!synth) return [];
   const english = synth.getVoices().filter((v) => /^en(-|_|$)/i.test(v.lang));
-  const voices = english.filter((v) => v.localService);
-  if (!voices.length) return null; // let the browser use its own default voice
-  const prefer = [/natural/i, /samantha/i, /aria/i, /jenny/i, /zira/i, /david/i, /en-(ca|us)/i];
-  for (const re of prefer) {
-    const v = voices.find((x) => re.test(x.name) || re.test(x.lang));
+  const score = (v) => (/natural|neural/i.test(v.name) ? 0 : /premium|enhanced|siri/i.test(v.name) ? 1 : /google/i.test(v.name) ? 2 : /samantha|aria|jenny|guy|daniel|karen|moira/i.test(v.name) ? 3 : v.localService ? 5 : 4)
+    + (/en-(us|ca)/i.test(v.lang) ? 0 : 0.5);
+  return english.sort((a, b) => score(a) - score(b));
+}
+function pickVoice() {
+  const pick = safeGet(VOICE_PICK_KEY) || "";
+  const voices = deviceVoices();
+  if (pick.startsWith("device:")) {
+    const v = voices.find((x) => x.name === pick.slice(7));
     if (v) return v;
   }
   return voices[0] || null;
 }
+function speakDevice(text, token) {
+  const sentences = text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g)?.map((x) => x.trim()).filter(Boolean) || [text];
+  const v = pickVoice();
+  return new Promise((resolve) => {
+    let n = 0;
+    const next = () => {
+      if (token !== lesson.token || n >= sentences.length) { resolve(); return; }
+      const line = sentences[n++];
+      const u = new SpeechSynthesisUtterance(line);
+      if (v) u.voice = v;
+      // A little life: questions go up, exclamations are brighter, and the pace varies a bit.
+      u.pitch = /\?$/.test(line) ? 1.14 : /!$/.test(line) ? 1.1 : 1 + ((n % 3) - 1) * 0.04;
+      u.rate = 1 + ((n % 2) ? 0.03 : -0.02);
+      u.onend = () => setTimeout(next, 160);
+      u.onerror = () => setTimeout(next, 0);
+      synth.speak(u);
+    };
+    synth.cancel();
+    next();
+  });
+}
 
 // Says the words out loud (or waits as long as reading them takes), then resolves.
-function sayAloud(text, token) {
+async function sayAloud(text, token, upcoming) {
   const words = text.split(/\s+/).length;
   const readTime = Math.max(2600, words * 360);
   const teacher = $("teacher");
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = () => { if (done) return; done = true; teacher.classList.remove("talking"); resolve(); };
-    if (!lesson.voiceOn || !synth) { setTimeout(finish, readTime); return; }
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    const v = pickVoice();
-    if (v) u.voice = v;
-    u.rate = 1.02;
-    u.onend = finish;
-    u.onerror = finish;
-    teacher.classList.add("talking");
-    synth.speak(u);
+  if (!lesson.voiceOn || (!synth && !(await geminiVoiceOn()))) { await new Promise((r) => setTimeout(r, readTime)); return; }
+  teacher.classList.add("talking");
+  try {
+    if (await geminiVoiceOn()) {
+      try {
+        const url = await geminiClip(text);
+        if (upcoming) geminiClip(upcoming).catch(() => {}); // fetch the next line while this one plays
+        if (token !== lesson.token) return;
+        await new Promise((resolve) => {
+          const audio = voiceState.player || new Audio();
+          audio.src = url;
+          voiceState.audio = audio;
+          audio.onended = resolve;
+          audio.onerror = resolve;
+          audio.onpause = resolve;
+          audio.play().catch(resolve);
+        });
+        return;
+      } catch (err) {
+        voiceState.failed = true; // use the device voice for the rest of this visit
+        $("lesson-status").textContent = "The natural voice isn't available right now, so your device's voice is reading instead.";
+        renderVoicePicker();
+      }
+    }
+    if (!synth) { await new Promise((r) => setTimeout(r, readTime)); return; }
     // Some browsers never fire "end"; never get stuck waiting.
-    setTimeout(() => { if (token === lesson.token) finish(); }, words * 650 + 4000);
-  });
+    await Promise.race([speakDevice(text, token), new Promise((r) => setTimeout(r, words * 650 + 5000))]);
+  } finally {
+    if (token === lesson.token) teacher.classList.remove("talking");
+  }
 }
+
+// The voice menu in the lesson: Gemini's voices (18+) and the device's own.
+async function renderVoicePicker() {
+  const sel = $("lesson-voice-pick");
+  if (!sel) return;
+  const gem = (await geminiVoiceOn().catch(() => false)) || (isAdult() && voiceState.gemini && !voiceState.failed);
+  const options = [];
+  if (isAdult() && voiceState.gemini && !voiceState.failed) {
+    for (const [name, mood] of Object.entries(voiceState.gemini.voices)) options.push([`gemini:${name}`, `${name} (${mood.toLowerCase()})`]);
+  }
+  for (const v of deviceVoices().slice(0, 8)) options.push([`device:${v.name}`, `${v.name.replace(/^(Microsoft|Google) /, "").replace(/ Online \(Natural\).*$/, " (natural)")} · device`]);
+  sel.replaceChildren(...options.map(([value, label]) => { const o = document.createElement("option"); o.value = value; o.textContent = label; return o; }));
+  const saved = safeGet(VOICE_PICK_KEY);
+  sel.value = options.some(([v]) => v === saved) ? saved : (gem ? `gemini:${voiceState.gemini.defaultVoice}` : options[0]?.[0] || "");
+  sel.hidden = options.length < 2;
+}
+if (synth) synth.addEventListener?.("voiceschanged", () => renderVoicePicker());
+$("lesson-voice-pick").addEventListener("change", (e) => {
+  safeSet(VOICE_PICK_KEY, e.target.value);
+  if (lesson.playing && lesson.data && !lesson.finished) { lesson.token++; stopVoice(); goToStep(lesson.i); }
+});
 
 // ----- Drawing on the board -----
 const INK_MS_PER_CHAR = 28;
@@ -4520,7 +4749,7 @@ async function goToStep(i) {
   if (i < 0) i = 0;
   if (i >= steps.length) { showLessonCheck(); return; }
   const token = ++lesson.token;
-  if (synth) synth.cancel();
+  stopVoice();
   lesson.i = i;
   lesson.finished = false;
   $("lesson-progress").textContent = `Step ${i + 1} of ${steps.length}`;
@@ -4529,7 +4758,7 @@ async function goToStep(i) {
   $("lesson-next").disabled = false;
   const drawMs = drawBoard(i, !reducedMotion());
   if (!lesson.playing) return;
-  await Promise.all([sayAloud(steps[i].say, token), new Promise((r) => setTimeout(r, drawMs))]);
+  await Promise.all([sayAloud(steps[i].say, token, steps[i + 1]?.say), new Promise((r) => setTimeout(r, drawMs))]);
   if (token !== lesson.token || !lesson.playing || !lessonEl.open) return;
   setTimeout(() => { if (token === lesson.token && lesson.playing && lessonEl.open) goToStep(i + 1); }, 700);
 }
@@ -4537,7 +4766,7 @@ async function goToStep(i) {
 function setPlaying(on) {
   lesson.playing = on;
   $("lesson-play-label").textContent = on ? "Pause" : lesson.finished ? "Watch again" : "Play";
-  if (!on) { lesson.token++; if (synth) synth.cancel(); $("teacher").classList.remove("talking"); }
+  if (!on) { lesson.token++; stopVoice(); }
 }
 
 // Same page-break rule as the server (api/lesson.js), for lessons saved before it existed.
@@ -4559,6 +4788,7 @@ function openLesson(data) {
   $("lesson-question").value = "";
   board.replaceChildren();
   if (!lessonEl.open) lessonEl.showModal();
+  renderVoicePicker();
   setPlaying(true);
   goToStep(0);
 }
@@ -4601,14 +4831,14 @@ function showLessonCheck() {
   play.addEventListener("click", () => {
     lessonEl.close();
     $("tab-boss").click();
-    document.querySelector(".set").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+    goStudy();
   });
   const cards = el("button", "btn", "Practise the flashcards");
   cards.type = "button";
   cards.addEventListener("click", () => {
     lessonEl.close();
     $("tab-cards").click();
-    document.querySelector(".set").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+    goStudy();
   });
   actions.append(play, cards);
   wrap.append(actions);
@@ -4627,24 +4857,25 @@ function showLessonCheck() {
 // ----- Controls -----
 $("lesson-play").addEventListener("click", () => {
   if (!lesson.data) return;
+  unlockAudio();
   if (lesson.finished) { setPlaying(true); goToStep(0); return; }
   if (lesson.playing) { setPlaying(false); return; }
   setPlaying(true);
   goToStep(lesson.i < 0 ? 0 : lesson.i);
 });
-$("lesson-prev").addEventListener("click", () => { if (lesson.data) { const was = lesson.playing; lesson.token++; if (synth) synth.cancel(); lesson.playing = was; goToStep(Math.max(0, (lesson.finished ? lesson.data.steps.length : lesson.i) - 1)); } });
-$("lesson-next").addEventListener("click", () => { if (lesson.data && !lesson.finished) { lesson.token++; if (synth) synth.cancel(); goToStep(lesson.i + 1); } });
+$("lesson-prev").addEventListener("click", () => { if (lesson.data) { const was = lesson.playing; lesson.token++; stopVoice(); lesson.playing = was; goToStep(Math.max(0, (lesson.finished ? lesson.data.steps.length : lesson.i) - 1)); } });
+$("lesson-next").addEventListener("click", () => { if (lesson.data && !lesson.finished) { lesson.token++; stopVoice(); goToStep(lesson.i + 1); } });
 function renderVoiceToggle() {
   const b = $("lesson-voice");
   b.setAttribute("aria-pressed", String(lesson.voiceOn));
   b.textContent = lesson.voiceOn ? "Voice on" : "Voice off";
-  if (!synth) { b.hidden = true; }
+
 }
 $("lesson-voice").addEventListener("click", () => {
   lesson.voiceOn = !lesson.voiceOn;
   safeSet("cram-lesson-voice", lesson.voiceOn ? "on" : "off");
   renderVoiceToggle();
-  if (!lesson.voiceOn && synth) { synth.cancel(); $("teacher").classList.remove("talking"); }
+  if (!lesson.voiceOn) stopVoice();
 });
 renderVoiceToggle();
 lessonEl.querySelector("[data-close]").addEventListener("click", () => lessonEl.close());
@@ -4680,7 +4911,7 @@ $("lesson-ask").addEventListener("submit", async (e) => {
   try {
     const res = await fetch(API + "/api/lesson", {
       method: "POST", headers: aiHeaders(true),
-      body: JSON.stringify({ action: "ask", question, lesson: lessonContext(), device: DEVICE_ID }),
+      body: JSON.stringify({ action: "ask", question, lesson: lessonContext(), device: DEVICE_ID, adult: isAdult() }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "The teacher couldn't answer. Try again.");
@@ -4748,12 +4979,13 @@ $("teach-btn").addEventListener("click", async () => {
   status.textContent = ai.files.length
     ? "Your teacher is reading your file and planning the lesson. This can take up to a minute."
     : "Your teacher is planning the lesson. This takes about 15 seconds.";
-  // Unlock speech on this click, so the teacher can talk once the lesson arrives.
+  // Unlock speech and audio on this click, so the teacher can talk once the lesson arrives.
   if (synth && lesson.voiceOn) { try { synth.speak(new SpeechSynthesisUtterance("")); } catch { /* ignore */ } }
+  unlockAudio();
   try {
     const res = await fetch(API + "/api/lesson", {
       method: "POST", headers: aiHeaders(true),
-      body: JSON.stringify({ action: "start", text, device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+      body: JSON.stringify({ action: "start", text, device: DEVICE_ID, adult: isAdult(), files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
     });
     const data = await res.json().catch(() => ({}));
     setAiLimit(data);
@@ -4776,7 +5008,7 @@ $("teach-btn").addEventListener("click", async () => {
     renderAiLimit();
   }
 });
-$("replay-lesson").addEventListener("click", () => { if (state.set?.lesson) openLesson(state.set.lesson); });
+$("replay-lesson").addEventListener("click", () => { if (state.set?.lesson) { unlockAudio(); openLesson(state.set.lesson); } });
 
 /* ---------- Installable app ----------
    The service worker (sw.js) lets the app open offline. On Android/Chrome, the browser
@@ -4893,3 +5125,171 @@ if (!NATIVE) {
 
 loadSet(EXAMPLE_SET, "example");
 renderSaved();
+
+/* ---------- First-visit tour ----------
+   The first time someone opens Cram Arcade, it asks their age (adults' AI teacher uses
+   Google Gemini, under-18s' uses Claude), then walks through the main features: everything
+   goes dark except the one being explained, with a card beside it. It can be skipped at any
+   point and replayed from the account panel. */
+const AGE_KEY = "cram-age"; // "adult" or "teen", kept on this device only
+const isAdult = () => safeGet(AGE_KEY) === "adult";
+const TOUR_STEPS = [
+  { target: ".hud", title: "Your player card", text: "Every game earns tickets, and tickets level you up. Press Play to jump straight into a boss battle." },
+  { target: "#mode-learn", title: "Learn it with the AI teacher", text: "Type, say or upload what you need to learn. The teacher explains it out loud on a whiteboard, and you can ask questions anytime." },
+  { target: "#mode-ai", title: "Make a set with AI", text: "Turn class notes, a PDF, a photo or your voice into flashcards and a quiz in seconds." },
+  { target: "#mode-own", title: "Make your own set", text: "Prefer to write it yourself? Type terms and answers, or paste a list. No limit." },
+  { target: "#mode-play", title: "Play a game", text: "Every set becomes flashcards, a quiz, a timed match and a boss battle. Fast right answers hit hardest." },
+  { target: "#tests", title: "Upcoming tests", text: "Add your tests and Cram Arcade counts down, plans study sessions and reminds you when it's time." },
+  { target: ".extras", title: "Calendar, crew and prizes", text: "See your study calendar, compete with friends on a crew leaderboard, and spend tickets on power-ups." },
+  { target: ".tabbar", title: "Getting around", text: "Home, the AI teacher, Create, your Library of saved sets, and Class for teachers and students." },
+  { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in with Google to save your tickets and sets on every device. You can replay this tour from here too." },
+];
+const tour = { i: -1, layer: null, spot: null, card: null };
+
+function startTour({ askAge = !safeGet(AGE_KEY) } = {}) {
+  if (tour.layer) return;
+  goPage("home");
+  document.querySelectorAll("dialog[open]").forEach((d) => d.close());
+  const layer = el("div", "tour-layer");
+  layer.setAttribute("aria-hidden", "false");
+  const spot = el("div", "tour-spot");
+  const card = el("div", "tour-card");
+  card.setAttribute("role", "dialog");
+  card.setAttribute("aria-modal", "true");
+  card.setAttribute("aria-labelledby", "tour-title");
+  card.tabIndex = -1;
+  layer.append(spot, card);
+  document.body.append(layer);
+  document.body.classList.add("touring");
+  Object.assign(tour, { layer, spot, card });
+  addEventListener("resize", placeTour);
+  addEventListener("keydown", tourKeys, true);
+  if (askAge) showAgeStep(); else showTourStep(0);
+}
+
+function endTour() {
+  if (!tour.layer) return;
+  tour.layer.remove();
+  document.body.classList.remove("touring");
+  removeEventListener("resize", placeTour);
+  removeEventListener("keydown", tourKeys, true);
+  Object.assign(tour, { i: -1, layer: null, spot: null, card: null });
+  safeSet("cram-tour-done", "yes");
+  $("main").focus({ preventScroll: true });
+}
+
+function tourKeys(e) {
+  if (!tour.layer) return;
+  if (e.key === "Escape") { e.preventDefault(); endTour(); }
+  if (tour.i < 0) return; // the age question needs an answer
+  if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); showTourStep(tour.i + 1); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); showTourStep(tour.i - 1); }
+}
+
+function showAgeStep() {
+  tour.i = -1;
+  tour.spot.classList.add("none");
+  tour.card.className = "tour-card center";
+  tour.card.replaceChildren();
+  const h = el("h2", "tour-title", "Welcome to Cram Arcade!");
+  h.id = "tour-title";
+  const p = el("p", "", "Turn your notes into games, lessons and quizzes. First, one quick question so we can set up your AI teacher:");
+  const q = el("p", "tour-q", "Are you 18 or older?");
+  const row = el("div", "tour-age");
+  const adult = el("button", "btn btn-primary", "Yes, I'm 18 or older");
+  const teen = el("button", "btn", "No, I'm under 18");
+  adult.type = teen.type = "button";
+  const pick = (age) => { safeSet(AGE_KEY, age); fx.play("click"); showTourStep(0); };
+  adult.addEventListener("click", () => pick("adult"));
+  teen.addEventListener("click", () => pick("teen"));
+  row.append(adult, teen);
+  const note = el("p", "tour-small", "18 or older: the AI teacher uses Google's Gemini, with natural voices. Under 18: it uses Anthropic's Claude. You can change this later in your account panel.");
+  tour.card.append(h, p, q, row, note);
+  tour.card.focus();
+}
+
+function showTourStep(i) {
+  if (i < 0) i = 0;
+  if (i >= TOUR_STEPS.length) { endTour(); return; }
+  tour.i = i;
+  const step = TOUR_STEPS[i];
+  const target = document.querySelector(step.target);
+  if (!target || !target.getClientRects().length) { showTourStep(i + 1); return; }
+  target.scrollIntoView({ block: "center", behavior: "instant" });
+  tour.spot.classList.remove("none");
+  tour.card.className = "tour-card";
+  tour.card.replaceChildren();
+  const count = el("p", "tour-count", `${i + 1} of ${TOUR_STEPS.length}`);
+  const h = el("h2", "tour-title", step.title);
+  h.id = "tour-title";
+  const p = el("p", "", step.text);
+  const row = el("div", "tour-buttons");
+  const skip = el("button", "link-btn tour-skip", "Skip tour");
+  const back = el("button", "btn btn-small", "Back");
+  const next = el("button", "btn btn-small btn-primary", i === TOUR_STEPS.length - 1 ? "Let's go!" : "Next");
+  skip.type = back.type = next.type = "button";
+  back.disabled = i === 0;
+  skip.addEventListener("click", endTour);
+  back.addEventListener("click", () => showTourStep(i - 1));
+  next.addEventListener("click", () => { fx.play("click"); showTourStep(i + 1); });
+  row.append(skip, back, next);
+  tour.card.append(count, h, p, row);
+  placeTour();
+  next.focus({ preventScroll: true });
+}
+
+// Account panel extras: the age setting (which AI teacher you get) and replaying the tour.
+function renderAccountSettings() {
+  const box = $("account-settings");
+  box.replaceChildren();
+  box.append(el("h3", "sheet-sub", "AI teacher"));
+  const age = safeGet(AGE_KEY);
+  box.append(el("p", "small", age === "adult"
+    ? "You said you're 18 or older, so your AI teacher uses Google's Gemini with a natural voice."
+    : age === "teen" ? "You said you're under 18, so your AI teacher uses Anthropic's Claude." : "Tell us your age to set up your AI teacher."));
+  const row = el("div", "maker-row");
+  const adult = el("button", "btn btn-small", "I'm 18 or older");
+  const teen = el("button", "btn btn-small", "I'm under 18");
+  adult.type = teen.type = "button";
+  adult.setAttribute("aria-pressed", String(age === "adult"));
+  teen.setAttribute("aria-pressed", String(age === "teen"));
+  adult.addEventListener("click", () => { safeSet(AGE_KEY, "adult"); renderAccountSettings(); });
+  teen.addEventListener("click", () => { safeSet(AGE_KEY, "teen"); renderAccountSettings(); });
+  row.append(adult, teen);
+  box.append(row);
+  const replay = el("button", "link-btn", "Show the tour again");
+  replay.type = "button";
+  replay.addEventListener("click", () => { $("account").close(); startTour({ askAge: false }); });
+  box.append(replay);
+}
+
+// Puts the spotlight around the feature and the card next to it (below, or above if there's
+// no room), kept on screen.
+function placeTour() {
+  if (!tour.layer || tour.i < 0) return;
+  const target = document.querySelector(TOUR_STEPS[tour.i].target);
+  if (!target) return;
+  const r = target.getBoundingClientRect();
+  const pad = 8;
+  Object.assign(tour.spot.style, { left: `${r.left - pad}px`, top: `${r.top - pad}px`, width: `${r.width + pad * 2}px`, height: `${r.height + pad * 2}px` });
+  const card = tour.card;
+  const cw = Math.min(360, innerWidth - 24);
+  card.style.width = `${cw}px`;
+  const ch = card.offsetHeight;
+  const below = r.bottom + pad + 14;
+  const above = r.top - pad - 14 - ch;
+  let top = below + ch < innerHeight - 8 ? below : above > 8 ? above : Math.max(8, innerHeight - ch - 8);
+  let left = Math.min(Math.max(12, r.left + r.width / 2 - cw / 2), innerWidth - cw - 12);
+  card.style.top = `${top}px`;
+  card.style.left = `${left}px`;
+  card.dataset.side = top === below ? "below" : "above";
+}
+
+// First visit: wait a moment so the page is settled, and never interrupt a link that opens
+// something (a class code, a lesson).
+if (!safeGet("cram-tour-done") && !/[?&](class|join|crew)=/.test(location.search)) {
+  setTimeout(() => { if (!document.querySelector("dialog[open]")) startTour(); }, 700);
+}
+
+// Open the screen named in the address bar (#learn, #library …), or Home.
+goPage(PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home", { fromHash: true });
