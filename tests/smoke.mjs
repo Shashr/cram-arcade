@@ -112,7 +112,8 @@ await step("AI lesson (18+, Gemini): Gemini teaches and reads it aloud", async (
   check(voices.some((v) => v.startsWith("gemini:")), "no Gemini voices in the voice menu");
   await a.click("#lesson .sheet-close");
   await a.close();
-  return `${stack.geminiCalls.length - before} Gemini calls`;
+  check(stack.geminiCalls.slice(before).some((c) => c.url.includes("/gemini-3.6-flash:")), "didn't move on to the next Gemini model when the first was busy");
+  return `${stack.geminiCalls.length - before} Gemini calls, busy model skipped`;
 });
 
 await step("flashcards open with the new set", async () => {

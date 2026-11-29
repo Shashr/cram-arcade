@@ -8,7 +8,9 @@
 
 export const GEMINI_KEY = process.env.GEMINI_API_KEY || "";
 const API = process.env.GEMINI_API_URL || "https://generativelanguage.googleapis.com";
-const TEXT_MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+// Tried in order: each model has its own free-tier limits, so when one is busy (503) or out of
+// quota (429), the next one usually still answers before we fall back to Claude.
+const TEXT_MODELS = (process.env.GEMINI_MODEL || "gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite").split(",").map((m) => m.trim()).filter(Boolean);
 const TTS_MODEL = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
 export const geminiEnabled = () => Boolean(GEMINI_KEY);
 
@@ -34,12 +36,17 @@ export class GeminiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
-async function call(model, body) {
+async function call(model, body, retries = 0) {
   const res = await fetch(`${API}/v1beta/models/${model}:generateContent`, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": GEMINI_KEY },
     body: JSON.stringify(body),
   });
+  // 503 "high demand" spikes are usually brief on the free tier: wait a moment and try once more.
+  if ((res.status === 503 || res.status === 500) && retries > 0) {
+    await new Promise((r) => setTimeout(r, Number(process.env.GEMINI_RETRY_MS ?? 1500)));
+    return call(model, body, retries - 1);
+  }
   if (!res.ok) {
     const text = (await res.text()).slice(0, 400);
     throw new GeminiError(`Gemini ${res.status}: ${text}`, res.status);
@@ -61,25 +68,39 @@ export function toGeminiParts(blocks) {
 // Asks Gemini for JSON that follows `schema`. Returns { data, costMicro }.
 export async function geminiJSON(parts, schema, maxTokens) {
   const contents = [{ role: "user", parts }];
-  let data;
+  let data, lastErr;
+  for (const model of TEXT_MODELS) {
+    try {
+      data = await jsonCall(model, contents, schema, maxTokens);
+      break;
+    } catch (err) {
+      lastErr = err;
+      // Busy or out of free quota: try the next model. Anything else is a real error.
+      if (!(err instanceof GeminiError) || ![429, 500, 503].includes(err.status)) throw err;
+    }
+  }
+  if (!data) throw lastErr;
+  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
+  const u = data.usageMetadata || {};
+  const cost = micro(u.promptTokenCount || 0, (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), PRICE.textIn, PRICE.textOut);
+  if (!text) throw new GeminiError(`Gemini returned no text (${data.candidates?.[0]?.finishReason || "no candidates"})`, 502);
+  return { data: JSON.parse(text), costMicro: cost };
+}
+
+async function jsonCall(model, contents, schema, maxTokens) {
   try {
-    data = await call(TEXT_MODEL, {
+    return await call(model, {
       contents,
       generationConfig: { responseMimeType: "application/json", responseJsonSchema: schema, maxOutputTokens: maxTokens, temperature: 0.7 },
     });
   } catch (err) {
     // Newer API versions take the schema under responseFormat instead; try that once.
     if (!(err instanceof GeminiError) || err.status !== 400) throw err;
-    data = await call(TEXT_MODEL, {
+    return call(model, {
       contents,
       generationConfig: { responseFormat: { text: { mimeType: "APPLICATION_JSON", schema } }, maxOutputTokens: maxTokens, temperature: 0.7 },
     });
   }
-  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-  const u = data.usageMetadata || {};
-  const cost = micro(u.promptTokenCount || 0, (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), PRICE.textIn, PRICE.textOut);
-  if (!text) throw new GeminiError(`Gemini returned no text (${data.candidates?.[0]?.finishReason || "no candidates"})`, 502);
-  return { data: JSON.parse(text), costMicro: cost };
 }
 
 // Reads `text` aloud. Returns { audio: base64 WAV, costMicro }.
@@ -90,7 +111,7 @@ export async function geminiSpeak(text, voice = DEFAULT_VOICE) {
     data = await call(TTS_MODEL, {
       contents: [{ role: "user", parts: [{ text, speech_metadata: { style: TEACHER_STYLE } }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice } } },
-    });
+    }, 1);
   } catch (err) {
     // Older TTS models use the prebuiltVoiceConfig form and take the style as a prompt.
     if (!(err instanceof GeminiError) || err.status !== 400) throw err;

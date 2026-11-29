@@ -75,6 +75,9 @@ export function startFakeGemini(port) {
       for (let i = 0; i < pcm.length / 2; i++) pcm.writeInt16LE(Math.round(Math.sin(i / 8) * 3000), i * 2);
       return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: "audio/L16;codec=pcm;rate=24000", data: pcm.toString("base64") } }] } }], usageMetadata: { promptTokenCount: 20, candidatesTokenCount: 10 } }));
     }
+    // The main text model is always "busy", like a free-tier demand spike, so the tests prove
+    // lessons move on to the next Gemini model instead of falling back to Claude.
+    if (req.url.includes("/gemini-3.8-flash:")) { res.statusCode = 503; return res.end(JSON.stringify({ error: { code: 503, message: "This model is currently experiencing high demand.", status: "UNAVAILABLE" } })); }
     const schema = request.generationConfig?.responseJsonSchema || request.generationConfig?.responseFormat?.text?.schema || {};
     const out = schema.properties?.cards ? { ...FAKE_LESSON, title: "Photosynthesis (Gemini)" } : FAKE_ANSWER;
     res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] }, finishReason: "STOP" }], usageMetadata: { promptTokenCount: 900, candidatesTokenCount: 1200 } }));
