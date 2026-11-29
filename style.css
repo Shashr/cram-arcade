@@ -1539,7 +1539,7 @@ body.touring { overflow: hidden; }
 
 /* Sketches: real drawings on the whiteboard */
 .b-sketch { margin: 0; width: 100%; max-width: 660px; align-self: center; display: grid; gap: 2px; }
-.b-sketch svg { width: 100%; height: auto; max-height: 44vh; overflow: visible; font-family: "Patrick Hand", "Comic Sans MS", cursive; }
+.b-sketch svg { width: 100%; height: auto; max-height: min(40vh, 400px); overflow: visible; font-family: "Patrick Hand", "Comic Sans MS", cursive; }
 .b-sketch-cap { text-align: center; color: var(--marker-ink); }
 .sk { --sk: var(--marker-ink); }
 .sk-blue { --sk: var(--marker-blue); } .sk-red { --sk: var(--marker-red); } .sk-green { --sk: var(--marker-green); } .sk-orange { --sk: #d9781f; }
