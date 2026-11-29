@@ -92,6 +92,15 @@ await step("AI lesson (under 18, Claude): the whiteboard teaches, answers a ques
   check(await p.evaluate((i) => lesson.data.steps[i].board[0].shapes.length === 5, sketchStep), "the server didn't clean the sketch's shapes");
   await p.evaluate((i) => goToStep(i), sketchStep);
   await p.waitForSelector("#board svg.sketch .sk-needle-n", { timeout: 3000 });
+  // 3D scenes: drawn, unknown parts dropped, and they turn with the arrow keys.
+  const sceneStep = await p.evaluate(() => lesson.data.steps.findIndex((st) => st.board.some((b) => b.kind === "scene3d")));
+  check(sceneStep >= 0, "the lesson has no 3D scene");
+  check(await p.evaluate((i) => lesson.data.steps[i].board[0].parts.length === 4, sceneStep), "the server didn't clean the 3D parts");
+  await p.evaluate((i) => { lesson.token++; drawBoard(i, false); }, sceneStep);
+  const before3d = await p.getAttribute("#board svg.scene3d .s3-north", "d");
+  await p.focus("#board svg.scene3d");
+  await p.keyboard.press("ArrowRight");
+  check((await p.getAttribute("#board svg.scene3d .s3-north", "d")) !== before3d, "the 3D scene doesn't turn");
   // The drawing is paced to last about as long as the teacher talks.
   const paced = await p.evaluate(() => { lesson.playing = true; const st = lesson.data.steps.find((x) => x.say.split(/\s+/).length > 0 && x.board.length); const i = lesson.data.steps.indexOf(st); lesson.pace = 1; const natural = drawBoard(i, true); lesson.pace = 3; const slow = drawBoard(i, true); lesson.pace = 1; lesson.playing = false; return slow > natural * 2; });
   check(paced, "the drawing speed can't be stretched to the narration");

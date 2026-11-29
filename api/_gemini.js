@@ -36,16 +36,23 @@ export class GeminiError extends Error {
   constructor(message, status) { super(message); this.status = status; }
 }
 
-async function call(model, body, retries = 0) {
-  const res = await fetch(`${API}/v1beta/models/${model}:generateContent`, {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-goog-api-key": GEMINI_KEY },
-    body: JSON.stringify(body),
-  });
+async function call(model, body, retries = 0, signal) {
+  let res;
+  try {
+    res = await fetch(`${API}/v1beta/models/${model}:generateContent`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": GEMINI_KEY },
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch (err) {
+    if (signal?.aborted) throw new GeminiError("Gemini took too long", 504);
+    throw err;
+  }
   // 503 "high demand" spikes are usually brief on the free tier: wait a moment and try once more.
   if ((res.status === 503 || res.status === 500) && retries > 0) {
     await new Promise((r) => setTimeout(r, Number(process.env.GEMINI_RETRY_MS ?? 1500)));
-    return call(model, body, retries - 1);
+    return call(model, body, retries - 1, signal);
   }
   if (!res.ok) {
     const text = (await res.text()).slice(0, 400);
@@ -66,12 +73,14 @@ export function toGeminiParts(blocks) {
 }
 
 // Asks Gemini for JSON that follows `schema`. Returns { data, costMicro }.
-export async function geminiJSON(parts, schema, maxTokens) {
+export async function geminiJSON(parts, schema, maxTokens, deadlineMs = 55_000) {
   const contents = [{ role: "user", parts }];
+  const signal = AbortSignal.timeout(deadlineMs); // one deadline for all the models together
   let data, lastErr;
   for (const model of TEXT_MODELS) {
+    if (signal.aborted) break;
     try {
-      data = await jsonCall(model, contents, schema, maxTokens);
+      data = await jsonCall(model, contents, schema, maxTokens, signal);
       break;
     } catch (err) {
       lastErr = err;
@@ -79,7 +88,7 @@ export async function geminiJSON(parts, schema, maxTokens) {
       if (!(err instanceof GeminiError) || ![429, 500, 503].includes(err.status)) throw err;
     }
   }
-  if (!data) throw lastErr;
+  if (!data) throw lastErr || new GeminiError("Gemini took too long", 504);
   const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
   const u = data.usageMetadata || {};
   const cost = micro(u.promptTokenCount || 0, (u.candidatesTokenCount || 0) + (u.thoughtsTokenCount || 0), PRICE.textIn, PRICE.textOut);
@@ -87,19 +96,19 @@ export async function geminiJSON(parts, schema, maxTokens) {
   return { data: JSON.parse(text), costMicro: cost };
 }
 
-async function jsonCall(model, contents, schema, maxTokens) {
+async function jsonCall(model, contents, schema, maxTokens, signal) {
   try {
     return await call(model, {
       contents,
       generationConfig: { responseMimeType: "application/json", responseJsonSchema: schema, maxOutputTokens: maxTokens, temperature: 0.7 },
-    });
+    }, 0, signal);
   } catch (err) {
     // Newer API versions take the schema under responseFormat instead; try that once.
     if (!(err instanceof GeminiError) || err.status !== 400) throw err;
     return call(model, {
       contents,
       generationConfig: { responseFormat: { text: { mimeType: "APPLICATION_JSON", schema } }, maxOutputTokens: maxTokens, temperature: 0.7 },
-    });
+    }, 0, signal);
   }
 }
 
@@ -111,7 +120,7 @@ export async function geminiSpeak(text, voice = DEFAULT_VOICE) {
     data = await call(TTS_MODEL, {
       contents: [{ role: "user", parts: [{ text, speech_metadata: { style: TEACHER_STYLE } }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { voice } } },
-    }, 1);
+    }, 1, AbortSignal.timeout(20_000));
   } catch (err) {
     // Older TTS models use the prebuiltVoiceConfig form and take the style as a prompt.
     if (!(err instanceof GeminiError) || err.status !== 400) throw err;

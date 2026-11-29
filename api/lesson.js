@@ -35,8 +35,8 @@ const BOARD_ITEM = {
   properties: {
     kind: {
       type: "string",
-      enum: ["title", "text", "bullets", "formula", "sketch", "diagram", "compare", "note"],
-      description: "sketch: a real drawing made of shapes (magnets, fields, forces, circuits, graphs, cells, geometry, anything physical). title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows. compare: two columns side by side. note: a highlighted tip, warning or memory trick.",
+      enum: ["title", "text", "bullets", "formula", "sketch", "scene3d", "diagram", "compare", "note"],
+      description: "scene3d: a 3D model the student can turn around (fields around wires and coils, current loops, F/B/I at right angles in the motor effect, vectors, 3D shapes, molecules). sketch: a flat drawing made of shapes (magnets, fields, forces, circuits, graphs, cells, geometry, anything physical). title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows. compare: two columns side by side. note: a highlighted tip, warning or memory trick.",
     },
     text: { type: "string", description: "For title, text, formula and note (and an optional short caption under a sketch). Keep it short: a whiteboard, not a textbook." },
     items: { type: "array", items: { type: "string" }, description: "For bullets: 2-5 points of a few words each." },
@@ -80,6 +80,35 @@ color: ink (default), blue, red, green or orange. Use red for N / positive / cur
           text: { type: "string" },
           color: { type: "string", enum: ["ink", "blue", "red", "green", "orange"] },
           dashed: { type: "boolean" }, arrow: { type: "boolean" }, cw: { type: "boolean" },
+        },
+        required: ["type"],
+      },
+    },
+    parts: {
+      type: "array",
+      description: `For scene3d: 3-14 parts in 3D space from -10 to 10 on each axis: x to the right, y UP, z toward the student. The scene turns slowly and the student can drag it.
+Part types and their fields:
+- line / arrow: from (x,y,z) to (x2,y2,z2). arrow has a head at the end (current, force, field, velocity vectors).
+- ring: a circle centred at (x,y,z) with radius r, lying flat around the axis "x", "y" or "z" (e.g. a field line around a wire that runs along that axis). arrow true adds arrowheads going round by the right-hand rule about that axis; reverse true for the other way.
+- helix: a coil / solenoid centred at (x,y,z) along axis, length w, radius r, turns loops.
+- box: a block centred at (x,y,z) with size w (along x), h (along y), d (along z). magnet true makes it a bar magnet along axis, with its N half on the + side.
+- curve: a smooth line through 3-10 points [{x,y,z}]; arrow true for a head at the end (field lines out of N into S).
+- ball: a sphere at (x,y,z) with radius r (charges, atoms, planets).
+- plane: a see-through square centred at (x,y,z) facing along axis, size w (a sheet of paper, a table, a surface).
+- label: short text (1-4 words) at (x,y,z).
+color: ink (default), blue, red, green or orange. Use red for current / N / positive, blue for field / S / negative, green for force or motion.`,
+      items: {
+        type: "object",
+        properties: {
+          type: { type: "string", enum: ["line", "arrow", "ring", "helix", "box", "curve", "ball", "plane", "label"] },
+          x: { type: "number" }, y: { type: "number" }, z: { type: "number" },
+          x2: { type: "number" }, y2: { type: "number" }, z2: { type: "number" },
+          r: { type: "number" }, w: { type: "number" }, h: { type: "number" }, d: { type: "number" },
+          axis: { type: "string", enum: ["x", "y", "z"] }, turns: { type: "integer" },
+          points: { type: "array", items: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, z: { type: "number" } }, required: ["x", "y", "z"] } },
+          text: { type: "string" },
+          color: { type: "string", enum: ["ink", "blue", "red", "green", "orange"] },
+          arrow: { type: "boolean" }, reverse: { type: "boolean" }, magnet: { type: "boolean" },
         },
         required: ["type"],
       },
@@ -149,7 +178,10 @@ Explain step by step, starting from what the student already knows. Talk WHILE y
 say 1-2 short sentences about exactly what is appearing on the board, and write or draw 1-2 things.
 Never talk on about things that aren't on the board; give the next idea its own step instead.
 The board shows key words, formulas and DRAWINGS; a good teacher draws far more than they write.
-Use sketch for anything physical or visual: magnets and field lines, compasses, currents and the
+Use scene3d when depth helps understanding: the field circling a wire, a solenoid's field, the
+right-hand rule, the motor effect with current, field and force at right angles, current loops,
+3D vectors, molecules and 3D shapes. In physics lessons about fields and forces, use scene3d for
+at least two steps. Use sketch for flat things or anything else physical or visual: magnets and field lines, compasses, currents and the
 right-hand rule, forces, circuits, waves, cells, the solar system, angles and shapes, and graphs
 (axes plus a curve). In a science or math lesson, at least a third of the steps should have a sketch,
 with labels on the important parts. Draw it accurately: place shapes so they don't overlap
@@ -229,9 +261,35 @@ function cleanItem(raw) {
       const caption = str(raw.text, 120);
       return shapes.length ? { kind, shapes, ...(caption ? { text: caption } : {}) } : null;
     }
+    case "scene3d": {
+      const parts = (Array.isArray(raw.parts) ? raw.parts : []).slice(0, 20).map(cleanPart).filter(Boolean);
+      const caption = str(raw.text, 120);
+      return parts.length ? { kind, parts, ...(caption ? { text: caption } : {}) } : null;
+    }
     default:
       return null;
   }
+}
+
+const PARTS = new Set(["line", "arrow", "ring", "helix", "box", "curve", "ball", "plane", "label"]);
+// Keeps a 3D part to known types and numbers inside the -10…10 cube (a little slack allowed).
+function cleanPart(raw) {
+  if (!raw || typeof raw !== "object" || !PARTS.has(raw.type)) return null;
+  const c = (v, fb = 0) => num(v, -12, 12, fb);
+  const p = { type: raw.type, x: c(raw.x), y: c(raw.y), z: c(raw.z) };
+  for (const k of ["x2", "y2", "z2"]) if (raw[k] !== undefined) p[k] = c(raw[k]);
+  if (raw.r !== undefined) p.r = num(raw.r, 0.2, 12, 3);
+  for (const k of ["w", "h", "d"]) if (raw[k] !== undefined) p[k] = num(raw[k], 0.2, 24, 4);
+  if (["x", "y", "z"].includes(raw.axis)) p.axis = raw.axis;
+  if (raw.turns !== undefined) p.turns = Math.round(num(raw.turns, 1, 16, 6));
+  if (Array.isArray(raw.points)) p.points = raw.points.slice(0, 14).map((q) => ({ x: c(q?.x), y: c(q?.y), z: c(q?.z) }));
+  const text = str(raw.text, 40);
+  if (text) p.text = text;
+  if (COLORS.has(raw.color) && raw.color !== "ink") p.color = raw.color;
+  for (const k of ["arrow", "reverse", "magnet"]) if (raw[k] === true) p[k] = true;
+  if (p.type === "label" && !p.text) return null;
+  if (p.type === "curve" && (!p.points || p.points.length < 2)) return null;
+  return p;
 }
 
 const SHAPES = new Set(["line", "arrow", "curve", "circle", "rect", "coil", "wave", "magnet", "compass", "dot", "cross", "curlarrow", "hand", "battery", "bulb", "resistor", "axes", "label"]);
@@ -273,7 +331,7 @@ export function cleanSteps(raw, maxSteps) {
 export function pageBreaks(steps) {
   let used = 0;
   steps.forEach((s, i) => {
-    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
     if (i === 0 || s.board.some((b) => b.kind === "title") || used + room > 4) s.clear = true;
     used = s.clear ? room : used + room;
   });
@@ -299,9 +357,12 @@ export function parseLesson(data) {
 
 // Same prompt and the same JSON shape as Claude's tool, so the rest of the app can't tell the
 // difference. Any failure returns null and the caller uses Claude instead.
-async function askGemini(parts, schema, maxTokens, parse) {
+// Gemini gets this long to write a lesson; after that Claude takes over, with time to spare
+// before the function's own limit (vercel.json), so the student always gets a lesson.
+const GEMINI_LESSON_DEADLINE_MS = Number(process.env.GEMINI_DEADLINE_MS) || 55_000;
+async function askGemini(parts, schema, maxTokens, parse, deadlineMs) {
   try {
-    const g = await geminiJSON([...parts], schema, maxTokens);
+    const g = await geminiJSON([...parts], schema, maxTokens, deadlineMs);
     return { result: parse(g.data), spent: g.costMicro };
   } catch (err) {
     console.error("Gemini lesson failed, using Claude", err.message);
@@ -384,8 +445,9 @@ export default async function handler(req, res) {
       return steps;
     };
     try {
-      if (useGemini) out = (await askGemini([{ text: answerPrompt(question, context) + JSON_NOTE }], ANSWER_TOOL.input_schema, ANSWER_OUTPUT_TOKENS * 2, parseAnswer)) || out;
-      if (!out.result) {
+      // Questions always go to Claude: a student waiting for an answer needs it in seconds, and
+      // Claude answers in about 4 s where Gemini's free tier took 25 s or more.
+      {
         out = await askClaude(headers, {
           max_tokens: ANSWER_OUTPUT_TOKENS,
           messages: [{ role: "user", content: answerPrompt(question, context) }],
@@ -441,7 +503,7 @@ export default async function handler(req, res) {
     }
     if (useGemini) {
       const parts = [...toGeminiParts(blocks), { text: lessonPrompt(text, blocks.length) + JSON_NOTE }];
-      const g = await askGemini(parts, LESSON_TOOL.input_schema, LESSON_OUTPUT_TOKENS * 2, parseLesson);
+      const g = await askGemini(parts, LESSON_TOOL.input_schema, LESSON_OUTPUT_TOKENS * 2, parseLesson, GEMINI_LESSON_DEADLINE_MS);
       if (g) { out = g; provider = "gemini"; }
     }
     if (!out.result) out = await askClaude(headers, { max_tokens: LESSON_OUTPUT_TOKENS, messages, tools: [LESSON_TOOL] }, "lesson", parseLesson);

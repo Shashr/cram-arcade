@@ -4854,6 +4854,220 @@ function drawSketch(item, animate, startDelay) {
   return { node: svg, ms: animate ? delay - startDelay + 300 : 0 };
 }
 
+// ----- 3D scenes: a model that turns slowly and can be dragged around -----
+const V3 = {
+  add: (a, b) => ({ x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }),
+  mul: (a, k) => ({ x: a.x * k, y: a.y * k, z: a.z * k }),
+};
+const AXES3 = { x: { x: 1, y: 0, z: 0 }, y: { x: 0, y: 1, z: 0 }, z: { x: 0, y: 0, z: 1 } };
+// Two directions across an axis, ordered so going from the first to the second turns the
+// right-hand way about it (curl your right fingers with the thumb along the axis).
+const ACROSS3 = { x: ["y", "z"], y: ["z", "x"], z: ["x", "y"] };
+function circle3(c, axis, r, t, reverse) {
+  const [a, b] = ACROSS3[axis].map((k) => AXES3[k]);
+  const s = reverse ? -1 : 1;
+  return V3.add(c, V3.add(V3.mul(a, r * Math.cos(t)), V3.mul(b, r * Math.sin(t) * s)));
+}
+function spline3(points, per = 8) {
+  const out = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] || points[i], p1 = points[i], p2 = points[i + 1], p3 = points[i + 2] || p2;
+    for (let k = 0; k < per; k++) {
+      const t = k / per, t2 = t * t, t3 = t2 * t;
+      const f = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (-a + 3 * b - 3 * c + d) * t3);
+      out.push({ x: f(p0.x, p1.x, p2.x, p3.x), y: f(p0.y, p1.y, p2.y, p3.y), z: f(p0.z, p1.z, p2.z, p3.z) });
+    }
+  }
+  out.push(points.at(-1));
+  return out;
+}
+
+function drawScene3D(item, animate, startDelay) {
+  const W = 640, H = 384;
+  let SCALE = 17, mid = { x: 0, y: 0, z: 0 };
+  const seen = []; // every 3D point used, to fit the model to the board
+  const svg = boardSvg("svg", { viewBox: `0 0 ${W} ${H}`, class: "scene3d", role: "img", tabindex: "0" });
+  const words = item.parts.map((p) => p.text).filter(Boolean);
+  svg.setAttribute("aria-label", `3D model${item.text ? `: ${item.text}` : ""}${words.length ? `. Labels: ${words.join(", ")}` : ""}. Drag it or use the arrow keys to turn it.`);
+  const world = boardSvg("g"), top = boardSvg("g");
+  svg.append(world, top);
+  const view = { yaw: -0.55, pitch: 0.38 };
+  const project = (p) => {
+    const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch);
+    const px = p.x - mid.x, py = p.y - mid.y, pz = p.z - mid.z;
+    const x = px * cy + pz * sy, z = -px * sy + pz * cy;
+    const y = py * cp - z * sp, depth = py * sp + z * cp;
+    const f = 40 / (40 - depth); // a little perspective
+    return { x: W / 2 + x * SCALE * f, y: H / 2 - y * SCALE * f, depth, f };
+  };
+  const pieces = []; // { node, update(): depth }
+  let delay = startDelay;
+  const strokeMs = paced(650), gap = paced(160);
+  const anim = (node, how, at, dur) => {
+    if (!animate) return;
+    if (how === "stroke") { node.setAttribute("pathLength", "1"); node.classList.add("draw"); node.style.animationDuration = `${dur}ms`; }
+    else node.classList.add("pop");
+    node.style.animationDelay = `${at}ms`;
+  };
+  const d2 = (pts) => "M" + pts.map((q) => `${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join("L");
+  // A 3D line, cut into short pieces so the parts nearer the student are drawn on top.
+  const addLine = (g, pts3, cls = "sk-line") => {
+    const chunk = Math.max(2, Math.ceil(pts3.length / Math.max(1, Math.round(pts3.length / 10))));
+    const n = Math.ceil((pts3.length - 1) / (chunk - 1));
+    for (let i = 0; i < n; i++) {
+      const seg = pts3.slice(i * (chunk - 1), i * (chunk - 1) + chunk);
+      seen.push(...seg);
+      if (seg.length < 2) continue;
+      const path = boardSvg("path", { class: cls });
+      anim(path, "stroke", delay + (strokeMs * i) / n, strokeMs / n + 30);
+      pieces.push({ node: path, g, update() { const q = seg.map(project); path.setAttribute("d", d2(q)); return q.reduce((s, v) => s + v.depth, 0) / q.length; } });
+    }
+  };
+  // An arrowhead at `at`, pointing from `from`, worked out after projecting (so it always faces the right way on screen).
+  const addHead = (g, from, at) => {
+    const head = boardSvg("path", { class: "sk-head" });
+    anim(head, "pop", delay + strokeMs);
+    pieces.push({ node: head, g, update() {
+      const a = project(from), b = project(at);
+      let ux = b.x - a.x, uy = b.y - a.y; const len = Math.hypot(ux, uy) || 1; ux /= len; uy /= len;
+      const s = 13 * b.f, bx = b.x - ux * s, by = b.y - uy * s;
+      head.setAttribute("d", `M${b.x} ${b.y}L${bx - uy * s * 0.5} ${by + ux * s * 0.5}L${bx + uy * s * 0.5} ${by - ux * s * 0.5}Z`);
+      return b.depth + 0.01;
+    } });
+  };
+  const addFace = (g, corners, cls) => {
+    seen.push(...corners);
+    const poly = boardSvg("path", { class: cls });
+    anim(poly, "pop", delay);
+    pieces.push({ node: poly, g, update() { const q = corners.map(project); poly.setAttribute("d", d2(q) + "Z"); return q.reduce((s, v) => s + v.depth, 0) / q.length; } });
+  };
+  const addBox = (g, c, w, h, d, cls) => {
+    const X = [c.x - w / 2, c.x + w / 2], Y = [c.y - h / 2, c.y + h / 2], Z = [c.z - d / 2, c.z + d / 2];
+    const P = (i, j, k) => ({ x: X[i], y: Y[j], z: Z[k] });
+    for (const f of [[P(0,0,0),P(1,0,0),P(1,1,0),P(0,1,0)],[P(0,0,1),P(1,0,1),P(1,1,1),P(0,1,1)],[P(0,0,0),P(0,1,0),P(0,1,1),P(0,0,1)],
+      [P(1,0,0),P(1,1,0),P(1,1,1),P(1,0,1)],[P(0,0,0),P(1,0,0),P(1,0,1),P(0,0,1)],[P(0,1,0),P(1,1,0),P(1,1,1),P(0,1,1)]]) addFace(g, f, cls);
+  };
+  const addLabel = (g, at, text, cls = "sk-label") => {
+    const t = boardSvg("text", { "text-anchor": "middle", class: cls });
+    t.textContent = text;
+    anim(t, "pop", delay + strokeMs);
+    g.append(t);
+    pieces.push({ node: t, g, label: true, update() { const q = project(at); t.setAttribute("x", q.x.toFixed(1)); t.setAttribute("y", (q.y + 8).toFixed(1)); return 99; } });
+  };
+
+  for (const p of item.parts) {
+    const g = boardSvg("g", { class: `sk sk-${p.color || "ink"}` });
+    const c = { x: p.x, y: p.y, z: p.z };
+    const axis = p.axis || "y";
+    let labelAt = c;
+    switch (p.type) {
+      case "line": case "arrow": {
+        const e = { x: p.x2 ?? p.x, y: p.y2 ?? p.y + 6, z: p.z2 ?? p.z };
+        addLine(g, [c, e]);
+        if (p.type === "arrow") addHead(g, c, e);
+        labelAt = V3.add(e, { x: 0, y: 1.2, z: 0 });
+        break;
+      }
+      case "ring": {
+        const r = p.r ?? 3, pts = [];
+        for (let i = 0; i <= 48; i++) pts.push(circle3(c, axis, r, (i / 48) * 2 * Math.PI, p.reverse));
+        addLine(g, pts);
+        if (p.arrow) for (const t of [Math.PI * 0.5, Math.PI * 1.5]) addHead(g, circle3(c, axis, r, t - 0.25, p.reverse), circle3(c, axis, r, t, p.reverse));
+        labelAt = circle3(c, axis, r * 1.2, Math.PI * 0.25, p.reverse);
+        break;
+      }
+      case "helix": {
+        const r = p.r ?? 2.5, len = p.w ?? 10, n = p.turns ?? 7, A = AXES3[axis], pts = [];
+        for (let i = 0; i <= n * 24; i++) { const t = i / (n * 24); pts.push(V3.add(circle3(c, axis, r, 2 * Math.PI * n * t), V3.mul(A, -len / 2 + len * t))); }
+        addLine(g, pts, "sk-line coil");
+        labelAt = V3.add(c, { x: 0, y: r + 1.6, z: 0 });
+        break;
+      }
+      case "box": {
+        const w = p.w ?? 6, h = p.h ?? 2, d = p.d ?? 2;
+        if (p.magnet) {
+          const A = AXES3[axis], half = { x: w, y: h, z: d }[axis] / 2;
+          const size = (k) => ({ x: w, y: h, z: d, [axis]: half })[k];
+          const nC = V3.add(c, V3.mul(A, half / 2)), sC = V3.add(c, V3.mul(A, -half / 2));
+          addBox(g, nC, size("x"), size("y"), size("z"), "s3-north");
+          addBox(g, sC, size("x"), size("y"), size("z"), "s3-south");
+          addLabel(g, V3.add(nC, { x: 0, y: h / 2 + 1, z: 0 }), "N", "s3-pole n");
+          addLabel(g, V3.add(sC, { x: 0, y: h / 2 + 1, z: 0 }), "S", "s3-pole s");
+        } else addBox(g, c, w, h, d, "s3-face");
+        labelAt = V3.add(c, { x: 0, y: h / 2 + 2.4, z: 0 });
+        break;
+      }
+      case "curve": {
+        const pts = spline3(p.points);
+        addLine(g, pts);
+        if (p.arrow) addHead(g, pts.at(-3) || pts[0], pts.at(-1));
+        labelAt = p.points[Math.floor(p.points.length / 2)];
+        break;
+      }
+      case "ball": {
+        const r = p.r ?? 1, ball = boardSvg("circle", { class: "s3-ball" });
+        seen.push(V3.add(c, { x: r, y: r, z: 0 }), V3.add(c, { x: -r, y: -r, z: 0 }));
+        anim(ball, "pop", delay);
+        pieces.push({ node: ball, g, update() { const q = project(c); ball.setAttribute("cx", q.x); ball.setAttribute("cy", q.y); ball.setAttribute("r", (r * SCALE * q.f).toFixed(1)); return q.depth; } });
+        labelAt = V3.add(c, { x: 0, y: r + 1.2, z: 0 });
+        break;
+      }
+      case "plane": {
+        const s2 = (p.w ?? 12) / 2, [a, b] = ACROSS3[axis].map((k) => AXES3[k]);
+        addFace(g, [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => V3.add(c, V3.add(V3.mul(a, i * s2), V3.mul(b, j * s2)))), "s3-plane");
+        labelAt = V3.add(c, V3.add(V3.mul(a, s2), V3.mul(b, s2)));
+        break;
+      }
+      case "label":
+        addLabel(g, c, p.text);
+        break;
+    }
+    if (p.text && p.type !== "label") addLabel(g, labelAt, p.text);
+    delay += animate ? (p.type === "label" ? paced(260) : strokeMs + gap) : 0;
+  }
+  // Every part lives in one flat list sorted far-to-near (labels always on top), so each
+  // piece carries its part's colour itself.
+  for (const pc of pieces) pc.node.classList.add(...pc.g.classList);
+  // Fit: centre the model and scale it so it fills the board at any angle.
+  if (seen.length) {
+    const lo = { x: Infinity, y: Infinity, z: Infinity }, hi = { x: -Infinity, y: -Infinity, z: -Infinity };
+    for (const q of seen) for (const k of ["x", "y", "z"]) { lo[k] = Math.min(lo[k], q[k]); hi[k] = Math.max(hi[k], q[k]); }
+    mid = { x: (lo.x + hi.x) / 2, y: (lo.y + hi.y) / 2, z: (lo.z + hi.z) / 2 };
+    const R = Math.max(1, ...seen.map((q) => Math.hypot(q.x - mid.x, q.y - mid.y, q.z - mid.z)));
+    SCALE = Math.min(26, (H * 0.42) / R);
+  }
+  const parent = (pc) => (pc.label ? top : world);
+  const render = (sort) => {
+    for (const pc of pieces) pc.depth = pc.update();
+    if (sort) for (const pc of [...pieces].sort((a, b) => a.depth - b.depth)) parent(pc).append(pc.node);
+  };
+  render(true);
+  const total = animate ? delay - startDelay + 300 : 0;
+  // After it has drawn itself: turn gently until the student grabs it; drag or arrow keys to turn.
+  let introDone = !animate, grabbed = false, last = null, t0 = performance.now();
+  const hint = boardSvg("text", { x: W - 8, y: H - 8, "text-anchor": "end", class: "s3-hint" });
+  hint.textContent = "Drag to turn";
+  setTimeout(() => { introDone = true; top.append(hint); render(true); }, total);
+  const turn = (dx, dy) => { view.yaw += dx; view.pitch = Math.max(-1.2, Math.min(1.2, view.pitch + dy)); render(introDone); };
+  svg.addEventListener("pointerdown", (e) => { grabbed = true; last = { x: e.clientX, y: e.clientY }; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener("pointermove", (e) => { if (!last) return; turn((e.clientX - last.x) * 0.012, (e.clientY - last.y) * 0.008); last = { x: e.clientX, y: e.clientY }; });
+  svg.addEventListener("pointerup", () => { last = null; });
+  svg.addEventListener("keydown", (e) => {
+    const k = { ArrowLeft: [-0.15, 0], ArrowRight: [0.15, 0], ArrowUp: [0, -0.1], ArrowDown: [0, 0.1] }[e.key];
+    if (k) { e.preventDefault(); e.stopPropagation(); grabbed = true; turn(...k); }
+  });
+  if (!reducedMotion()) {
+    const baseYaw = view.yaw;
+    const spin = (now) => {
+      if (!svg.isConnected && now - t0 > 1000) return; // the board moved on
+      if (introDone && !grabbed) { view.yaw = baseYaw + 0.55 * Math.sin((now - t0) / 2600); render(true); }
+      requestAnimationFrame(spin);
+    };
+    requestAnimationFrame(spin);
+  }
+  return { node: svg, ms: total };
+}
+
 // Draws one board item. Returns how long its animation takes.
 function drawItem(item, animate, delay) {
   let ms = 0;
@@ -4902,6 +5116,18 @@ function drawItem(item, animate, delay) {
     case "sketch": {
       const d = drawSketch(item, animate, delay);
       node = el("figure", "b-sketch");
+      node.append(d.node);
+      if (item.text) {
+        const cap = el("figcaption", "b-sketch-cap", item.text);
+        if (animate) inked(cap, delay + d.ms, item.text.length);
+        node.append(cap);
+      }
+      ms = d.ms + (item.text && animate ? paced(400) : 0);
+      break;
+    }
+    case "scene3d": {
+      const d = drawScene3D(item, animate, delay);
+      node = el("figure", "b-sketch b-scene");
       node.append(d.node);
       if (item.text) {
         const cap = el("figcaption", "b-sketch-cap", item.text);
@@ -4990,7 +5216,7 @@ function setPlaying(on) {
 function addPageBreaks(steps) {
   let used = 0;
   steps.forEach((s, i) => {
-    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
     if (i === 0 || s.board.some((b) => b.kind === "title") || used + room > 4) s.clear = true;
     used = s.clear ? room : used + room;
   });

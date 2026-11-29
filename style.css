@@ -1565,3 +1565,18 @@ body.touring { overflow: hidden; }
   .sk-pole, .sk-small { font-size: 32px; }
   .sk-line { stroke-width: 4; }
 }
+
+/* 3D scenes */
+.b-scene svg { cursor: grab; touch-action: none; border-radius: 12px; }
+.b-scene svg:active { cursor: grabbing; }
+.b-scene svg:focus-visible { outline: 3px solid var(--marker-blue); outline-offset: 4px; }
+.s3-face { fill: color-mix(in srgb, var(--sk) 16%, #fdfdfb); stroke: var(--sk); stroke-width: 2; stroke-linejoin: round; }
+.s3-north { fill: var(--marker-red); stroke: var(--marker-ink); stroke-width: 1.6; stroke-linejoin: round; }
+.s3-south { fill: var(--marker-blue); stroke: var(--marker-ink); stroke-width: 1.6; stroke-linejoin: round; }
+.s3-plane { fill: color-mix(in srgb, var(--sk) 10%, transparent); stroke: var(--sk); stroke-width: 1.5; stroke-dasharray: 6 5; }
+.s3-ball { fill: color-mix(in srgb, var(--sk) 70%, #fff); stroke: var(--marker-ink); stroke-width: 2; }
+.sk-ink.s3-ball { fill: #c9c9d6; }
+.s3-pole { font-size: 22px; font-weight: 700; paint-order: stroke; stroke: #fdfdfb; stroke-width: 5px; }
+.s3-pole.n { fill: var(--marker-red); } .s3-pole.s { fill: var(--marker-blue); }
+.s3-hint { fill: #8a8aa0; font-size: 18px; }
+.b-scene svg:focus:not(:focus-visible) { outline: none; }
