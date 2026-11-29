@@ -4382,7 +4382,7 @@ const VOICE_PICK_KEY = "cram-lesson-voice-name";
 // next line fetched while this one plays. If that fails, the device's voice takes over.
 const voiceState = { cloud: null, failed: false, clips: new Map(), audio: null, player: null };
 async function cloudVoiceOn() {
-  if (voiceState.failed) return false;
+  if (voiceState.failed || localVoiceOn()) return false;
   voiceState.cloud = (await getConfig()).voice || null;
   return Boolean(voiceState.cloud) && !(safeGet(VOICE_PICK_KEY) || "").startsWith("device:");
 }
@@ -4391,6 +4391,67 @@ function cloudVoiceName() {
   const voices = voiceState.cloud?.voices || {};
   return pick.startsWith("cloud:") && voices[pick.slice(6)] ? pick.slice(6) : voiceState.cloud?.defaultVoice;
 }
+// ----- The on-device natural voice (Kokoro, in voice-worker.js) -----
+// Opt-in from the voice menu, because the first use downloads about 90 MB. Nothing is sent
+// anywhere: the voice is made on this device. Too slow on this device? It says so and the
+// device's own voice takes over.
+const LOCAL_VOICES = { af_heart: "Heart", af_bella: "Bella", am_michael: "Michael", bf_emma: "Emma (British)" };
+const localVoice = { worker: null, ready: false, failed: false, jobs: new Map(), next: 1, clips: new Map(), slow: 0 };
+const localPick = () => { const p = safeGet(VOICE_PICK_KEY) || ""; return p.startsWith("local:") && LOCAL_VOICES[p.slice(6)] ? p.slice(6) : null; };
+const localVoiceOn = () => Boolean(localPick()) && !localVoice.failed && typeof Worker === "function" && typeof WebAssembly === "object";
+function localVoiceFail(message) {
+  localVoice.failed = true;
+  for (const job of localVoice.jobs.values()) job.reject(new Error(message));
+  localVoice.jobs.clear();
+  localVoice.worker?.terminate();
+  localVoice.worker = null;
+  const status = $("lesson-status");
+  status.className = "status";
+  status.textContent = message;
+  renderVoicePicker();
+}
+function localWorker() {
+  if (localVoice.worker) return localVoice.worker;
+  const w = new Worker("voice-worker.js", { type: "module" });
+  const status = $("lesson-status");
+  w.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === "progress" && !localVoice.ready) { status.className = "status"; status.textContent = `Getting the natural voice ready… ${m.percent}% (about 90 MB, only the first time)`; }
+    if (m.type === "ready") { localVoice.ready = true; status.textContent = "Natural voice ready."; }
+    if (m.type === "audio") {
+      const job = localVoice.jobs.get(m.id);
+      localVoice.jobs.delete(m.id);
+      // Slower than talking speed twice in a row means this device can't keep up.
+      localVoice.slow = m.ms > m.seconds * 1300 + 1500 ? localVoice.slow + 1 : 0;
+      job?.resolve(URL.createObjectURL(new Blob([m.wav], { type: "audio/wav" })));
+      if (localVoice.slow >= 2) localVoiceFail("The natural voice is too slow on this device, so your device's voice is reading instead.");
+    }
+    if (m.type === "error") {
+      console.warn("Natural voice:", m.message);
+      localVoiceFail("The natural voice couldn't start here, so your device's voice is reading instead.");
+    }
+  };
+  w.onerror = () => localVoiceFail("The natural voice couldn't start here, so your device's voice is reading instead.");
+  w.postMessage({ type: "load" });
+  status.className = "status";
+  status.textContent = "Getting the natural voice ready… (about 90 MB, only the first time)";
+  return (localVoice.worker = w);
+}
+// Gets (and remembers) the audio for one line. Returns a blob: URL.
+function localClip(text) {
+  const voice = localPick(), key = `${voice}|${text}`;
+  if (!localVoice.clips.has(key)) {
+    const job = new Promise((resolve, reject) => {
+      const id = localVoice.next++;
+      localVoice.jobs.set(id, { resolve, reject });
+      localWorker().postMessage({ type: "speak", id, text, voice });
+    });
+    job.catch(() => localVoice.clips.delete(key));
+    localVoice.clips.set(key, job);
+  }
+  return localVoice.clips.get(key);
+}
+
 // Gets (and remembers) the audio for one line. Returns a blob: URL.
 function cloudClip(text) {
   const key = `${cloudVoiceName()}|${text}`;
@@ -4478,9 +4539,27 @@ async function sayAloud(text, token, upcoming) {
   const words = text.split(/\s+/).length;
   const readTime = Math.max(2600, words * 360);
   const teacher = $("teacher");
-  if (!lesson.voiceOn || (!synth && !(await cloudVoiceOn()))) { await new Promise((r) => setTimeout(r, readTime)); return; }
+  if (!lesson.voiceOn || (!synth && !localVoiceOn() && !(await cloudVoiceOn()))) { await new Promise((r) => setTimeout(r, readTime)); return; }
   teacher.classList.add("talking");
   try {
+    if (localVoiceOn()) {
+      try {
+        const url = await localClip(text);
+        if (upcoming) localClip(upcoming).catch(() => {}); // make the next line while this one plays
+        if (token !== lesson.token) return;
+        await new Promise((resolve) => {
+          const audio = voiceState.player || new Audio();
+          audio.src = url;
+          voiceState.audio = audio;
+          audio.onended = resolve;
+          audio.onerror = resolve;
+          audio.onpause = resolve;
+          audio.play().catch(resolve);
+        });
+        return;
+      } catch { /* localVoiceFail already switched to the device voice */ }
+      if (token !== lesson.token) return;
+    }
     if (await cloudVoiceOn()) {
       try {
         const url = await cloudClip(text);
@@ -4516,6 +4595,7 @@ async function renderVoicePicker() {
   const cloud = await cloudVoiceOn().catch(() => false);
   const options = [];
   if (voiceState.cloud && !voiceState.failed) for (const [id, label] of Object.entries(voiceState.cloud.voices)) options.push([`cloud:${id}`, label]);
+  if (!localVoice.failed && typeof Worker === "function" && typeof WebAssembly === "object") for (const [id, label] of Object.entries(LOCAL_VOICES)) options.push([`local:${id}`, `${label} · natural, on this device`]);
   for (const v of deviceVoices().slice(0, 8)) options.push([`device:${v.name}`, v.name.replace(/^(Microsoft|Google) /, "").replace(/ Online \(Natural\).*$/, " (natural)") + (voiceState.cloud && !voiceState.failed ? " · device" : "")]);
   sel.replaceChildren(...options.map(([value, label]) => { const o = document.createElement("option"); o.value = value; o.textContent = label; return o; }));
   const saved = safeGet(VOICE_PICK_KEY);
@@ -4525,6 +4605,8 @@ async function renderVoicePicker() {
 if (synth) synth.addEventListener?.("voiceschanged", () => renderVoicePicker());
 $("lesson-voice-pick").addEventListener("change", (e) => {
   safeSet(VOICE_PICK_KEY, e.target.value);
+  unlockAudio();
+  if (localVoiceOn()) localWorker(); // start getting the on-device voice ready right away
   if (lesson.playing && lesson.data && !lesson.finished) { lesson.token++; stopVoice(); goToStep(lesson.i); }
 });
 
