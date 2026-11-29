@@ -23,8 +23,8 @@ const MAX_QUESTION = 500;
 const MAX_CONTEXT = 6000;
 const MAX_FILE_TOKENS = 60_000;
 const PROMPT_TOKENS = 1200;
-const LESSON_OUTPUT_TOKENS = 5000;
-const ANSWER_OUTPUT_TOKENS = 1800;
+const LESSON_OUTPUT_TOKENS = 9000;
+const ANSWER_OUTPUT_TOKENS = 3000;
 const ATTEMPTS = 2;
 
 // ---------- What Claude fills in ----------
@@ -35,10 +35,10 @@ const BOARD_ITEM = {
   properties: {
     kind: {
       type: "string",
-      enum: ["title", "text", "bullets", "formula", "diagram", "compare", "note"],
-      description: "title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows. compare: two columns side by side. note: a highlighted tip, warning or memory trick.",
+      enum: ["title", "text", "bullets", "formula", "sketch", "diagram", "compare", "note"],
+      description: "sketch: a real drawing made of shapes (magnets, fields, forces, circuits, graphs, cells, geometry, anything physical). title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows. compare: two columns side by side. note: a highlighted tip, warning or memory trick.",
     },
-    text: { type: "string", description: "For title, text, formula and note. Keep it short: a whiteboard, not a textbook." },
+    text: { type: "string", description: "For title, text, formula and note (and an optional short caption under a sketch). Keep it short: a whiteboard, not a textbook." },
     items: { type: "array", items: { type: "string" }, description: "For bullets: 2-5 points of a few words each." },
     nodes: {
       type: "array",
@@ -51,6 +51,39 @@ const BOARD_ITEM = {
       items: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, label: { type: "string" } }, required: ["from", "to"] },
     },
     layout: { type: "string", enum: ["flow", "cycle", "hub"], description: "For diagram. flow: left to right steps. cycle: a loop (e.g. the water cycle). hub: the first box in the middle, the others around it." },
+    shapes: {
+      type: "array",
+      description: `For sketch: 2-18 shapes on a canvas 100 wide and 60 tall (x goes right, y goes DOWN, so y=0 is the top). Leave a margin of 4.
+Shape types and their fields:
+- line / arrow: from (x,y) to (x2,y2). arrow has a head at (x2,y2). Optional dashed.
+- curve: a smooth line through 3-8 points [{x,y}]; set arrow true for a head at the last point (field lines, paths, graph lines).
+- circle: centre (x,y), radius r. rect: top-left (x,y), size w × h.
+- coil: a coil of wire / solenoid / spring from (x,y) to (x2,y2) with turns loops (4-12).
+- wave: a wave from (x,y) to (x2,y) with r = height and turns = number of waves.
+- magnet: a bar magnet centred at (x,y), length w (about 24), with angle = direction its N end points (0 right, 90 up, 180 left, 270 down).
+- compass: a compass at (x,y) with radius r (about 4) and angle = direction its needle's north end points (same angles as magnet).
+- dot / cross: a field or current coming OUT of the page (dot) or going INTO it (cross) at (x,y).
+- curlarrow: a circular arrow around (x,y) with radius r; cw true for clockwise as seen on the board (the field around a wire, rotation, the fingers in the right-hand grip rule).
+- hand: a right hand at (x,y) gripping, with its thumb pointing at angle (the right-hand grip rule: the thumb is the current, the fingers curl like the field). Pair it with a curlarrow.
+- battery: a cell from (x,y) to (x2,y2), the long (+) plate at the end. bulb: a bulb at (x,y). resistor: from (x,y) to (x2,y2).
+- axes: a graph's axes, the corner at bottom-left (x,y) with size w × h; text = "x label | y label". Draw the graph line inside it with curve.
+- label: short text (1-4 words) at (x,y), centred.
+color: ink (default), blue, red, green or orange. Use red for N / positive / current, blue for S / negative / field lines.`,
+      items: {
+        type: "object",
+        properties: {
+          type: { type: "string", enum: ["line", "arrow", "curve", "circle", "rect", "coil", "wave", "magnet", "compass", "dot", "cross", "curlarrow", "hand", "battery", "bulb", "resistor", "axes", "label"] },
+          x: { type: "number" }, y: { type: "number" }, x2: { type: "number" }, y2: { type: "number" },
+          r: { type: "number" }, w: { type: "number" }, h: { type: "number" },
+          angle: { type: "number" }, turns: { type: "integer" },
+          points: { type: "array", items: { type: "object", properties: { x: { type: "number" }, y: { type: "number" } }, required: ["x", "y"] } },
+          text: { type: "string" },
+          color: { type: "string", enum: ["ink", "blue", "red", "green", "orange"] },
+          dashed: { type: "boolean" }, arrow: { type: "boolean" }, cw: { type: "boolean" },
+        },
+        required: ["type"],
+      },
+    },
     left: { type: "object", properties: { title: { type: "string" }, items: { type: "array", items: { type: "string" } } }, description: "For compare." },
     right: { type: "object", properties: { title: { type: "string" }, items: { type: "array", items: { type: "string" } } }, description: "For compare." },
   },
@@ -60,7 +93,7 @@ const BOARD_ITEM = {
 const STEP = {
   type: "object",
   properties: {
-    say: { type: "string", description: "What the teacher says out loud in this step: 1-3 friendly sentences (under 55 words) that explain what is being written or drawn." },
+    say: { type: "string", description: "What the teacher says out loud while writing or drawing this step: 1-2 friendly sentences (under 35 words) about exactly what is appearing on the board right now." },
     clear: { type: "boolean", description: "true to wipe the board before this step and start a new page (about every 3-4 steps, when moving to a new idea)." },
     board: { type: "array", items: BOARD_ITEM, description: "0-2 things to write or draw on the board in this step." },
   },
@@ -74,7 +107,7 @@ const LESSON_TOOL = {
     type: "object",
     properties: {
       title: { type: "string", description: "Short lesson title" },
-      steps: { type: "array", items: STEP, description: "8-12 steps that build the idea up from the basics." },
+      steps: { type: "array", items: STEP, description: "10-16 short steps that build the idea up from the basics." },
       cards: {
         type: "array",
         description: "6-10 flashcards of the key terms and facts from the lesson.",
@@ -112,11 +145,17 @@ const ANSWER_TOOL = {
 };
 
 const TEACHER = `You are a patient, encouraging teacher for high-school students, teaching at a whiteboard.
-Explain step by step, starting from what the student already knows. Each step, say 1-3 sentences
-out loud and write or draw at most 2 things. The board shows only key words, formulas and drawings;
-the full explanation is in what you say. Use a diagram whenever there is a process, cycle, cause and
-effect or parts of a whole; use compare for differences; use formula for any equation; use a worked
-example with numbers for math and science. Use plain, friendly language and short sentences.
+Explain step by step, starting from what the student already knows. Talk WHILE you draw: each step,
+say 1-2 short sentences about exactly what is appearing on the board, and write or draw 1-2 things.
+Never talk on about things that aren't on the board; give the next idea its own step instead.
+The board shows key words, formulas and DRAWINGS; a good teacher draws far more than they write.
+Use sketch for anything physical or visual: magnets and field lines, compasses, currents and the
+right-hand rule, forces, circuits, waves, cells, the solar system, angles and shapes, and graphs
+(axes plus a curve). In a science or math lesson, at least a third of the steps should have a sketch,
+with labels on the important parts. Draw it accurately: place shapes so they don't overlap
+by accident, keep labels next to what they name, and keep everything inside the 100 × 60 canvas.
+Use a diagram for a process, cycle or cause and effect; compare for differences; formula for any
+equation; and a worked example with numbers for math and science. Use plain, friendly language.
 Keep everything accurate and appropriate for a school classroom. If a request isn't something a
 teacher would teach, politely teach the closest school topic instead.`;
 
@@ -128,7 +167,7 @@ Teach the main ideas in the material. Use its facts and examples.`
   return `${TEACHER}
 
 ${source}
-Make a lesson of 8-12 steps that takes about 3-5 minutes to listen to, plus flashcards and 4 check questions.
+Make a lesson of 10-16 steps that takes about 3-5 minutes to listen to, plus flashcards and 4 check questions.
 Start with a step that writes the title and says what they'll learn. End with a step that sums up the 2-3 big ideas.
 Save it with the lesson tool.${text ? `
 
@@ -148,7 +187,7 @@ ${context}
 
 The student asks: "${question}"
 
-Answer it in 2-4 whiteboard steps. If the question is unclear, answer the most likely meaning.
+Answer it in 2-4 whiteboard steps, with a sketch if the answer is about something you can draw. If the question is unclear, answer the most likely meaning.
 If it's off-topic but school-related, answer briefly and connect it back. Save it with the answer tool.`;
 }
 
@@ -185,9 +224,39 @@ function cleanItem(raw) {
       const layout = ["flow", "cycle", "hub"].includes(raw.layout) ? raw.layout : "flow";
       return nodes.length >= 2 ? { kind, nodes, edges, layout } : null;
     }
+    case "sketch": {
+      const shapes = (Array.isArray(raw.shapes) ? raw.shapes : []).slice(0, 24).map(cleanShape).filter(Boolean);
+      const caption = str(raw.text, 120);
+      return shapes.length ? { kind, shapes, ...(caption ? { text: caption } : {}) } : null;
+    }
     default:
       return null;
   }
+}
+
+const SHAPES = new Set(["line", "arrow", "curve", "circle", "rect", "coil", "wave", "magnet", "compass", "dot", "cross", "curlarrow", "hand", "battery", "bulb", "resistor", "axes", "label"]);
+const COLORS = new Set(["ink", "blue", "red", "green", "orange"]);
+const num = (v, lo, hi, fallback) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n * 10) / 10)) : fallback; };
+
+// Keeps a sketch shape to known types and numbers on (or just off) the 100 × 60 canvas.
+function cleanShape(raw) {
+  if (!raw || typeof raw !== "object" || !SHAPES.has(raw.type)) return null;
+  const s = { type: raw.type, x: num(raw.x, -5, 105, 50), y: num(raw.y, -5, 65, 30) };
+  if (raw.x2 !== undefined) s.x2 = num(raw.x2, -5, 105, s.x);
+  if (raw.y2 !== undefined) s.y2 = num(raw.y2, -5, 65, s.y);
+  if (raw.r !== undefined) s.r = num(raw.r, 0.5, 40, 5);
+  if (raw.w !== undefined) s.w = num(raw.w, 1, 100, 20);
+  if (raw.h !== undefined) s.h = num(raw.h, 1, 60, 10);
+  if (raw.angle !== undefined) s.angle = ((num(raw.angle, -720, 720, 0) % 360) + 360) % 360;
+  if (raw.turns !== undefined) s.turns = Math.round(num(raw.turns, 1, 16, 6));
+  if (Array.isArray(raw.points)) s.points = raw.points.slice(0, 12).map((p) => ({ x: num(p?.x, -5, 105, 50), y: num(p?.y, -5, 65, 30) }));
+  const text = str(raw.text, 40);
+  if (text) s.text = text;
+  if (COLORS.has(raw.color) && raw.color !== "ink") s.color = raw.color;
+  for (const k of ["dashed", "arrow", "cw"]) if (raw[k] === true) s[k] = true;
+  if (s.type === "label" && !s.text) return null;
+  if (s.type === "curve" && (!s.points || s.points.length < 2)) return null;
+  return s;
 }
 
 export function cleanSteps(raw, maxSteps) {
@@ -200,11 +269,11 @@ export function cleanSteps(raw, maxSteps) {
 }
 
 // Starts a fresh board page when a new heading appears or the board would get crowded
-// (a diagram takes the room of about two lines), so the board never becomes one long scroll.
+// (a diagram takes the room of about two lines, a sketch three), so the board never becomes one long scroll.
 export function pageBreaks(steps) {
   let used = 0;
   steps.forEach((s, i) => {
-    const room = s.board.reduce((n, b) => n + (b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
     if (i === 0 || s.board.some((b) => b.kind === "title") || used + room > 4) s.clear = true;
     used = s.clear ? room : used + room;
   });
@@ -213,7 +282,7 @@ export function pageBreaks(steps) {
 
 export function parseLesson(data) {
   if (!data || typeof data !== "object") throw new Error("Empty reply");
-  const steps = pageBreaks(cleanSteps(data.steps, 14));
+  const steps = pageBreaks(cleanSteps(data.steps, 18));
   if (steps.length < 4) throw new Error("Not enough steps");
   const cards = (Array.isArray(data.cards) ? data.cards : [])
     .map((c) => ({ front: str(c?.front, 120), back: str(c?.back, 200) }))

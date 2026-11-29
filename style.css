@@ -1536,3 +1536,32 @@ body.touring { overflow: hidden; }
 .account-settings [aria-pressed="true"] { background: var(--yellow); color: #1c1240; }
 @media (prefers-reduced-motion: reduce) { .tour-spot, .tour-card { transition: none; } }
 .voice-pick { font: inherit; font-size: 0.9rem; max-width: 15em; padding: 6px 10px; border-radius: 10px; border: 2px solid #0d0726; background: #ffffff; color: #1c1240; }
+
+/* Sketches: real drawings on the whiteboard */
+.b-sketch { margin: 0; width: 100%; max-width: 660px; align-self: center; display: grid; gap: 2px; }
+.b-sketch svg { width: 100%; height: auto; max-height: 44vh; overflow: visible; font-family: "Patrick Hand", "Comic Sans MS", cursive; }
+.b-sketch-cap { text-align: center; color: var(--marker-ink); }
+.sk { --sk: var(--marker-ink); }
+.sk-blue { --sk: var(--marker-blue); } .sk-red { --sk: var(--marker-red); } .sk-green { --sk: var(--marker-green); } .sk-orange { --sk: #d9781f; }
+.sk-line { fill: none; stroke: var(--sk); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.sk-line.thick { stroke-width: 5; }
+.sk-line.coil { stroke-width: 2.6; }
+.sk-line.dashed { stroke-dasharray: 10 8; }
+.sk-head, .sk-fill { fill: var(--sk); }
+.sk-label { fill: var(--sk); font-size: 24px; paint-order: stroke; stroke: #fdfdfb; stroke-width: 6px; stroke-linejoin: round; }
+.sk-small { fill: var(--sk); font-size: 22px; }
+.sk-pole { fill: #fff; font-size: 24px; font-weight: 700; }
+.sk-north { fill: var(--marker-red); stroke: var(--marker-ink); stroke-width: 2.5; }
+.sk-south { fill: var(--marker-blue); stroke: var(--marker-ink); stroke-width: 2.5; }
+.sk-dial { fill: #fdfdfb; stroke: var(--marker-ink); stroke-width: 2.5; }
+.sk-needle-n { fill: var(--marker-red); stroke: var(--marker-ink); stroke-width: 1.2; }
+.sk-needle-s { fill: #fdfdfb; stroke: var(--marker-ink); stroke-width: 1.2; }
+.sk-bulb { fill: #fff6c2; stroke: var(--sk); stroke-width: 3; }
+.sk-hand rect { fill: #f2d3b8; stroke: var(--marker-ink); stroke-width: 0.45; }
+.sk-knuckle { fill: none; stroke: var(--marker-ink); stroke-width: 0.35; stroke-linecap: round; }
+@media (max-width: 560px) {
+  /* The drawing shrinks to fit a phone, so its words get bigger to stay readable. */
+  .sk-label { font-size: 36px; stroke-width: 8px; }
+  .sk-pole, .sk-small { font-size: 32px; }
+  .sk-line { stroke-width: 4; }
+}

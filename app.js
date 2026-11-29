@@ -4538,8 +4538,11 @@ $("lesson-voice-pick").addEventListener("change", (e) => {
 
 // ----- Drawing on the board -----
 const INK_MS_PER_CHAR = 28;
+// lesson.pace stretches the writing and drawing so they last about as long as the teacher
+// talks (set in goToStep). 1 = normal speed.
+const paced = (ms) => Math.round(ms * (lesson.pace || 1));
 function inked(node, delay, chars) {
-  const ms = Math.min(2200, Math.max(350, chars * INK_MS_PER_CHAR));
+  const ms = paced(Math.min(2200, Math.max(350, chars * INK_MS_PER_CHAR)));
   node.classList.add("ink");
   node.style.setProperty("--ink-delay", `${delay}ms`);
   node.style.setProperty("--ink-ms", `${ms}ms`);
@@ -4610,7 +4613,7 @@ function drawDiagram(item, animate, startDelay) {
   svg.append(defs);
   const at = Object.fromEntries(item.nodes.map((node, i) => [node.id, pos[i]]));
   let delay = startDelay;
-  const step = animate ? 300 : 0;
+  const step = animate ? paced(300) : 0;
   // Boxes first, then the arrows between them.
   item.nodes.forEach((node, i) => {
     const p = pos[i];
@@ -4641,6 +4644,7 @@ function drawDiagram(item, animate, startDelay) {
     if (animate) {
       path.classList.add("draw");
       path.style.animationDelay = `${delay}ms`;
+      path.style.animationDuration = `${paced(500)}ms`;
       path.addEventListener("animationend", () => path.setAttribute("marker-end", `url(#${marker.id})`), { once: true });
     } else {
       path.setAttribute("marker-end", `url(#${marker.id})`);
@@ -4657,6 +4661,197 @@ function drawDiagram(item, animate, startDelay) {
     delay += step;
   });
   return { node: svg, ms: delay - startDelay + (animate ? 500 : 0) };
+}
+
+// ----- Sketches: real drawings (magnets, fields, circuits, graphs…) on a 100 × 60 canvas -----
+const SK = 6.4; // canvas units to SVG pixels (100 × 60 → 640 × 384)
+const rad = (deg) => (deg * Math.PI) / 180;
+// A direction on the board from an angle (0 right, 90 up); y grows downward in SVG.
+const dirOf = (deg) => ({ x: Math.cos(rad(deg)), y: -Math.sin(rad(deg)) });
+const pt = (x, y) => `${(x * SK).toFixed(1)} ${(y * SK).toFixed(1)}`;
+// A smooth path through points (Catmull-Rom turned into curves).
+function smoothPath(points) {
+  if (points.length < 3) return `M${pt(points[0].x, points[0].y)}` + points.slice(1).map((p) => `L${pt(p.x, p.y)}`).join("");
+  let d = `M${pt(points[0].x, points[0].y)}`;
+  for (let i = 0; i < points.length - 1; i++) {
+    const p0 = points[i - 1] || points[i], p1 = points[i], p2 = points[i + 1], p3 = points[i + 2] || p2;
+    const c1 = { x: p1.x + (p2.x - p0.x) / 6, y: p1.y + (p2.y - p0.y) / 6 };
+    const c2 = { x: p2.x - (p3.x - p1.x) / 6, y: p2.y - (p3.y - p1.y) / 6 };
+    d += `C${pt(c1.x, c1.y)} ${pt(c2.x, c2.y)} ${pt(p2.x, p2.y)}`;
+  }
+  return d;
+}
+const polyPath = (points) => `M${points.map((p) => pt(p.x, p.y)).join("L")}`;
+// An arrowhead at (x, y) pointing along (ux, uy), in canvas units.
+function headAt(x, y, ux, uy, size = 2.2) {
+  const len = Math.hypot(ux, uy) || 1;
+  ux /= len; uy /= len;
+  const bx = x - ux * size, by = y - uy * size;
+  return `M${pt(x, y)}L${pt(bx - uy * size * 0.55, by + ux * size * 0.55)}L${pt(bx + uy * size * 0.55, by - ux * size * 0.55)}Z`;
+}
+
+function drawSketch(item, animate, startDelay) {
+  const svg = boardSvg("svg", { viewBox: "-8 -8 656 400", class: "sketch", role: "img" });
+  const words = item.shapes.map((s) => s.text).filter(Boolean);
+  svg.setAttribute("aria-label", `Drawing${item.text ? `: ${item.text}` : ""}${words.length ? `. Labels: ${words.join(", ")}` : ""}`);
+  let delay = startDelay;
+  const strokeMs = paced(520), gap = paced(170);
+  // Adds a line that draws itself, a shape that pops in, or text that pops in.
+  const add = (parent, node, how, at) => {
+    if (animate) {
+      if (how === "stroke" && node.classList.contains("dashed")) how = "pop"; // dashes can't draw themselves in
+      if (how === "stroke") { node.setAttribute("pathLength", "1"); node.classList.add("draw"); node.style.animationDuration = `${strokeMs}ms`; }
+      else node.classList.add("pop");
+      node.style.animationDelay = `${at}ms`;
+    }
+    parent.append(node);
+    return node;
+  };
+  const stroke = (g, d, cls = "") => add(g, boardSvg("path", { d, class: `sk-line ${cls}`.trim() }), "stroke", delay);
+  const fillShape = (g, d, cls, at = delay + strokeMs) => add(g, boardSvg("path", { d, class: cls }), "pop", at);
+  const text = (g, x, y, words, cls = "sk-label", at = delay) => {
+    const t = boardSvg("text", { x: (x * SK).toFixed(1), y: (y * SK + 7).toFixed(1), "text-anchor": "middle", class: cls });
+    t.textContent = words;
+    return add(g, t, "pop", at);
+  };
+
+  for (const s of item.shapes) {
+    const g = boardSvg("g", { class: `sk sk-${s.color || "ink"}` });
+    const x2 = s.x2 ?? s.x + 20, y2 = s.y2 ?? s.y;
+    switch (s.type) {
+      case "line": case "arrow": {
+        stroke(g, `M${pt(s.x, s.y)}L${pt(x2, y2)}`, s.dashed ? "dashed" : "");
+        if (s.type === "arrow") fillShape(g, headAt(x2, y2, x2 - s.x, y2 - s.y), "sk-head");
+        break;
+      }
+      case "curve": {
+        stroke(g, smoothPath(s.points), s.dashed ? "dashed" : "");
+        if (s.arrow) { const a = s.points.at(-2), b = s.points.at(-1); fillShape(g, headAt(b.x, b.y, b.x - a.x, b.y - a.y), "sk-head"); }
+        break;
+      }
+      case "circle":
+        add(g, boardSvg("circle", { cx: s.x * SK, cy: s.y * SK, r: (s.r ?? 5) * SK, class: `sk-line${s.dashed ? " dashed" : ""}` }), "stroke", delay);
+        break;
+      case "rect":
+        add(g, boardSvg("rect", { x: s.x * SK, y: s.y * SK, width: (s.w ?? 20) * SK, height: (s.h ?? 10) * SK, rx: 6, class: `sk-line${s.dashed ? " dashed" : ""}` }), "stroke", delay);
+        break;
+      case "coil": {
+        // Side view of a coil: loops along the line from (x,y) to (x2,y2).
+        const L = Math.hypot(x2 - s.x, y2 - s.y) || 1, ux = (x2 - s.x) / L, uy = (y2 - s.y) / L;
+        const n = s.turns ?? 7, rho = s.r ?? 5, k = L / (n * 2.6), pts = [];
+        for (let i = 0; i <= n * 36; i++) {
+          const t = i / (n * 36), a = 2 * Math.PI * n * t;
+          const along = L * t - k * Math.sin(a) * (t > 0 && t < 1 ? 1 : 0), side = -rho * Math.cos(a);
+          pts.push({ x: s.x + ux * along - uy * side, y: s.y + uy * along + ux * side });
+        }
+        stroke(g, polyPath(pts), "coil");
+        break;
+      }
+      case "wave": {
+        const n = s.turns ?? 3, amp = s.r ?? 5, pts = [];
+        for (let i = 0; i <= n * 32; i++) { const t = i / (n * 32); pts.push({ x: s.x + (x2 - s.x) * t, y: s.y - amp * Math.sin(2 * Math.PI * n * t) }); }
+        stroke(g, polyPath(pts));
+        break;
+      }
+      case "magnet": {
+        const w = s.w ?? 24, h = s.h ?? Math.max(5, w * 0.28), a = s.angle ?? 0, d = dirOf(a);
+        const half = boardSvg("g", { transform: `translate(${s.x * SK} ${s.y * SK}) rotate(${-a})` });
+        half.append(boardSvg("rect", { x: 0, y: (-h / 2) * SK, width: (w / 2) * SK, height: h * SK, class: "sk-north" }));
+        half.append(boardSvg("rect", { x: (-w / 2) * SK, y: (-h / 2) * SK, width: (w / 2) * SK, height: h * SK, class: "sk-south" }));
+        add(g, half, "pop", delay);
+        text(g, s.x + d.x * w / 4, s.y + d.y * w / 4, "N", "sk-pole", delay + 150);
+        text(g, s.x - d.x * w / 4, s.y - d.y * w / 4, "S", "sk-pole", delay + 150);
+        break;
+      }
+      case "compass": {
+        const r = s.r ?? 4, d = dirOf(s.angle ?? 90), px = -d.y, py = d.x;
+        add(g, boardSvg("circle", { cx: s.x * SK, cy: s.y * SK, r: r * SK, class: "sk-dial" }), "pop", delay);
+        const tipN = { x: s.x + d.x * r * 0.82, y: s.y + d.y * r * 0.82 }, tipS = { x: s.x - d.x * r * 0.82, y: s.y - d.y * r * 0.82 };
+        const l = { x: s.x + px * r * 0.26, y: s.y + py * r * 0.26 }, rr = { x: s.x - px * r * 0.26, y: s.y - py * r * 0.26 };
+        fillShape(g, `M${pt(tipN.x, tipN.y)}L${pt(l.x, l.y)}L${pt(rr.x, rr.y)}Z`, "sk-needle-n", delay + 200);
+        fillShape(g, `M${pt(tipS.x, tipS.y)}L${pt(l.x, l.y)}L${pt(rr.x, rr.y)}Z`, "sk-needle-s", delay + 200);
+        break;
+      }
+      case "dot": case "cross": {
+        const r = s.r ?? 2.4;
+        add(g, boardSvg("circle", { cx: s.x * SK, cy: s.y * SK, r: r * SK, class: "sk-line" }), "pop", delay);
+        if (s.type === "dot") add(g, boardSvg("circle", { cx: s.x * SK, cy: s.y * SK, r: r * 0.32 * SK, class: "sk-fill" }), "pop", delay + 120);
+        else { const q = r * 0.6; fillShape(g, `M${pt(s.x - q, s.y - q)}L${pt(s.x + q, s.y + q)}M${pt(s.x + q, s.y - q)}L${pt(s.x - q, s.y + q)}`, "sk-line", delay + 120); }
+        break;
+      }
+      case "curlarrow": {
+        // About 300° of a circle, ending in an arrowhead that shows the direction.
+        const r = s.r ?? 7, cw = Boolean(s.cw), sweep = rad(300), a0 = rad(cw ? 120 : 60);
+        const a1 = cw ? a0 + sweep : a0 - sweep;
+        const P = (a) => ({ x: s.x + r * Math.cos(a), y: s.y + r * Math.sin(a) });
+        const p0 = P(a0), p1 = P(a1);
+        stroke(g, `M${pt(p0.x, p0.y)}A${(r * SK).toFixed(1)} ${(r * SK).toFixed(1)} 0 1 ${cw ? 1 : 0} ${pt(p1.x, p1.y)}`, s.dashed ? "dashed" : "");
+        const tx = cw ? -Math.sin(a1) : Math.sin(a1), ty = cw ? Math.cos(a1) : -Math.cos(a1);
+        fillShape(g, headAt(p1.x + tx * 1.2, p1.y + ty * 1.2, tx, ty), "sk-head");
+        break;
+      }
+      case "hand": {
+        // A gripping right hand, thumb along `angle`.
+        const k = (s.r ?? 7) / 7 * SK, a = s.angle ?? 90;
+        const hand = boardSvg("g", { transform: `translate(${s.x * SK} ${s.y * SK}) rotate(${90 - a}) scale(${k.toFixed(2)})`, class: "sk-hand" });
+        hand.append(boardSvg("rect", { x: -1.9, y: -11, width: 3.8, height: 10, rx: 1.9 }));
+        hand.append(boardSvg("rect", { x: -6, y: -3, width: 12, height: 11, rx: 3 }));
+        for (const fy of [0.4, 2.9, 5.4]) hand.append(boardSvg("path", { d: `M-6 ${fy}h8.5`, class: "sk-knuckle" }));
+        add(g, hand, "pop", delay);
+        break;
+      }
+      case "battery": {
+        const L = Math.hypot(x2 - s.x, y2 - s.y) || 1, ux = (x2 - s.x) / L, uy = (y2 - s.y) / L, m = { x: (s.x + x2) / 2, y: (s.y + y2) / 2 };
+        const a = { x: m.x - ux * 1.2, y: m.y - uy * 1.2 }, b = { x: m.x + ux * 1.2, y: m.y + uy * 1.2 };
+        stroke(g, `M${pt(s.x, s.y)}L${pt(a.x, a.y)}M${pt(b.x, b.y)}L${pt(x2, y2)}`);
+        fillShape(g, `M${pt(a.x - uy * 2.4, a.y + ux * 2.4)}L${pt(a.x + uy * 2.4, a.y - ux * 2.4)}`, "sk-line thick");
+        fillShape(g, `M${pt(b.x - uy * 4.6, b.y + ux * 4.6)}L${pt(b.x + uy * 4.6, b.y - ux * 4.6)}`, "sk-line");
+        text(g, b.x + ux * 2.5 - uy * 5.5, b.y + uy * 2.5 + ux * 5.5 - 1.5, "+", "sk-small", delay + strokeMs);
+        break;
+      }
+      case "bulb": {
+        const r = s.r ?? 3.2;
+        add(g, boardSvg("circle", { cx: s.x * SK, cy: s.y * SK, r: r * SK, class: "sk-bulb" }), "pop", delay);
+        const q = r * 0.7;
+        fillShape(g, `M${pt(s.x - q, s.y - q)}L${pt(s.x + q, s.y + q)}M${pt(s.x + q, s.y - q)}L${pt(s.x - q, s.y + q)}`, "sk-line", delay + 150);
+        break;
+      }
+      case "resistor": {
+        const L = Math.hypot(x2 - s.x, y2 - s.y) || 1, ux = (x2 - s.x) / L, uy = (y2 - s.y) / L;
+        const pts = [{ x: s.x, y: s.y }], z0 = L * 0.25, z1 = L * 0.75, n = 6;
+        for (let i = 0; i <= n; i++) {
+          const along = z0 + ((z1 - z0) * i) / n, side = i === 0 || i === n ? 0 : (i % 2 ? 2 : -2);
+          pts.push({ x: s.x + ux * along - uy * side, y: s.y + uy * along + ux * side });
+        }
+        pts.push({ x: x2, y: y2 });
+        stroke(g, polyPath(pts));
+        break;
+      }
+      case "axes": {
+        const w = s.w ?? 70, h = s.h ?? 45;
+        stroke(g, `M${pt(s.x, s.y - h)}L${pt(s.x, s.y)}L${pt(s.x + w, s.y)}`);
+        fillShape(g, headAt(s.x, s.y - h - 1.5, 0, -1), "sk-head");
+        fillShape(g, headAt(s.x + w + 1.5, s.y, 1, 0), "sk-head");
+        const [xl, yl] = String(s.text || "").split("|").map((t) => t.trim());
+        if (xl) text(g, s.x + w / 2, s.y + 4.5, xl, "sk-label", delay + strokeMs);
+        if (yl) text(g, s.x + 1, s.y - h - 4.5, yl, "sk-label", delay + strokeMs);
+        break;
+      }
+      case "label":
+        text(g, s.x, s.y, s.text);
+        break;
+    }
+    // Any shape can carry a short label next to it (labels have their own type too).
+    if (s.text && !["label", "axes"].includes(s.type)) {
+      const lx = s.type === "line" || s.type === "arrow" || s.type === "coil" || s.type === "battery" || s.type === "resistor" ? (s.x + x2) / 2 : s.x;
+      const ly = s.type === "line" || s.type === "arrow" || s.type === "coil" || s.type === "battery" || s.type === "resistor" ? (s.y + y2) / 2 - (s.r ?? 4) - 3
+        : s.y + (s.r ?? (s.h ? s.h / 2 : 4)) + 4.5;
+      text(g, lx, ly, s.text, "sk-label", delay + strokeMs);
+    }
+    svg.append(g);
+    delay += animate ? (s.type === "label" ? paced(260) : strokeMs + gap) : 0;
+  }
+  return { node: svg, ms: animate ? delay - startDelay + 300 : 0 };
 }
 
 // Draws one board item. Returns how long its animation takes.
@@ -4702,6 +4897,18 @@ function drawItem(item, animate, delay) {
         node.append(col);
       }
       ms = t;
+      break;
+    }
+    case "sketch": {
+      const d = drawSketch(item, animate, delay);
+      node = el("figure", "b-sketch");
+      node.append(d.node);
+      if (item.text) {
+        const cap = el("figcaption", "b-sketch-cap", item.text);
+        if (animate) inked(cap, delay + d.ms, item.text.length);
+        node.append(cap);
+      }
+      ms = d.ms + (item.text && animate ? paced(400) : 0);
       break;
     }
     case "diagram": {
@@ -4756,7 +4963,17 @@ async function goToStep(i) {
   $("lesson-caption").textContent = steps[i].say;
   $("lesson-prev").disabled = i === 0;
   $("lesson-next").disabled = false;
-  const drawMs = drawBoard(i, !reducedMotion());
+  // Pace the drawing to the narration: stretch it so the board fills in while the teacher
+  // talks, instead of finishing in a second and leaving the voice talking to a still board.
+  const animate = !reducedMotion();
+  lesson.pace = 1;
+  let drawMs = drawBoard(i, animate);
+  const talkMs = steps[i].say.split(/\s+/).length * 390 + 400;
+  if (animate && lesson.playing && drawMs > 0 && drawMs < talkMs * 0.8) {
+    lesson.pace = Math.min(4, (talkMs * 0.85) / drawMs);
+    drawMs = drawBoard(i, animate);
+  }
+  lesson.pace = 1;
   if (!lesson.playing) return;
   await Promise.all([sayAloud(steps[i].say, token, steps[i + 1]?.say), new Promise((r) => setTimeout(r, drawMs))]);
   if (token !== lesson.token || !lesson.playing || !lessonEl.open) return;
@@ -4773,7 +4990,7 @@ function setPlaying(on) {
 function addPageBreaks(steps) {
   let used = 0;
   steps.forEach((s, i) => {
-    const room = s.board.reduce((n, b) => n + (b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
     if (i === 0 || s.board.some((b) => b.kind === "title") || used + room > 4) s.clear = true;
     used = s.clear ? room : used + room;
   });

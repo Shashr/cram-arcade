@@ -86,6 +86,15 @@ await step("AI lesson (under 18, Claude): the whiteboard teaches, answers a ques
   await p.waitForSelector("#board .b-title", { timeout: 5000 });
   await p.evaluate(() => { setPlaying(false); goToStep(3); });
   await p.waitForSelector("#board svg.diagram", { timeout: 3000 });
+  // Sketches: real drawings, with unknown shapes thrown away by the server.
+  const sketchStep = await p.evaluate(() => lesson.data.steps.findIndex((st) => st.board.some((b) => b.kind === "sketch")));
+  check(sketchStep >= 0, "the lesson has no sketch");
+  check(await p.evaluate((i) => lesson.data.steps[i].board[0].shapes.length === 5, sketchStep), "the server didn't clean the sketch's shapes");
+  await p.evaluate((i) => goToStep(i), sketchStep);
+  await p.waitForSelector("#board svg.sketch .sk-needle-n", { timeout: 3000 });
+  // The drawing is paced to last about as long as the teacher talks.
+  const paced = await p.evaluate(() => { lesson.playing = true; const st = lesson.data.steps.find((x) => x.say.split(/\s+/).length > 0 && x.board.length); const i = lesson.data.steps.indexOf(st); lesson.pace = 1; const natural = drawBoard(i, true); lesson.pace = 3; const slow = drawBoard(i, true); lesson.pace = 1; lesson.playing = false; return slow > natural * 2; });
+  check(paced, "the drawing speed can't be stretched to the narration");
   await p.fill("#lesson-question", "why are leaves green?");
   await p.click("#lesson-ask button[type=submit]");
   await p.waitForFunction(() => lesson.data.steps.some((s) => s.answer), null, { timeout: 5000 });
