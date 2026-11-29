@@ -9,13 +9,13 @@ const LIB = "https://cdn.jsdelivr.net/npm/kokoro-js@1.2.1";
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 let tts = null, loading = null;
 
-function load() {
+function load(opts = {}) {
   loading ||= (async () => {
     let lib;
     try { lib = await import(`${LIB}/dist/kokoro.web.js`); } catch { lib = await import(`${LIB}/+esm`); }
     const sizes = new Map();
     tts = await lib.KokoroTTS.from_pretrained(MODEL, {
-      dtype: "q8", device: "wasm",
+      dtype: opts.dtype || "q8", device: opts.device || "wasm",
       progress_callback: (p) => {
         if (p.status !== "progress" || !p.total) return;
         sizes.set(p.file, [p.loaded, p.total]);
@@ -43,7 +43,7 @@ function wav(samples, rate) {
 onmessage = async (e) => {
   const { type, id, text, voice } = e.data || {};
   try {
-    await load();
+    await load(e.data);
     if (type !== "speak") return;
     const t0 = performance.now();
     const out = await tts.generate(String(text).slice(0, 600), { voice });
