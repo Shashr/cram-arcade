@@ -4392,13 +4392,16 @@ function cloudVoiceName() {
   return pick.startsWith("cloud:") && voices[pick.slice(6)] ? pick.slice(6) : voiceState.cloud?.defaultVoice;
 }
 // ----- The on-device natural voice (Kokoro, in voice-worker.js) -----
-// Opt-in from the voice menu, because the first use downloads about 90 MB. Nothing is sent
+// Opt-in from the voice menu, because the first use downloads about 330 MB, and only offered
+// where the browser can use the graphics chip (WebGPU): measured on a laptop, the processor
+// alone took 24 s to make an 8 s line, the graphics chip about 5 s. Nothing is sent
 // anywhere: the voice is made on this device. Too slow on this device? It says so and the
 // device's own voice takes over.
 const LOCAL_VOICES = { af_heart: "Heart", af_bella: "Bella", am_michael: "Michael", bf_emma: "Emma (British)" };
 const localVoice = { worker: null, ready: false, failed: false, jobs: new Map(), next: 1, clips: new Map(), slow: 0 };
 const localPick = () => { const p = safeGet(VOICE_PICK_KEY) || ""; return p.startsWith("local:") && LOCAL_VOICES[p.slice(6)] ? p.slice(6) : null; };
-const localVoiceOn = () => Boolean(localPick()) && !localVoice.failed && typeof Worker === "function" && typeof WebAssembly === "object";
+const localVoiceCan = () => !localVoice.failed && typeof Worker === "function" && typeof WebAssembly === "object" && Boolean(navigator.gpu);
+const localVoiceOn = () => Boolean(localPick()) && localVoiceCan();
 function localVoiceFail(message) {
   localVoice.failed = true;
   for (const job of localVoice.jobs.values()) job.reject(new Error(message));
@@ -4416,7 +4419,7 @@ function localWorker() {
   const status = $("lesson-status");
   w.onmessage = (e) => {
     const m = e.data;
-    if (m.type === "progress" && !localVoice.ready) { status.className = "status"; status.textContent = `Getting the natural voice ready… ${m.percent}% (about 90 MB, only the first time)`; }
+    if (m.type === "progress" && !localVoice.ready) { status.className = "status"; status.textContent = `Getting the natural voice ready… ${m.percent}% (about 330 MB, only the first time)`; }
     if (m.type === "ready") { localVoice.ready = true; status.textContent = "Natural voice ready."; }
     if (m.type === "audio") {
       const job = localVoice.jobs.get(m.id);
@@ -4432,9 +4435,9 @@ function localWorker() {
     }
   };
   w.onerror = () => localVoiceFail("The natural voice couldn't start here, so your device's voice is reading instead.");
-  w.postMessage({ type: "load" });
+  w.postMessage({ type: "load", device: "webgpu", dtype: "fp32" });
   status.className = "status";
-  status.textContent = "Getting the natural voice ready… (about 90 MB, only the first time)";
+  status.textContent = "Getting the natural voice ready… (about 330 MB, only the first time)";
   return (localVoice.worker = w);
 }
 // Gets (and remembers) the audio for one line. Returns a blob: URL.
@@ -4595,7 +4598,7 @@ async function renderVoicePicker() {
   const cloud = await cloudVoiceOn().catch(() => false);
   const options = [];
   if (voiceState.cloud && !voiceState.failed) for (const [id, label] of Object.entries(voiceState.cloud.voices)) options.push([`cloud:${id}`, label]);
-  if (!localVoice.failed && typeof Worker === "function" && typeof WebAssembly === "object") for (const [id, label] of Object.entries(LOCAL_VOICES)) options.push([`local:${id}`, `${label} · natural, on this device`]);
+  if (localVoiceCan()) for (const [id, label] of Object.entries(LOCAL_VOICES)) options.push([`local:${id}`, `${label} · natural, on this device (330 MB)`]);
   for (const v of deviceVoices().slice(0, 8)) options.push([`device:${v.name}`, v.name.replace(/^(Microsoft|Google) /, "").replace(/ Online \(Natural\).*$/, " (natural)") + (voiceState.cloud && !voiceState.failed ? " · device" : "")]);
   sel.replaceChildren(...options.map(([value, label]) => { const o = document.createElement("option"); o.value = value; o.textContent = label; return o; }));
   const saved = safeGet(VOICE_PICK_KEY);

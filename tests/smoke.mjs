@@ -132,7 +132,8 @@ await step("natural voice: lesson lines are fetched as audio (fake Azure), with 
   check(call && call.key === "fake-voice-key" && call.body.includes("MultilingualNeural"), "the voice request didn't reach Azure correctly");
   const voices = await v.$$eval("#lesson-voice-pick option", (o) => o.map((x) => x.value));
   check(voices.filter((x) => x.startsWith("cloud:")).length === 4, "natural voices missing from the voice menu");
-  check(voices.filter((x) => x.startsWith("local:")).length === 4, "on-device voices missing from the voice menu");
+  const gpu = await v.evaluate(() => Boolean(navigator.gpu));
+  check(voices.filter((x) => x.startsWith("local:")).length === (gpu ? 4 : 0), "on-device voices should be offered only where the graphics chip can be used");
   const bad = await v.evaluate(() => fetch("/api/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "" }) }).then((r) => r.status));
   check(bad === 400, "empty voice text wasn't refused");
   await v.click("#lesson .sheet-close");

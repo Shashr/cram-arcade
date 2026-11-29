@@ -1,7 +1,7 @@
 // Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // The teacher's natural voice, made on this device. Runs Kokoro (an open-source voice model,
 // Apache 2.0) inside a worker, so nothing the teacher says is sent anywhere. The first use
-// downloads the model (about 90 MB) from Hugging Face; the browser keeps it for next time.
+// downloads the model (about 330 MB) from Hugging Face; the browser keeps it for next time.
 //   in:  { type: "load" }                      out: { type: "progress", percent } … { type: "ready" }
 //   in:  { type: "speak", id, text, voice }    out: { type: "audio", id, wav, seconds, ms }
 //   any failure:                               out: { type: "error", id?, message }
