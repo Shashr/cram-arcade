@@ -16,6 +16,7 @@
 import { db } from "./_db.js";
 import { cors } from "./_cors.js";
 import { SECRET, makeSession, readSession } from "./_session.js";
+import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
 
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const MS_CLIENT_ID = process.env.MICROSOFT_CLIENT_ID;
@@ -48,6 +49,12 @@ async function checkMicrosoftToken(accessToken) {
   if (!res.ok) throw new Error("Microsoft didn't accept that sign-in. Try again.");
   const me = await res.json();
   if (!me.id) throw new Error("Microsoft didn't say who signed in. Try again.");
+  // Microsoft Graph accepts tokens made for ANY app, so check this one was made for Cram
+  // Arcade. Otherwise another website a student signs in to could use their token to sign
+  // in here as them. (Graph has already checked the token is real, so its contents can be read.)
+  let madeFor = "";
+  try { const claims = JSON.parse(Buffer.from(accessToken.split(".")[1] || "", "base64url").toString()); madeFor = String(claims.appid || claims.azp || ""); } catch { /* not a readable token */ }
+  if (madeFor !== MS_CLIENT_ID) throw new Error("That sign-in wasn't for this site. Try again.");
   return {
     name: String(me.givenName || me.displayName || "").slice(0, 40),
     email: String(me.mail || me.userPrincipalName || "").slice(0, 120),
@@ -57,6 +64,13 @@ async function checkMicrosoftToken(accessToken) {
 }
 
 const userKey = (sub) => `user:${sub}`;
+// A sign-in made before the account was deleted no longer works.
+async function liveSession(req) {
+  const session = readSession(req);
+  if (!session) return null;
+  const endedAt = Number(await db.get(`${userKey(session.sub)}:ended`)) || 0;
+  return endedAt && !(session.iat > endedAt) ? null : session;
+}
 async function loadUser(sub) {
   const [profile, data] = await Promise.all([db.get(`${userKey(sub)}:profile`), db.get(`${userKey(sub)}:data`)]);
   return {
@@ -71,7 +85,8 @@ export default async function handler(req, res) {
   if (!SECRET) return res.status(500).json({ error: "The server is missing SESSION_SECRET." });
   try {
     if (req.method === "GET") {
-      const session = readSession(req);
+      if (await tooMany(req, "acct-read", 1200, 600)) return res.status(429).json(SLOW_DOWN);
+      const session = await liveSession(req);
       if (!session) return res.status(401).json({ error: "Please sign in again." });
       return res.status(200).json(await loadUser(session.sub));
     }
@@ -81,6 +96,7 @@ export default async function handler(req, res) {
     if (body.action === "signin" || body.action === "signin-microsoft") {
       const microsoft = body.action === "signin-microsoft";
       if (microsoft ? !MS_CLIENT_ID : !CLIENT_ID) return res.status(503).json({ error: "That sign-in isn't set up on this site." });
+      if (await tooMany(req, "signin", 60, 600)) return res.status(429).json(SLOW_DOWN);
       let who;
       try {
         who = microsoft
@@ -97,8 +113,9 @@ export default async function handler(req, res) {
     }
 
     if (body.action === "save") {
-      const session = readSession(req);
+      const session = await liveSession(req);
       if (!session) return res.status(401).json({ error: "Please sign in again." });
+      if (await tooMany(req, "acct-save", 240, 600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
       if (!body.data || typeof body.data !== "object") return res.status(400).json({ error: "Nothing to save." });
       const json = JSON.stringify({ ...body.data, savedAt: Date.now() });
       if (json.length > MAX_DATA_BYTES) return res.status(413).json({ error: "Too much data to save. Delete some old study sets." });
@@ -107,8 +124,11 @@ export default async function handler(req, res) {
     }
 
     if (body.action === "delete") {
-      const session = readSession(req);
+      const session = await liveSession(req);
       if (!session) return res.status(401).json({ error: "Please sign in again." });
+      // Every sign-in made up to now stops working, on every device.
+      await db.set(`${userKey(session.sub)}:ended`, String(Date.now()));
+      await db.expire(`${userKey(session.sub)}:ended`, 61 * 86400); // sessions last 60 days
       // Removes the profile (name, email, picture) and everything synced to the account.
       // The AI usage counter for today stays until it expires on its own (within 3 days),
       // so deleting and signing up again can't be used to reset the daily AI limit.

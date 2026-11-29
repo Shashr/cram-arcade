@@ -17,6 +17,8 @@
 import crypto from "node:crypto";
 import { db } from "./_db.js";
 import { cors } from "./_cors.js";
+import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
+import { clientIp } from "./_aiguard.js";
 
 const KEEP_SECONDS = 60 * 60 * 24 * 365;
 const MAX_STUDENTS = 200;
@@ -120,6 +122,11 @@ function publicInfo(code, { meta, sets }) {
   return { code, className: meta.name, teacher: meta.teacher, sets };
 }
 
+async function wrongKeys(req) {
+  const tally = await db.hgetall(`rl:class-key:${Math.floor(Date.now() / 600_000)}`);
+  return Number(tally[clientIp(req)] || 0);
+}
+
 const reports = new Map();
 function tooManyReports(id) {
   const now = Date.now();
@@ -159,6 +166,7 @@ export default async function handler(req, res) {
   if (cors(req, res)) return;
   try {
     if (req.method === "GET") {
+      if (await tooMany(req, "class-look", 600, 600)) return res.status(429).json(SLOW_DOWN); // stops guessing codes at speed
       const code = cleanCode(req.query?.code);
       const found = code.length === 6 && await loadClass(code);
       if (!found) return res.status(404).json({ error: "No class has that code. Check it with your teacher." });
@@ -171,6 +179,7 @@ export default async function handler(req, res) {
       const name = cleanName(body.className, 60);
       const teacher = cleanName(body.teacherName, 40);
       if (!name || !teacher) return res.status(400).json({ error: "Add a class name and the name students call you." });
+      if (await tooMany(req, "class-create", 20, 3600)) return res.status(429).json(SLOW_DOWN);
       const sets = (Array.isArray(body.sets) ? body.sets : []).map(cleanSet).filter(Boolean).slice(0, MAX_SETS);
       if (!sets.length) return res.status(400).json({ error: "Pick at least one study set (with 4 or more cards) to assign." });
       let code = newCode();
@@ -183,12 +192,17 @@ export default async function handler(req, res) {
     }
 
     const code = cleanCode(body.code);
-    if (code.length !== 6) return res.status(404).json({ error: "No class has that code. Check it with your teacher." });
+    const noClass = async () => {
+      // Wrong codes are counted, so codes can't be guessed at speed.
+      if (await tooMany(req, "class-miss", 60, 600)) return res.status(429).json(SLOW_DOWN);
+      return res.status(404).json({ error: "No class has that code. Check it with your teacher." });
+    };
+    if (code.length !== 6) return noClass();
     const k = keys(code);
 
     if (body.action === "join") {
       const found = await loadClass(code);
-      if (!found) return res.status(404).json({ error: "No class has that code. Check it with your teacher." });
+      if (!found) return noClass();
       if (!validPlayer(body.playerId)) return res.status(400).json({ error: "Missing player id." });
       const name = cleanName(body.name, 30);
       if (!name) return res.status(400).json({ error: "Type your name so your teacher knows it's you." });
@@ -196,6 +210,9 @@ export default async function handler(req, res) {
       if (!students[body.playerId] && Object.keys(students).length >= MAX_STUDENTS) {
         return res.status(400).json({ error: "This class is full." });
       }
+      // New students joining one class from one network are limited (a real class is about
+      // 30), so one computer can't quickly fill a class with fakes.
+      if (!students[body.playerId] && await tooMany(req, "class-join", 80, 3600, `${code}|${clientIp(req)}`)) return res.status(429).json(SLOW_DOWN);
       const joined = students[body.playerId] ? JSON.parse(students[body.playerId]).joined : Date.now();
       await db.hset(k.students, body.playerId, JSON.stringify({ name, joined }));
       await touch(code);
@@ -223,7 +240,11 @@ export default async function handler(req, res) {
       try { mine = JSON.parse(all[body.playerId] || "{}"); } catch { /* start fresh */ }
       mine[setTitle] = updateProgress(mine[setTitle], body);
       await db.hset(k.progress, body.playerId, JSON.stringify(mine));
-      const list = (v) => [...new Set((Array.isArray(v) ? v : []).slice(0, 60).map((m) => clean(m, 200)).filter(Boolean))];
+      // Only real questions from this set are counted, so nobody can fill the teacher's
+      // "most missed" list (or the database) with made-up text.
+      const theSet = found.sets.find((s) => s.title === setTitle);
+      const real = new Set([...theSet.quiz.map((q) => clean(q.question, 200)), ...theSet.cards.map((c) => clean(c.front, 200))]);
+      const list = (v) => [...new Set((Array.isArray(v) ? v : []).slice(0, 150).map((m) => clean(m, 200)).filter((m) => real.has(m)))];
       const missed = list(body.missed);
       const asked = list(body.asked);
       for (const m of missed) if (!asked.includes(m)) asked.push(m);
@@ -248,9 +269,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
 
-    // Everything below is for the teacher only.
+    // Everything below is for the teacher only. Too many wrong keys from one network: wait.
+    if (await wrongKeys(req) > 30) return res.status(429).json(SLOW_DOWN);
     const found = await teacherClass(code, body.teacherKey);
-    if (!found) return res.status(403).json({ error: "That class code and teacher key don't match." });
+    if (!found) {
+      await tooMany(req, "class-key", 30, 600); // counts this wrong key
+      return res.status(403).json({ error: "That class code and teacher key don't match." });
+    }
 
     if (body.action === "dashboard") {
       const [students, progress, missed, asked, history, studentMissed] = await Promise.all([

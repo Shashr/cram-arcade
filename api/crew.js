@@ -19,6 +19,8 @@
 import crypto from "node:crypto";
 import { db } from "./_db.js";
 import { cors } from "./_cors.js";
+import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
+import { clientIp } from "./_aiguard.js";
 
 const KEEP_SECONDS = 60 * 60 * 24 * 180; // crews disappear after 180 days without activity
 const MAX_TICKETS_PER_REPORT = 400;
@@ -103,6 +105,7 @@ export default async function handler(req, res) {
   if (cors(req, res)) return;
   try {
     if (req.method === "GET") {
+      if (await tooMany(req, "crew-look", 600, 600)) return res.status(429).json(SLOW_DOWN); // stops guessing codes at speed
       const code = cleanCode(req.query?.code);
       if (code.length !== 5 || !(await db.exists(keys(code).meta))) {
         return res.status(404).json({ error: "No crew has that code. Check it and try again." });
@@ -118,6 +121,7 @@ export default async function handler(req, res) {
     if (action === "create") {
       const crewName = cleanName(body.crewName) || "Study crew";
       if (!cleanName(body.name)) return res.status(400).json({ error: "Pick a nickname first." });
+      if (await tooMany(req, "crew-create", 30, 3600)) return res.status(429).json(SLOW_DOWN);
       let code = newCode();
       for (let tries = 0; tries < 5 && (await db.exists(keys(code).meta)); tries++) code = newCode();
       await db.hset(keys(code).meta, "name", crewName);
@@ -134,6 +138,8 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true });
     }
     if (code.length !== 5 || !(await db.exists(keys(code).meta))) {
+      // Wrong codes are counted, so codes can't be guessed at speed.
+      if (await tooMany(req, "crew-miss", 60, 600)) return res.status(429).json(SLOW_DOWN);
       return res.status(404).json({ error: "No crew has that code. Check it and try again." });
     }
     const k = keys(code);
@@ -146,6 +152,9 @@ export default async function handler(req, res) {
       if (action === "join" && !members[playerId] && Object.keys(members).length >= MAX_MEMBERS) {
         return res.status(400).json({ error: `This crew is full (${MAX_MEMBERS} players).` });
       }
+      // New members joining one crew from one network are limited, so one computer can't
+      // quickly fill a crew with fakes.
+      if (action === "join" && !members[playerId] && await tooMany(req, "crew-join", 25, 3600, `${code}|${clientIp(req)}`)) return res.status(429).json(SLOW_DOWN);
       await saveProfile(code, playerId, body.name, body.plate);
       await touch(code);
       return res.status(200).json(await board(code, playerId));

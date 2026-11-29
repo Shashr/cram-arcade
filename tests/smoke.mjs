@@ -225,6 +225,44 @@ await step("sign in and delete the account (fake Google)", async () => {
   check(del.ok(), "delete failed");
 });
 
+await step("security: forged sign-ins, deleted accounts, script injection and flooding are all refused", async () => {
+  const api = (path, data, headers = {}) => p.request.post(`${stack.url}${path}`, { headers, data });
+  // Sign-ins can't be forged, and stop working once the account is deleted.
+  const alice = await (await api("/api/account", { action: "signin", credential: "good-alice" })).json();
+  const [, mac] = alice.session.split(".");
+  const forged = Buffer.from(JSON.stringify({ sub: "tester", iat: Date.now(), exp: Date.now() + 1e9 })).toString("base64url");
+  check((await p.request.get(`${stack.url}/api/account`, { headers: { authorization: `Bearer ${forged}.${mac}` } })).status() === 401, "a forged sign-in was accepted");
+  await api("/api/account", { action: "delete" }, { authorization: `Bearer ${alice.session}` });
+  check((await api("/api/account", { action: "save", data: { x: 1 } }, { authorization: `Bearer ${alice.session}` })).status() === 401, "an old sign-in still works after the account was deleted");
+  // Script text in names is shown as text, never run, on the teacher's dashboard.
+  const bad = `<img src=x onerror="window.__xss=1">`;
+  const cards = ["a", "c", "e", "g"].map((f) => ({ front: f, back: f + "!" }));
+  const cls = await (await api("/api/classroom", { action: "create", className: bad, teacherName: bad, sets: [{ title: bad, cards, quiz: [{ question: "Real question?", options: ["1", "2", "3", "4"], answer: 0, explanation: bad }] }] })).json();
+  await api("/api/classroom", { action: "join", code: cls.code, playerId: "xss-student-01", name: bad });
+  // A student can only report questions that are really in the set.
+  await api("/api/classroom", { action: "report", code: cls.code, playerId: "xss-student-01", setTitle: cls.sets[0].title, kind: "quiz", score: 0, total: 1, missed: ["Real question?", bad, "made-up question"] });
+  const dash = await (await api("/api/classroom", { action: "dashboard", code: cls.code, teacherKey: cls.teacherKey })).json();
+  check(dash.trouble.length === 1 && dash.trouble[0].prompt === "Real question?", "made-up questions reached the teacher's dashboard");
+  await p.evaluate(async ({ code, key }) => {
+    window.__xss = 0;
+    (player.teaching ||= []).push({ code, key, name: "x" });
+    openSheet("classroom");
+    await openDashboard(code);
+  }, { code: cls.code, key: cls.teacherKey });
+  await p.waitForTimeout(400);
+  check(await p.evaluate(() => window.__xss === 0 && !document.querySelector("#class-body img[src='x']")), "script text in a name was treated as HTML");
+  check((await p.textContent("#class-body")).includes("onerror"), "the dashboard didn't show the class");
+  await p.evaluate(() => { player.teaching.pop(); document.querySelectorAll("dialog[open]").forEach((d) => d.close()); });
+  // One computer can't fill a class with fake students or guess codes quickly.
+  let joined = 0;
+  for (let i = 0; i < 90; i++) if ((await api("/api/classroom", { action: "join", code: cls.code, playerId: `bot-${String(i).padStart(8, "0")}`, name: `Bot ${i}` })).ok()) joined++;
+  check(joined < 85, `${joined} fake students joined one class from one computer`);
+  let guesses = 0;
+  for (let i = 0; i < 70; i++) if ((await api("/api/classroom", { action: "join", code: "ZZZZ" + String(i).padStart(2, "0"), playerId: "guesser-00001", name: "G" })).status() === 404) guesses++;
+  check(guesses <= 60, `${guesses} wrong class codes were allowed in a row`);
+  return `${joined} of 90 fake joins and ${guesses} of 70 code guesses got through before the limit`;
+});
+
 await step("AI limits: requests from another website are refused", async () => {
   const res = await p.request.post(`${stack.url}/api/generate`, { headers: { origin: "https://evil.example" }, data: { text: "x", device: "d-12345678" } });
   check(res.status() === 403, `expected 403, got ${res.status()}`);

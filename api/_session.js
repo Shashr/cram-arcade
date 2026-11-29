@@ -9,7 +9,7 @@ export const SECRET = process.env.SESSION_SECRET || (db.mode === "test" ? crypto
 const SESSION_DAYS = 60;
 
 export function makeSession(sub) {
-  const body = Buffer.from(JSON.stringify({ sub, exp: Date.now() + SESSION_DAYS * 86_400_000 })).toString("base64url");
+  const body = Buffer.from(JSON.stringify({ sub, iat: Date.now(), exp: Date.now() + SESSION_DAYS * 86_400_000 })).toString("base64url");
   const mac = crypto.createHmac("sha256", SECRET).update(body).digest("base64url");
   return `${body}.${mac}`;
 }
