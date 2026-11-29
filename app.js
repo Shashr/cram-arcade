@@ -5192,9 +5192,12 @@ function addPageBreaks(steps) {
     const title = s.board.some((b) => b.kind === "title");
     for (const b of s.board) if (b.kind === "sketch" && b.extend && (!drawing || title || i === 0)) delete b.extend;
     const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
-    const growing = s.board.some((b) => b.kind === "sketch" && b.extend);
-    s.clear = i === 0 || title || (!growing && used + room > 4);
-    if (growing && used + room > 4) s.swap = true; else delete s.swap;
+    // While a drawing is on the page, steps that only add words or parts never wipe it:
+    // their words replace the earlier words instead ("swap").
+    const light = s.board.every((b) => ["text", "bullets", "formula", "note", "analogy"].includes(b.kind) || (b.kind === "sketch" && b.extend));
+    const full = used + room > 4;
+    s.clear = i === 0 || title || (full && !(drawing && light));
+    if (!s.clear && full) s.swap = true; else delete s.swap;
     used = s.clear ? room : s.swap ? 3 + room : used + room;
     if (s.clear) drawing = false;
     if (s.board.some((b) => b.kind === "sketch")) drawing = true;

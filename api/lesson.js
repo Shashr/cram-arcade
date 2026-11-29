@@ -374,6 +374,30 @@ export function cleanSteps(raw, maxSteps) {
     clear: Boolean(s?.clear),
     board: (Array.isArray(s?.board) ? s.board : []).slice(0, 2).map(cleanItem).filter(Boolean),
   })).filter((s) => s.say);
+  return mergeRedraws(steps);
+}
+
+// The teacher sometimes redraws the whole picture each step with one more part, instead of
+// using "extend". When a sketch starts with the same shape as the drawing in progress, keep
+// only its new shapes and add them to that drawing, so it grows instead of restarting.
+function mergeRedraws(steps) {
+  let seen = null; // the shapes of the drawing in progress, as JSON
+  for (const s of steps) {
+    s.board = s.board.filter((b) => {
+      if (b.kind !== "sketch") return true;
+      const keys = b.shapes.map((x) => JSON.stringify(x));
+      if (b.extend && seen) { keys.forEach((k) => seen.add(k)); return true; }
+      if (seen && seen.has(keys[0])) {
+        b.shapes = b.shapes.filter((_, i) => !seen.has(keys[i]));
+        keys.forEach((k) => seen.add(k));
+        b.extend = true;
+        delete b.text;
+        return b.shapes.length > 0;
+      }
+      seen = new Set(keys);
+      return true;
+    });
+  }
   return steps;
 }
 
@@ -386,10 +410,12 @@ export function pageBreaks(steps) {
     // "extend" only works when the page already has a drawing; otherwise it starts one.
     for (const b of s.board) if (b.kind === "sketch" && b.extend && (!drawing || title || i === 0)) delete b.extend;
     const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
-    const growing = s.board.some((b) => b.kind === "sketch" && b.extend);
-    // A step that adds to the drawing never wipes it; its words replace the earlier words instead.
-    s.clear = i === 0 || title || (!growing && used + room > 4);
-    if (growing && used + room > 4) s.swap = true; else delete s.swap;
+    // While a drawing is on the page, steps that only add words or parts never wipe it:
+    // their words replace the earlier words instead ("swap").
+    const light = s.board.every((b) => ["text", "bullets", "formula", "note", "analogy"].includes(b.kind) || (b.kind === "sketch" && b.extend));
+    const full = used + room > 4;
+    s.clear = i === 0 || title || (full && !(drawing && light));
+    if (!s.clear && full) s.swap = true; else delete s.swap;
     used = s.clear ? room : s.swap ? 3 + room : used + room;
     if (s.clear) drawing = false;
     if (s.board.some((b) => b.kind === "sketch")) drawing = true;
