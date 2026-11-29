@@ -119,6 +119,26 @@ await step("AI lesson: the whiteboard teaches, answers a question, and saves a s
   check(await p.evaluate(() => savedSets()[0].kind === "lesson" && !!savedSets()[0].lesson), "lesson wasn't saved as a set");
 });
 
+await step("natural voice: lesson lines are fetched as audio (fake Azure), with the device voice as a choice", async () => {
+  const v = await newPage();
+  const before = stack.voiceCalls.length;
+  await v.evaluate(() => goPage("learn"));
+  await v.fill("#source", "photosynthesis");
+  await v.click("#teach-btn");
+  await v.waitForSelector("#lesson[open]", { timeout: 10000 });
+  await v.waitForFunction(() => voiceState.clips.size > 0, null, { timeout: 8000 });
+  await v.waitForTimeout(600);
+  const call = stack.voiceCalls[before];
+  check(call && call.key === "fake-voice-key" && call.body.includes("MultilingualNeural"), "the voice request didn't reach Azure correctly");
+  const voices = await v.$$eval("#lesson-voice-pick option", (o) => o.map((x) => x.value));
+  check(voices.filter((x) => x.startsWith("cloud:")).length === 4, "natural voices missing from the voice menu");
+  const bad = await v.evaluate(() => fetch("/api/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "" }) }).then((r) => r.status));
+  check(bad === 400, "empty voice text wasn't refused");
+  await v.click("#lesson .sheet-close");
+  await v.close();
+  return `${stack.voiceCalls.length - before} lines read`;
+});
+
 await step("flashcards open with the new set", async () => {
   await p.evaluate(() => goPage("create"));
   await p.fill("#source", "photosynthesis");

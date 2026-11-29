@@ -54,6 +54,7 @@ free and takes about 20 seconds. Everything should say PASS.
 | `style.css` | The whole look. Colour tokens are at the top (`--yellow`, `--blue`, …) |
 | `api/generate.js` | Makes AI study sets with Claude |
 | `api/lesson.js` | The AI teacher: whiteboard lessons and answers to questions (drawn by the "AI lessons" part of `app.js`) |
+| `api/voice.js` | The teacher's natural voice (Azure Speech), with a monthly cap that keeps it free |
 | `api/_aiguard.js` | Limits and the spending budget for AI. **Every AI call must go through it.** |
 | `api/account.js` | Google sign-in, saving progress, deleting accounts |
 | `api/crew.js`, `api/classroom.js` | Crew leaderboards and teacher classes |

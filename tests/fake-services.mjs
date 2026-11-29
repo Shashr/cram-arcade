@@ -61,6 +61,20 @@ export function startFakeClaude(port) {
   return new Promise((resolve) => server.listen(port, () => resolve({ server, calls })));
 }
 
+// Fake Azure Speech: checks the key and SSML, and answers with a few hundred bytes of "MP3".
+export function startFakeVoice(port) {
+  const calls = [];
+  const server = http.createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    calls.push({ url: req.url, key: req.headers["ocp-apim-subscription-key"], body });
+    if (!body.startsWith("<speak") || req.headers["content-type"] !== "application/ssml+xml") { res.statusCode = 400; return res.end("bad request"); }
+    res.setHeader("content-type", "audio/mpeg");
+    res.end(Buffer.alloc(600, 1));
+  });
+  return new Promise((resolve) => server.listen(port, () => resolve({ server, calls })));
+}
+
 export function startFakeGoogle(port, clientId) {
   const server = http.createServer((req, res) => {
     const token = new URL(req.url, "http://x").searchParams.get("id_token") || "";

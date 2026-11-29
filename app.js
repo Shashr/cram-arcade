@@ -299,7 +299,7 @@ function renderHome() {
   $("recent-list").replaceChildren(...recent.map(setCard));
 }
 document.querySelectorAll(".quick-game").forEach((b) => b.addEventListener("click", () => { goStudy(b.dataset.game); fx.play("click"); }));
-$("continue-lesson").addEventListener("click", () => { if (state.set?.lesson) { openLesson(state.set.lesson); } });
+$("continue-lesson").addEventListener("click", () => { if (state.set?.lesson) { unlockAudio(); openLesson(state.set.lesson); } });
 
 // A small card for a saved set (Home's recent sets and Learn's lessons).
 function setCard(s) {
@@ -308,7 +308,7 @@ function setCard(s) {
   b.append(el("span", "set-card-title", s.title), el("span", "set-card-meta", s.lesson ? `Lesson, ${s.cards.length} cards` : `${s.cards.length} cards`));
   b.addEventListener("click", () => {
     loadSet(s, s.kind);
-    if (s.lesson && currentPage === "learn") { openLesson(s.lesson); return; }
+    if (s.lesson && currentPage === "learn") { unlockAudio(); openLesson(s.lesson); return; }
     goStudy("cards");
     fx.play("click");
   });
@@ -4378,8 +4378,59 @@ try { lesson.voiceOn = safeGet("cram-lesson-voice") !== "off"; } catch { /* defa
 // The device's own voice, picking the most natural one it has (the student can choose) and
 // reading sentence by sentence with small changes in pitch and pace so it doesn't sound flat.
 const VOICE_PICK_KEY = "cram-lesson-voice-name";
+// When the site has natural voices (Azure Speech), each line is fetched as audio, with the
+// next line fetched while this one plays. If that fails, the device's voice takes over.
+const voiceState = { cloud: null, failed: false, clips: new Map(), audio: null, player: null };
+async function cloudVoiceOn() {
+  if (voiceState.failed) return false;
+  voiceState.cloud = (await getConfig()).voice || null;
+  return Boolean(voiceState.cloud) && !(safeGet(VOICE_PICK_KEY) || "").startsWith("device:");
+}
+function cloudVoiceName() {
+  const pick = safeGet(VOICE_PICK_KEY) || "";
+  const voices = voiceState.cloud?.voices || {};
+  return pick.startsWith("cloud:") && voices[pick.slice(6)] ? pick.slice(6) : voiceState.cloud?.defaultVoice;
+}
+// Gets (and remembers) the audio for one line. Returns a blob: URL.
+function cloudClip(text) {
+  const key = `${cloudVoiceName()}|${text}`;
+  if (!voiceState.clips.has(key)) {
+    const job = (async () => {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 12000);
+      try {
+        const res = await fetch(API + "/api/voice", {
+          method: "POST", headers: aiHeaders(true), signal: ctrl.signal,
+          body: JSON.stringify({ text, voice: cloudVoiceName(), device: DEVICE_ID }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.audio) throw new Error(data.error || "No audio");
+        const bytes = Uint8Array.from(atob(data.audio), (c) => c.charCodeAt(0));
+        return URL.createObjectURL(new Blob([bytes], { type: "audio/mpeg" }));
+      } finally { clearTimeout(timer); }
+    })();
+    job.catch(() => voiceState.clips.delete(key));
+    voiceState.clips.set(key, job);
+  }
+  return voiceState.clips.get(key);
+}
+// Safari only lets audio play right after a tap. Tapping to start or replay a lesson plays a
+// moment of silence on one shared player, which then stays allowed for the teacher's voice.
+function unlockAudio() {
+  voiceState.player ||= new Audio();
+  try {
+    const rate = 8000, n = 400, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const str = (o, t) => [...t].forEach((c, k) => v.setUint8(o + k, c.charCodeAt(0)));
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+    voiceState.player.src = URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+    voiceState.player.play().catch(() => {});
+  } catch { /* nothing to unlock */ }
+}
 function stopVoice() {
   if (synth) synth.cancel();
+  if (voiceState.audio) { voiceState.audio.pause(); voiceState.audio = null; }
   $("teacher").classList.remove("talking");
 }
 
@@ -4427,9 +4478,30 @@ async function sayAloud(text, token, upcoming) {
   const words = text.split(/\s+/).length;
   const readTime = Math.max(2600, words * 360);
   const teacher = $("teacher");
-  if (!lesson.voiceOn || !synth) { await new Promise((r) => setTimeout(r, readTime)); return; }
+  if (!lesson.voiceOn || (!synth && !(await cloudVoiceOn()))) { await new Promise((r) => setTimeout(r, readTime)); return; }
   teacher.classList.add("talking");
   try {
+    if (await cloudVoiceOn()) {
+      try {
+        const url = await cloudClip(text);
+        if (upcoming) cloudClip(upcoming).catch(() => {}); // fetch the next line while this one plays
+        if (token !== lesson.token) return;
+        await new Promise((resolve) => {
+          const audio = voiceState.player || new Audio();
+          audio.src = url;
+          voiceState.audio = audio;
+          audio.onended = resolve;
+          audio.onerror = resolve;
+          audio.onpause = resolve;
+          audio.play().catch(resolve);
+        });
+        return;
+      } catch (err) {
+        voiceState.failed = true; // use the device voice for the rest of this visit
+        renderVoicePicker();
+      }
+    }
+    if (!synth) { await new Promise((r) => setTimeout(r, readTime)); return; }
     // Some browsers never fire "end"; never get stuck waiting.
     await Promise.race([speakDevice(text, token), new Promise((r) => setTimeout(r, words * 650 + 5000))]);
   } finally {
@@ -4437,15 +4509,17 @@ async function sayAloud(text, token, upcoming) {
   }
 }
 
-// The voice menu in the lesson: the device's best voices.
-function renderVoicePicker() {
+// The voice menu in the lesson: the natural voices (if the site has them), then the device's.
+async function renderVoicePicker() {
   const sel = $("lesson-voice-pick");
   if (!sel) return;
+  const cloud = await cloudVoiceOn().catch(() => false);
   const options = [];
-  for (const v of deviceVoices().slice(0, 8)) options.push([`device:${v.name}`, v.name.replace(/^(Microsoft|Google) /, "").replace(/ Online \(Natural\).*$/, " (natural)")]);
+  if (voiceState.cloud && !voiceState.failed) for (const [id, label] of Object.entries(voiceState.cloud.voices)) options.push([`cloud:${id}`, label]);
+  for (const v of deviceVoices().slice(0, 8)) options.push([`device:${v.name}`, v.name.replace(/^(Microsoft|Google) /, "").replace(/ Online \(Natural\).*$/, " (natural)") + (voiceState.cloud && !voiceState.failed ? " · device" : "")]);
   sel.replaceChildren(...options.map(([value, label]) => { const o = document.createElement("option"); o.value = value; o.textContent = label; return o; }));
   const saved = safeGet(VOICE_PICK_KEY);
-  sel.value = options.some(([v]) => v === saved) ? saved : options[0]?.[0] || "";
+  sel.value = options.some(([v]) => v === saved) ? saved : (cloud ? `cloud:${voiceState.cloud.defaultVoice}` : options[0]?.[0] || "");
   sel.hidden = options.length < 2;
 }
 if (synth) synth.addEventListener?.("voiceschanged", () => renderVoicePicker());
@@ -5282,6 +5356,7 @@ function showLessonCheck() {
 // ----- Controls -----
 $("lesson-play").addEventListener("click", () => {
   if (!lesson.data) return;
+  unlockAudio();
     if (lesson.finished) { setPlaying(true); goToStep(0); return; }
   if (lesson.playing) { setPlaying(false); return; }
   setPlaying(true);
@@ -5387,6 +5462,7 @@ if (SpeechRec || (NATIVE && PHONE.SpeechRecognition)) {
 
 // ----- Starting a lesson from the maker -----
 $("teach-btn").addEventListener("click", async () => {
+  unlockAudio();
   if (voice.rec) voice.rec.stop();
   const text = source.value.trim();
   const status = $("status");
@@ -5431,7 +5507,7 @@ $("teach-btn").addEventListener("click", async () => {
     renderAiLimit();
   }
 });
-$("replay-lesson").addEventListener("click", () => { if (state.set?.lesson) { openLesson(state.set.lesson); } });
+$("replay-lesson").addEventListener("click", () => { if (state.set?.lesson) { unlockAudio(); openLesson(state.set.lesson); } });
 
 /* ---------- Installable app ----------
    The service worker (sw.js) lets the app open offline. On Android/Chrome, the browser
