@@ -33,7 +33,7 @@ const BOARD_ITEM = {
     kind: {
       type: "string",
       enum: ["title", "text", "bullets", "formula", "diagram", "compare", "note"],
-      description: "title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →). diagram: boxes joined by arrows. compare: two columns side by side. note: a highlighted tip, warning or memory trick.",
+      description: "title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows. compare: two columns side by side. note: a highlighted tip, warning or memory trick.",
     },
     text: { type: "string", description: "For title, text, formula and note. Keep it short: a whiteboard, not a textbook." },
     items: { type: "array", items: { type: "string" }, description: "For bullets: 2-5 points of a few words each." },
@@ -196,11 +196,22 @@ export function cleanSteps(raw, maxSteps) {
   return steps;
 }
 
+// Starts a fresh board page when a new heading appears or the board would get crowded
+// (a diagram takes the room of about two lines), so the board never becomes one long scroll.
+export function pageBreaks(steps) {
+  let used = 0;
+  steps.forEach((s, i) => {
+    const room = s.board.reduce((n, b) => n + (b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    if (i === 0 || s.board.some((b) => b.kind === "title") || used + room > 4) s.clear = true;
+    used = s.clear ? room : used + room;
+  });
+  return steps;
+}
+
 export function parseLesson(data) {
   if (!data || typeof data !== "object") throw new Error("Empty reply");
-  const steps = cleanSteps(data.steps, 14);
+  const steps = pageBreaks(cleanSteps(data.steps, 14));
   if (steps.length < 4) throw new Error("Not enough steps");
-  steps[0].clear = true;
   const cards = (Array.isArray(data.cards) ? data.cards : [])
     .map((c) => ({ front: str(c?.front, 120), back: str(c?.back, 200) }))
     .filter((c) => c.front && c.back).slice(0, 12);
@@ -285,9 +296,8 @@ export default async function handler(req, res) {
         messages: [{ role: "user", content: answerPrompt(question, context) }],
         tools: [ANSWER_TOOL],
       }, "answer", (input) => {
-        const steps = cleanSteps(input?.steps, 5);
+        const steps = pageBreaks(cleanSteps(input?.steps, 5));
         if (!steps.length) throw new Error("No steps");
-        steps[0].clear = true;
         return steps;
       });
     } catch (err) { console.error(err); }

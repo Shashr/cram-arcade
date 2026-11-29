@@ -4540,8 +4540,19 @@ function setPlaying(on) {
   if (!on) { lesson.token++; if (synth) synth.cancel(); $("teacher").classList.remove("talking"); }
 }
 
+// Same page-break rule as the server (api/lesson.js), for lessons saved before it existed.
+function addPageBreaks(steps) {
+  let used = 0;
+  steps.forEach((s, i) => {
+    const room = s.board.reduce((n, b) => n + (b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    if (i === 0 || s.board.some((b) => b.kind === "title") || used + room > 4) s.clear = true;
+    used = s.clear ? room : used + room;
+  });
+  return steps;
+}
+
 function openLesson(data) {
-  lesson.data = { ...data, steps: data.steps.map((s) => ({ ...s })) };
+  lesson.data = { ...data, steps: addPageBreaks(data.steps.map((s) => ({ ...s }))) };
   lesson.check = null;
   $("lesson-title").textContent = data.title;
   $("lesson-status").textContent = "";
