@@ -446,12 +446,13 @@ export function parseLesson(data) {
 
 // ---------- Calling Claude ----------
 
-async function askClaude(headers, body, toolName, parse, { model = MODEL, attempts = ATTEMPTS, cost = costMicro, timeoutMs = 0 } = {}) {
+async function askClaude(headers, body, toolName, parse, { model = MODEL, attempts = ATTEMPTS, cost = costMicro, timeoutMs = 0, force = true } = {}) {
   let spent = 0;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const response = await fetch(`${API}/v1/messages`, {
       method: "POST", headers,
-      body: JSON.stringify({ model, ...body, tool_choice: { type: "tool", name: toolName } }),
+      // Some models don't allow forcing a tool; the prompt already tells them to use it.
+      body: JSON.stringify({ model, ...body, tool_choice: force ? { type: "tool", name: toolName } : { type: "auto" } }),
       ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
     }).catch((err) => { console.error("Anthropic request failed", model, err.message); return null; });
     if (!response) break;
@@ -576,7 +577,7 @@ export default async function handler(req, res) {
     // One try with the strong model (given up on after 85 s), then the quick model as a backup.
     const body = { max_tokens: LESSON_OUTPUT_TOKENS, messages, tools: [LESSON_TOOL] };
     if (LESSON_MODEL !== MODEL) {
-      out = await askClaude(headers, body, "lesson", parseLesson, { model: LESSON_MODEL, attempts: 1, cost: lessonCostMicro, timeoutMs: 85_000 });
+      out = await askClaude(headers, body, "lesson", parseLesson, { model: LESSON_MODEL, attempts: 1, cost: lessonCostMicro, timeoutMs: 85_000, force: false });
       if (out.result) provider = LESSON_MODEL;
     }
     if (!out.result) {
