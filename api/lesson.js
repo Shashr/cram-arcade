@@ -13,7 +13,13 @@ import { readSession } from "./_session.js";
 import { LIMITS, AI_ENABLED, QUESTIONS, costMicro, originAllowed, clientIp, whoIs, questionsWho, usageFor, reserve, settle, chargeExtra } from "./_aiguard.js";
 import { fileBlocks, UserError, setsForMaterial } from "./generate.js";
 
-const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5"; // quick answers to questions, and the backup for lessons
+// Lessons are written by a stronger model: it draws more accurately and covers topics better,
+// at about 20 times the price (roughly 5-10 cents a lesson). Set LESSON_MODEL to the same
+// value as CLAUDE_MODEL to go back to the cheap one.
+const LESSON_MODEL = process.env.LESSON_MODEL || "claude-sonnet-5-5";
+const LESSON_PRICE = { in: Number(process.env.LESSON_PRICE_IN_PER_M) || 2, out: Number(process.env.LESSON_PRICE_OUT_PER_M) || 10 }; // dollars per million tokens
+const lessonCostMicro = (tokensIn, tokensOut) => (LESSON_MODEL === MODEL ? costMicro(tokensIn, tokensOut) : Math.ceil(tokensIn * LESSON_PRICE.in + tokensOut * LESSON_PRICE.out));
 const API = process.env.ANTHROPIC_API_URL || "https://api.anthropic.com";
 const MAX_INPUT = 8000;
 const MAX_QUESTION = 500;
@@ -440,20 +446,22 @@ export function parseLesson(data) {
 
 // ---------- Calling Claude ----------
 
-async function askClaude(headers, body, toolName, parse) {
+async function askClaude(headers, body, toolName, parse, { model = MODEL, attempts = ATTEMPTS, cost = costMicro, timeoutMs = 0 } = {}) {
   let spent = 0;
-  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     const response = await fetch(`${API}/v1/messages`, {
       method: "POST", headers,
-      body: JSON.stringify({ model: MODEL, ...body, tool_choice: { type: "tool", name: toolName } }),
-    });
+      body: JSON.stringify({ model, ...body, tool_choice: { type: "tool", name: toolName } }),
+      ...(timeoutMs ? { signal: AbortSignal.timeout(timeoutMs) } : {}),
+    }).catch((err) => { console.error("Anthropic request failed", model, err.message); return null; });
+    if (!response) break;
     if (!response.ok) {
       console.error("Anthropic API error", response.status, (await response.text()).slice(0, 300));
       if (response.status < 500) break;
       continue;
     }
     const data = await response.json();
-    spent += costMicro(data.usage?.input_tokens || 0, data.usage?.output_tokens || 0);
+    spent += cost(data.usage?.input_tokens || 0, data.usage?.output_tokens || 0);
     try {
       const tool = (data.content || []).find((b) => b.type === "tool_use" && b.name === toolName);
       if (!tool) throw new Error("No tool call");
@@ -539,7 +547,7 @@ export default async function handler(req, res) {
   if (text.length > MAX_INPUT) return res.status(400).json({ error: `That's too long. Keep it under ${MAX_INPUT} characters.` });
 
   const worstInput = (blocks.length ? MAX_FILE_TOKENS : 0) + Math.ceil(text.length / 2) + PROMPT_TOKENS;
-  const r = await reserve(who, ip, costMicro(worstInput * ATTEMPTS, LESSON_OUTPUT_TOKENS * ATTEMPTS)).catch((err) => { console.error(err); return { reason: "site" }; });
+  const r = await reserve(who, ip, lessonCostMicro(worstInput, LESSON_OUTPUT_TOKENS) + costMicro(worstInput, LESSON_OUTPUT_TOKENS)).catch((err) => { console.error(err); return { reason: "site" }; });
   if (!r.ticket) {
     const u = await usageFor(who).catch(() => null);
     return res.status(429).json({ error: LIMIT_MESSAGES[r.reason](who), ...(u || {}) });
@@ -565,7 +573,16 @@ export default async function handler(req, res) {
         return res.status(429).json({ error: `That file is big, so a lesson on it uses ${setsUsed} of your AI sets, but you have ${u ? u.left : "fewer"} left today. Upload a shorter part, or try again tomorrow.`, ...(u || {}) });
       }
     }
-    out = await askClaude(headers, { max_tokens: LESSON_OUTPUT_TOKENS, messages, tools: [LESSON_TOOL] }, "lesson", parseLesson);
+    // One try with the strong model (given up on after 85 s), then the quick model as a backup.
+    const body = { max_tokens: LESSON_OUTPUT_TOKENS, messages, tools: [LESSON_TOOL] };
+    if (LESSON_MODEL !== MODEL) {
+      out = await askClaude(headers, body, "lesson", parseLesson, { model: LESSON_MODEL, attempts: 1, cost: lessonCostMicro, timeoutMs: 85_000 });
+      if (out.result) provider = LESSON_MODEL;
+    }
+    if (!out.result) {
+      const backup = await askClaude(headers, body, "lesson", parseLesson, { attempts: LESSON_MODEL === MODEL ? ATTEMPTS : 1 });
+      out = { result: backup.result, spent: out.spent + backup.spent };
+    }
   } catch (err) {
     console.error(err);
   }

@@ -99,8 +99,8 @@ through `api/_aiguard.js`, which checks all of these:
 
 | Protection | Default | Vercel setting to change it |
 |---|---|---|
-| **Dollar budget per day** (counts what each set really costs, so it holds even against fake devices, many networks or failing requests) | $0.50 | `AI_DAILY_BUDGET_USD` |
-| **Dollar budget per month** | $4.00 | `AI_MONTHLY_BUDGET_USD` |
+| **Dollar budget per day** (counts what each set really costs, so it holds even against fake devices, many networks or failing requests) | $2.00 | `AI_DAILY_BUDGET_USD` |
+| **Dollar budget per month** | $30.00 | `AI_MONTHLY_BUDGET_USD` |
 | Sets per signed-in account per day | 5 | `AI_DAILY_PER_ACCOUNT` |
 | Sets per guest device per day (guests can fake new devices, so they get fewer) | 3 | `AI_DAILY_PER_GUEST` |
 | Sets per network (IP address) per minute | 12 | `AI_PER_MINUTE_PER_NETWORK` |
