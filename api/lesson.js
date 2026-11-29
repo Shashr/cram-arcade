@@ -214,6 +214,10 @@ HOW TO DRAW WELL (sketch)
   you explain what that part does. One big drawing that grows is far better than many small ones.
   Use the same coordinates across those steps, since it is the same canvas. Put at most one short
   text, formula or analogy alongside a growing drawing, and don't start a new title until the drawing is finished.
+- Only draw shapes for things that really have that shape. A region or a fluid (cytoplasm, air,
+  space inside something) gets a pointer to the empty area, not a box around it.
+- Give each part enough detail to be recognised (a mitochondrion has a wavy line inside; ER is
+  several wavy curves; Golgi is 3-4 stacked curved lines) and make parts big enough to see.
 - Label every part with a pointer whose line ends exactly on the part. Keep the words in the empty
   margins, alternate left and right, and never let two labels or a label and a shape overlap.
 - Use colour with meaning and keep it the same all lesson. Use fill so parts look solid.

@@ -4669,10 +4669,13 @@ function drawSketch(item, animate, startDelay, into) {
       }
       case "pointer": {
         // The words sit at (x,y), on the side away from the part, and a thin line runs to it.
-        const left = x2 < s.x;
-        add(g, boardSvg("path", { d: `M${pt(s.x + (left ? -0.8 : 0.8), s.y)}L${pt(x2, y2)}`, class: "sk-lead" }), "stroke", delay);
+        // The words are kept fully on the canvas (their width is estimated from their length).
+        const wide = Math.min(46, s.text.length * 1.62), wordsLeft = s.x < x2;
+        const from = wordsLeft ? Math.max(-1, s.x - wide / 2) : Math.min(101 - wide, s.x - wide / 2);
+        const lineX = wordsLeft ? from + wide + 0.8 : from - 0.8;
+        add(g, boardSvg("path", { d: `M${pt(lineX, s.y)}L${pt(x2, y2)}`, class: "sk-lead" }), "stroke", delay);
         add(g, boardSvg("circle", { cx: x2 * SK, cy: y2 * SK, r: 3.2, class: "sk-fill" }), "pop", delay + strokeMs);
-        const t = boardSvg("text", { x: ((s.x + (left ? 0.4 : -0.4)) * SK).toFixed(1), y: (s.y * SK + 7).toFixed(1), "text-anchor": left ? "start" : "end", class: "sk-label" });
+        const t = boardSvg("text", { x: (from * SK).toFixed(1), y: (s.y * SK + 7).toFixed(1), "text-anchor": "start", class: "sk-label" });
         t.textContent = s.text;
         add(g, t, "pop", delay);
         break;
