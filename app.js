@@ -251,7 +251,7 @@ function renderSaved() {
     open.className = "saved-open";
     open.innerHTML = `<span></span><span class="mono muted"></span>`;
     open.firstChild.textContent = s.title;
-    open.lastChild.textContent = `${s.cards.length} cards, ${s.kind === "own" ? "made by you" : s.kind === "class" ? `from ${s.className || "your class"}` : "made with AI"}`;
+    open.lastChild.textContent = `${s.cards.length} cards, ${s.kind === "own" ? "made by you" : s.kind === "class" ? `from ${s.className || "your class"}` : s.kind === "lesson" ? "from an AI lesson" : "made with AI"}`;
     open.addEventListener("click", () => {
       loadSet(s, s.kind);
       showView("cards");
@@ -2988,7 +2988,7 @@ renderTickets();
 flushScores();
 
 /* ---------- Loading a set ---------- */
-const KIND_LABELS = { example: "Example set", ai: "Your AI study set", own: "Your own set" };
+const KIND_LABELS = { example: "Example set", ai: "Your AI study set", own: "Your own set", lesson: "From your AI lesson" };
 function loadSet(set, kind) {
   state.set = { ...set, quiz: set.quiz && set.quiz.length ? set.quiz : shuffle(cardQuestions(set.cards)).slice(0, 8) };
   state.order = set.cards.map((_, i) => i);
@@ -3002,6 +3002,7 @@ function loadSet(set, kind) {
   const source = kind === "class" ? `From ${set.className || "your class"}` : KIND_LABELS[kind] || "Study set";
   const quizCount = (set.quiz || []).length;
   $("set-kind").textContent = `${source}, with ${set.cards.length} flashcards${quizCount ? ` and ${quizCount} quiz questions` : ""}`;
+  $("replay-lesson").hidden = !set.lesson;
   renderCard();
   startQuiz();
   newMatchRound();
@@ -4015,6 +4016,7 @@ function renderAiLimit() {
     : `${ai.signedIn ? `You get ${ai.limit} a day` : `Guests get ${ai.limit} a day${guest ? ` (sign in for ${ai.perAccount})` : ""}`}, and they refill at midnight. Files over about 4 pages use 2 or 3. "Type my own" has no limit.`;
   $("make-btn").disabled = out;
   $("make-btn").textContent = out ? "No AI sets left today" : "Make my study set";
+  $("teach-btn").disabled = out;
 }
 function setAiLimit(data) {
   if (!data || !Number.isFinite(data.left)) return;
@@ -4252,6 +4254,518 @@ $("make-form").addEventListener("submit", async (e) => {
     renderAiLimit();
   }
 });
+
+/* ---------- AI lessons: the whiteboard teacher ----------
+   "Teach me this" sends the same notes, files or voice as "Make my study set" to
+   /api/lesson, which returns a lesson as steps: what the teacher says, and what to write
+   or draw on the board. The board is drawn here (text written left to right like a marker,
+   diagrams drawn box by box), the narration is read aloud by the device's own voice
+   (speechSynthesis, nothing is sent anywhere), and captions always show the words.
+   The lesson is saved as a study set (its flashcards and check questions), so it can be
+   replayed and played as games without using AI again. */
+const lesson = { data: null, i: -1, playing: false, voiceOn: true, token: 0, finished: false, check: null };
+const lessonEl = $("lesson");
+const board = $("board");
+const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
+try { lesson.voiceOn = safeGet("cram-lesson-voice") !== "off"; } catch { /* default on */ }
+
+// A clear English voice that runs on the device itself (localService), so the lesson's
+// words aren't sent to anyone else's servers to be spoken.
+function pickVoice() {
+  if (!synth) return null;
+  const english = synth.getVoices().filter((v) => /^en(-|_|$)/i.test(v.lang));
+  const voices = english.filter((v) => v.localService);
+  if (!voices.length) return null; // let the browser use its own default voice
+  const prefer = [/natural/i, /samantha/i, /aria/i, /jenny/i, /zira/i, /david/i, /en-(ca|us)/i];
+  for (const re of prefer) {
+    const v = voices.find((x) => re.test(x.name) || re.test(x.lang));
+    if (v) return v;
+  }
+  return voices[0] || null;
+}
+
+// Says the words out loud (or waits as long as reading them takes), then resolves.
+function sayAloud(text, token) {
+  const words = text.split(/\s+/).length;
+  const readTime = Math.max(2600, words * 360);
+  const teacher = $("teacher");
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = () => { if (done) return; done = true; teacher.classList.remove("talking"); resolve(); };
+    if (!lesson.voiceOn || !synth) { setTimeout(finish, readTime); return; }
+    synth.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    const v = pickVoice();
+    if (v) u.voice = v;
+    u.rate = 1.02;
+    u.onend = finish;
+    u.onerror = finish;
+    teacher.classList.add("talking");
+    synth.speak(u);
+    // Some browsers never fire "end"; never get stuck waiting.
+    setTimeout(() => { if (token === lesson.token) finish(); }, words * 650 + 4000);
+  });
+}
+
+// ----- Drawing on the board -----
+const INK_MS_PER_CHAR = 28;
+function inked(node, delay, chars) {
+  const ms = Math.min(2200, Math.max(350, chars * INK_MS_PER_CHAR));
+  node.classList.add("ink");
+  node.style.setProperty("--ink-delay", `${delay}ms`);
+  node.style.setProperty("--ink-ms", `${ms}ms`);
+  return ms;
+}
+
+const boardSvg = (tag, attrs = {}) => {
+  const n = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+  return n;
+};
+// Wraps a short label onto up to 3 lines for a diagram box.
+function wrapLabel(text, max = 14) {
+  const lines = [];
+  let line = "";
+  for (const w of text.split(" ")) {
+    if ((line + " " + w).trim().length > max && line) { lines.push(line); line = w; } else line = (line + " " + w).trim();
+  }
+  if (line) lines.push(line);
+  return lines.slice(0, 3);
+}
+function drawDiagram(item, animate, startDelay) {
+  const n = item.nodes.length;
+  // Phones get a narrower drawing (flows go top to bottom) so the words stay readable.
+  const narrow = board.clientWidth < 520;
+  const W = narrow ? 380 : 640, boxH = 64;
+  const perRowFlow = Math.min(n, 4);
+  let boxW = narrow ? 140 : 150;
+  let pos, H;
+  if (item.layout === "cycle" && n >= 3) {
+    H = narrow ? 420 : 340;
+    const rx = narrow ? 112 : 188, ry = narrow ? 150 : 118;
+    pos = item.nodes.map((_, i) => {
+      const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      return { x: W / 2 + Math.cos(a) * rx, y: H / 2 + Math.sin(a) * ry };
+    });
+  } else if (item.layout === "hub" && n >= 3) {
+    H = narrow ? 420 : 330;
+    const others = n - 1, rx = narrow ? 118 : 225, ry = narrow ? 150 : 118;
+    pos = item.nodes.map((_, i) => {
+      if (i === 0) return { x: W / 2, y: H / 2 };
+      const a = -Math.PI / 2 + ((i - 1) * 2 * Math.PI) / others;
+      return { x: W / 2 + Math.cos(a) * rx, y: H / 2 + Math.sin(a) * ry };
+    });
+  } else if (narrow) {
+    // Flow on a phone: a column, top to bottom.
+    boxW = 210;
+    H = n * 112;
+    pos = item.nodes.map((_, i) => ({ x: W / 2, y: 46 + i * 112 }));
+  } else {
+    // Flow: left to right, wrapping to a second row after 4 boxes. Boxes shrink when there
+    // are many, so arrows (and their labels) always have room.
+    boxW = Math.min(150, Math.floor((W - (perRowFlow + 1) * 70) / perRowFlow));
+    const rows = Math.ceil(n / perRowFlow);
+    H = rows * 130 + 10;
+    const gap = (W - perRowFlow * boxW) / (perRowFlow + 1);
+    pos = item.nodes.map((_, i) => {
+      const row = Math.floor(i / perRowFlow), col = i % perRowFlow;
+      return { x: gap + boxW / 2 + col * (boxW + gap), y: 70 + row * 130 };
+    });
+  }
+  const svg = boardSvg("svg", { viewBox: `0 0 ${W} ${H}`, class: "diagram", role: "img" });
+  svg.setAttribute("aria-label", `Diagram: ${item.nodes.map((x) => x.label).join(", ")}`);
+  const defs = boardSvg("defs");
+  const marker = boardSvg("marker", { id: `arrow-${lesson.token}-${Math.random().toString(36).slice(2, 7)}`, viewBox: "0 0 10 10", refX: "9", refY: "5", markerWidth: "7", markerHeight: "7", orient: "auto-start-reverse" });
+  marker.append(boardSvg("path", { d: "M0 0L10 5L0 10z", class: "arrow-head" }));
+  defs.append(marker);
+  svg.append(defs);
+  const at = Object.fromEntries(item.nodes.map((node, i) => [node.id, pos[i]]));
+  let delay = startDelay;
+  const step = animate ? 300 : 0;
+  // Boxes first, then the arrows between them.
+  item.nodes.forEach((node, i) => {
+    const p = pos[i];
+    const g = boardSvg("g", { class: `d-node${item.layout === "hub" && i === 0 ? " hub" : ""}` });
+    g.append(boardSvg("rect", { x: p.x - boxW / 2, y: p.y - boxH / 2, width: boxW, height: boxH, rx: 14 }));
+    const lines = wrapLabel(node.label, boxW > 160 ? 18 : 13);
+    lines.forEach((line, li) => {
+      const t = boardSvg("text", { x: p.x, y: p.y + (li - (lines.length - 1) / 2) * 20 + 7, "text-anchor": "middle" });
+      t.textContent = line;
+      g.append(t);
+    });
+    if (animate) { g.classList.add("pop"); g.style.animationDelay = `${delay}ms`; }
+    delay += step;
+    svg.append(g);
+  });
+  item.edges.forEach((e) => {
+    const a = at[e.from], b = at[e.to];
+    // Start and end at the box edges, with a gentle curve.
+    const dx = b.x - a.x, dy = b.y - a.y, len = Math.hypot(dx, dy) || 1;
+    const shrink = (v) => Math.min(Math.abs((boxW / 2 + 6) / (v.x || 1e-6)), Math.abs((boxH / 2 + 6) / (v.y || 1e-6)));
+    const u = { x: dx / len, y: dy / len };
+    const s = shrink(u);
+    const x1 = a.x + u.x * s, y1 = a.y + u.y * s, x2 = b.x - u.x * s, y2 = b.y - u.y * s;
+    const bend = item.layout === "cycle" ? 0.18 : 0.08;
+    const cx = (x1 + x2) / 2 - (y2 - y1) * bend, cy = (y1 + y2) / 2 + (x2 - x1) * bend;
+    const path = boardSvg("path", { d: `M${x1} ${y1}Q${cx} ${cy} ${x2} ${y2}`, class: "d-edge", pathLength: "1" });
+    // The arrowhead appears once the line has been drawn all the way.
+    if (animate) {
+      path.classList.add("draw");
+      path.style.animationDelay = `${delay}ms`;
+      path.addEventListener("animationend", () => path.setAttribute("marker-end", `url(#${marker.id})`), { once: true });
+    } else {
+      path.setAttribute("marker-end", `url(#${marker.id})`);
+    }
+    svg.append(path);
+    if (e.label) {
+      // Labels sit just above the arrow's middle, with a white halo so lines never cross the words.
+      const vertical = Math.abs(y2 - y1) > Math.abs(x2 - x1) * 1.5;
+      const t = boardSvg("text", vertical ? { x: cx + 12, y: cy + 6, "text-anchor": "start", class: "d-label" } : { x: cx, y: cy - 10, "text-anchor": "middle", class: "d-label" });
+      t.textContent = e.label;
+      if (animate) { t.classList.add("pop"); t.style.animationDelay = `${delay + 250}ms`; }
+      svg.append(t);
+    }
+    delay += step;
+  });
+  return { node: svg, ms: delay - startDelay + (animate ? 500 : 0) };
+}
+
+// Draws one board item. Returns how long its animation takes.
+function drawItem(item, animate, delay) {
+  let ms = 0;
+  const ink = (node, chars) => { if (animate) ms = Math.max(ms, inked(node, delay + ms, chars) + (node.dataset.after ? 0 : 0)); };
+  let node;
+  switch (item.kind) {
+    case "title":
+      node = el("h3", "b-title", item.text); ink(node, item.text.length); break;
+    case "text":
+      node = el("p", "b-text", item.text); ink(node, item.text.length); break;
+    case "formula":
+      node = el("p", "b-formula", item.text); ink(node, item.text.length); break;
+    case "note":
+      node = el("p", "b-note", item.text);
+      if (animate) { node.classList.add("stick"); node.style.animationDelay = `${delay}ms`; ms = 600; }
+      break;
+    case "bullets": {
+      node = el("ul", "b-bullets");
+      let t = 0;
+      for (const text of item.items) {
+        const li = el("li", "", text);
+        if (animate) t += inked(li, delay + t, text.length) + 120;
+        node.append(li);
+      }
+      ms = t;
+      break;
+    }
+    case "compare": {
+      node = el("div", "b-compare");
+      let t = 0;
+      for (const side of [item.left, item.right]) {
+        const col = el("div", "b-col");
+        const h = el("p", "b-col-title", side.title || "");
+        if (animate) t += inked(h, delay + t, (side.title || "").length) + 80;
+        col.append(h);
+        for (const text of side.items) {
+          const p = el("p", "b-col-item", text);
+          if (animate) t += inked(p, delay + t, text.length) + 80;
+          col.append(p);
+        }
+        node.append(col);
+      }
+      ms = t;
+      break;
+    }
+    case "diagram": {
+      const d = drawDiagram(item, animate, delay);
+      node = el("div", "b-diagram");
+      node.append(d.node);
+      ms = d.ms;
+      break;
+    }
+    default:
+      return 0;
+  }
+  if (lesson.answering) node.classList.add("b-answer");
+  board.append(node);
+  return ms;
+}
+
+// Redraws the current board page up to step i; only step i is animated.
+function drawBoard(i, animateLast) {
+  const steps = lesson.data.steps;
+  let start = i;
+  while (start > 0 && !steps[start].clear) start--;
+  if (steps[i].clear && animateLast && board.childElementCount) {
+    board.classList.add("wipe");
+    setTimeout(() => board.classList.remove("wipe"), 450);
+  }
+  board.replaceChildren();
+  let total = 0;
+  for (let k = start; k <= i; k++) {
+    lesson.answering = Boolean(steps[k].answer);
+    let delay = 0;
+    for (const item of steps[k].board) {
+      const ms = drawItem(item, animateLast && k === i, delay);
+      delay += ms + (ms ? 150 : 0);
+    }
+    if (k === i) total = delay;
+  }
+  lesson.answering = false;
+  board.scrollTop = board.scrollHeight;
+  return total;
+}
+
+async function goToStep(i) {
+  const steps = lesson.data.steps;
+  if (i < 0) i = 0;
+  if (i >= steps.length) { showLessonCheck(); return; }
+  const token = ++lesson.token;
+  if (synth) synth.cancel();
+  lesson.i = i;
+  lesson.finished = false;
+  $("lesson-progress").textContent = `Step ${i + 1} of ${steps.length}`;
+  $("lesson-caption").textContent = steps[i].say;
+  $("lesson-prev").disabled = i === 0;
+  $("lesson-next").disabled = false;
+  const drawMs = drawBoard(i, !reducedMotion());
+  if (!lesson.playing) return;
+  await Promise.all([sayAloud(steps[i].say, token), new Promise((r) => setTimeout(r, drawMs))]);
+  if (token !== lesson.token || !lesson.playing || !lessonEl.open) return;
+  setTimeout(() => { if (token === lesson.token && lesson.playing && lessonEl.open) goToStep(i + 1); }, 700);
+}
+
+function setPlaying(on) {
+  lesson.playing = on;
+  $("lesson-play-label").textContent = on ? "Pause" : lesson.finished ? "Watch again" : "Play";
+  if (!on) { lesson.token++; if (synth) synth.cancel(); $("teacher").classList.remove("talking"); }
+}
+
+function openLesson(data) {
+  lesson.data = { ...data, steps: data.steps.map((s) => ({ ...s })) };
+  lesson.check = null;
+  $("lesson-title").textContent = data.title;
+  $("lesson-status").textContent = "";
+  $("lesson-question").value = "";
+  board.replaceChildren();
+  if (!lessonEl.open) lessonEl.showModal();
+  setPlaying(true);
+  goToStep(0);
+}
+
+// ----- The check at the end: the lesson's questions, for tickets -----
+function showLessonCheck() {
+  setPlaying(false);
+  lesson.finished = true;
+  $("lesson-next").disabled = true;
+  $("lesson-play-label").textContent = "Watch again";
+  const quiz = lesson.data.quiz || [];
+  $("lesson-progress").textContent = "Check your understanding";
+  $("lesson-caption").textContent = quiz.length ? "Let's see what stuck. Pick the right answer for each question." : "That's the lesson! Save it as a study set to practise it.";
+  board.replaceChildren();
+  const wrap = el("div", "lesson-check");
+  let right = 0, answered = 0;
+  quiz.forEach((q, qi) => {
+    const box = el("div", "check-q");
+    box.append(el("p", "check-text", `${qi + 1}. ${q.question}`));
+    const opts = el("div", "check-options");
+    q.options.forEach((opt, oi) => {
+      const b = el("button", "btn check-opt", opt);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        opts.querySelectorAll("button").forEach((x, xi) => { x.disabled = true; if (xi === q.answer) x.classList.add("right"); });
+        answered++;
+        if (oi === q.answer) { right++; fx.play("good"); } else { b.classList.add("wrong"); fx.play("bad"); }
+        box.append(el("p", "check-why", q.explanation || ""));
+        logStudy();
+        if (answered === quiz.length) finishCheck();
+      });
+      opts.append(b);
+    });
+    box.append(opts);
+    wrap.append(box);
+  });
+  const actions = el("div", "check-actions");
+  const play = el("button", "btn btn-primary", "Play it as a boss battle");
+  play.type = "button";
+  play.addEventListener("click", () => {
+    lessonEl.close();
+    $("tab-boss").click();
+    document.querySelector(".set").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  });
+  const cards = el("button", "btn", "Practise the flashcards");
+  cards.type = "button";
+  cards.addEventListener("click", () => {
+    lessonEl.close();
+    $("tab-cards").click();
+    document.querySelector(".set").scrollIntoView({ behavior: reducedMotion() ? "auto" : "smooth", block: "start" });
+  });
+  actions.append(play, cards);
+  wrap.append(actions);
+  board.append(wrap);
+  board.scrollTop = 0;
+  function finishCheck() {
+    const won = award(10 + right * 10, `Lesson check: ${right} of ${quiz.length} right`, "lesson", { win: right === quiz.length });
+    $("lesson-caption").textContent = right === quiz.length
+      ? `Perfect, ${right} out of ${quiz.length}! You earned ${won} tickets.`
+      : `${right} out of ${quiz.length}. ${won ? `You earned ${won} tickets. ` : ""}Read the explanations, then try the boss battle to lock it in.`;
+    if (right === quiz.length) confetti(70);
+  }
+  if (!quiz.length) finishCheck();
+}
+
+// ----- Controls -----
+$("lesson-play").addEventListener("click", () => {
+  if (!lesson.data) return;
+  if (lesson.finished) { setPlaying(true); goToStep(0); return; }
+  if (lesson.playing) { setPlaying(false); return; }
+  setPlaying(true);
+  goToStep(lesson.i < 0 ? 0 : lesson.i);
+});
+$("lesson-prev").addEventListener("click", () => { if (lesson.data) { const was = lesson.playing; lesson.token++; if (synth) synth.cancel(); lesson.playing = was; goToStep(Math.max(0, (lesson.finished ? lesson.data.steps.length : lesson.i) - 1)); } });
+$("lesson-next").addEventListener("click", () => { if (lesson.data && !lesson.finished) { lesson.token++; if (synth) synth.cancel(); goToStep(lesson.i + 1); } });
+function renderVoiceToggle() {
+  const b = $("lesson-voice");
+  b.setAttribute("aria-pressed", String(lesson.voiceOn));
+  b.textContent = lesson.voiceOn ? "Voice on" : "Voice off";
+  if (!synth) { b.hidden = true; }
+}
+$("lesson-voice").addEventListener("click", () => {
+  lesson.voiceOn = !lesson.voiceOn;
+  safeSet("cram-lesson-voice", lesson.voiceOn ? "on" : "off");
+  renderVoiceToggle();
+  if (!lesson.voiceOn && synth) { synth.cancel(); $("teacher").classList.remove("talking"); }
+});
+renderVoiceToggle();
+lessonEl.querySelector("[data-close]").addEventListener("click", () => lessonEl.close());
+lessonEl.addEventListener("close", () => { setPlaying(false); });
+lessonEl.addEventListener("keydown", (e) => {
+  if (e.target.matches("input, textarea")) return;
+  if (e.key === " " || e.key === "k") { e.preventDefault(); $("lesson-play").click(); }
+  if (e.key === "ArrowRight") $("lesson-next").click();
+  if (e.key === "ArrowLeft") $("lesson-prev").click();
+});
+
+// ----- Asking a question (typed or spoken) -----
+function lessonContext() {
+  const d = lesson.data;
+  const lines = [`Lesson: ${d.title}`];
+  for (const s of d.steps) {
+    const board = s.board.map((b) => b.text || (b.items || []).join("; ") || (b.nodes || []).map((n) => n.label).join(" -> ") || (b.left ? `${b.left.title} vs ${b.right.title}` : "")).filter(Boolean).join(" | ");
+    lines.push(`- Said: ${s.say}${board ? ` [Board: ${board}]` : ""}`);
+  }
+  return lines.join("\n").slice(-5800);
+}
+$("lesson-ask").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const input = $("lesson-question");
+  const question = input.value.trim();
+  const status = $("lesson-status");
+  status.className = "status";
+  if (!question || !lesson.data) return;
+  setPlaying(false);
+  const askBtn = e.target.querySelector("button[type=submit]");
+  askBtn.disabled = true;
+  status.textContent = "The teacher is thinking…";
+  try {
+    const res = await fetch(API + "/api/lesson", {
+      method: "POST", headers: aiHeaders(true),
+      body: JSON.stringify({ action: "ask", question, lesson: lessonContext(), device: DEVICE_ID }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "The teacher couldn't answer. Try again.");
+    // The answer goes right after the current step, then the lesson carries on.
+    const at = lesson.finished ? lesson.data.steps.length : lesson.i + 1;
+    lesson.data.steps.splice(at, 0, ...data.steps.map((s) => ({ ...s, answer: true })));
+    input.value = "";
+    status.textContent = data.questionsLeft != null ? `${data.questionsLeft} questions left today.` : "";
+    setPlaying(true);
+    goToStep(at);
+  } catch (err) {
+    status.classList.add("error");
+    status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection." : err.message;
+  } finally {
+    askBtn.disabled = false;
+  }
+});
+// Asking by voice: one sentence, then it's sent.
+if (SpeechRec || (NATIVE && PHONE.SpeechRecognition)) {
+  const mic = $("lesson-mic");
+  mic.hidden = false;
+  mic.addEventListener("click", async () => {
+    const input = $("lesson-question");
+    setPlaying(false);
+    if (NATIVE && PHONE.SpeechRecognition) {
+      try {
+        const SR = PHONE.SpeechRecognition;
+        await SR.requestPermissions();
+        const { matches } = await SR.start({ language: navigator.language || "en-US", maxResults: 1, prompt: "Ask your question", partialResults: false, popup: true });
+        if (matches && matches[0]) { input.value = matches[0]; $("lesson-ask").requestSubmit(); }
+      } catch { $("lesson-status").textContent = "Voice didn't work. Type your question instead."; }
+      return;
+    }
+    const rec = new SpeechRec();
+    rec.lang = navigator.language || "en-US";
+    rec.interimResults = true;
+    mic.setAttribute("aria-pressed", "true");
+    $("lesson-status").className = "status";
+    $("lesson-status").textContent = "Listening… ask your question.";
+    rec.onresult = (ev) => { input.value = [...ev.results].map((r) => r[0].transcript).join(""); };
+    rec.onerror = () => { $("lesson-status").textContent = "Allow the microphone to ask by voice, or type your question."; };
+    rec.onend = () => {
+      mic.setAttribute("aria-pressed", "false");
+      if (input.value.trim()) $("lesson-ask").requestSubmit(); else $("lesson-status").textContent = "";
+    };
+    rec.start();
+  });
+}
+
+// ----- Starting a lesson from the maker -----
+$("teach-btn").addEventListener("click", async () => {
+  if (voice.rec) voice.rec.stop();
+  const text = source.value.trim();
+  const status = $("status");
+  status.className = "status";
+  if (!text && !ai.files.length) {
+    status.classList.add("error");
+    status.textContent = "Type or say what you want to learn, paste notes or attach a file first.";
+    return;
+  }
+  if (ai.left <= 0) return;
+  const btn = $("teach-btn");
+  btn.disabled = true;
+  $("make-btn").disabled = true;
+  status.textContent = ai.files.length
+    ? "Your teacher is reading your file and planning the lesson. This can take up to a minute."
+    : "Your teacher is planning the lesson. This takes about 15 seconds.";
+  // Unlock speech on this click, so the teacher can talk once the lesson arrives.
+  if (synth && lesson.voiceOn) { try { synth.speak(new SpeechSynthesisUtterance("")); } catch { /* ignore */ } }
+  try {
+    const res = await fetch(API + "/api/lesson", {
+      method: "POST", headers: aiHeaders(true),
+      body: JSON.stringify({ action: "start", text, device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setAiLimit(data);
+    if (!res.ok) throw new Error(data.error || (res.status === 413 ? "Those files are too big. Try fewer pages." : "Something went wrong. Try again."));
+    // Save it as a study set (flashcards + check questions) that remembers its lesson.
+    const set = { title: data.title, cards: data.cards, quiz: data.quiz };
+    const lessonCopy = { title: data.title, steps: data.steps, quiz: data.quiz };
+    saveSet(set, "lesson", { lesson: lessonCopy });
+    linkNewSet(data.title);
+    loadSet({ ...set, lesson: lessonCopy }, "lesson");
+    ai.files = [];
+    renderFiles();
+    status.textContent = `Your lesson on ${data.title} is ready.${data.setsUsed > 1 ? ` This was a big file, so it used ${data.setsUsed} of your AI sets.` : ""}`;
+    openLesson(lessonCopy);
+  } catch (err) {
+    status.classList.add("error");
+    status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection." : err.message;
+  } finally {
+    btn.disabled = false;
+    renderAiLimit();
+  }
+});
+$("replay-lesson").addEventListener("click", () => { if (state.set?.lesson) openLesson(state.set.lesson); });
 
 /* ---------- Installable app ----------
    The service worker (sw.js) lets the app open offline. On Android/Chrome, the browser

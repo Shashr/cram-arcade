@@ -30,7 +30,17 @@ export const LIMITS = {
   monthlyBudget: num("AI_MONTHLY_BUDGET_USD", 4), // dollars per month, across everyone
   priceIn: num("AI_PRICE_IN_PER_M", 0.1), // dollars per million input tokens
   priceOut: num("AI_PRICE_OUT_PER_M", 0.5), // dollars per million output tokens
+  // Questions asked during a lesson are small, so they have their own, bigger allowance
+  // (and still come out of the same dollar budget).
+  questionsPerAccount: num("AI_DAILY_QUESTIONS_PER_ACCOUNT", 20),
+  questionsPerGuest: num("AI_DAILY_QUESTIONS_PER_GUEST", 10),
+  questionsPerNetworkDay: num("AI_DAILY_QUESTIONS_PER_NETWORK", 200),
+  questionsPerNetworkMinute: num("AI_QUESTIONS_PER_MINUTE_PER_NETWORK", 30),
+  questionsPerDay: num("AI_DAILY_QUESTIONS_TOTAL", 1000),
 };
+// Which set of counters a request uses: AI sets and lessons, or lesson questions.
+const SETS = { prefix: "", minute: () => LIMITS.perNetworkMinute, ipDay: () => LIMITS.perNetworkDay, all: () => LIMITS.perDay };
+export const QUESTIONS = { prefix: "q:", minute: () => LIMITS.questionsPerNetworkMinute, ipDay: () => LIMITS.questionsPerNetworkDay, all: () => LIMITS.questionsPerDay };
 export const AI_ENABLED = process.env.AI_ENABLED !== "false"; // emergency off switch
 
 const MICRO = 1_000_000; // budgets are stored in millionths of a dollar (whole numbers)
@@ -80,6 +90,12 @@ export function whoIs(session, deviceId) {
   return { signedIn: false, limit: LIMITS.perGuest, counters: [[device, LIMITS.perGuest]] };
 }
 
+// The same person, counted against the lesson-question allowance instead of AI sets.
+export function questionsWho(who) {
+  const limit = who.signedIn ? LIMITS.questionsPerAccount : LIMITS.questionsPerGuest;
+  return { ...who, limit, counters: who.counters.map(([key]) => [`q:${key}`, limit]) };
+}
+
 export async function usageFor(who) {
   const counts = await db.hgetall(dayKey());
   // What's left is decided by whichever counter is closest to its limit.
@@ -89,7 +105,7 @@ export async function usageFor(who) {
 
 // Takes one set out of every limit and reserves its worst-case cost. Returns a ticket used
 // to settle or refund it, or { error, status } if any limit says no (and undoes everything).
-export async function reserve(who, ip, worstCaseMicro) {
+export async function reserve(who, ip, worstCaseMicro, scope = SETS) {
   const day = dayKey(), month = monthKey(), minute = minuteKey();
   const undo = [];
   const take = async (key, field, amount, max) => {
@@ -101,9 +117,9 @@ export async function reserve(who, ip, worstCaseMicro) {
   try {
     const checks = [
       ...who.counters.map(([key, max]) => [() => take(day, key, 1, max), "person"]),
-      [() => take(minute, `ip:${ip}`, 1, LIMITS.perNetworkMinute), "minute"],
-      [() => take(day, `ip:${ip}`, 1, LIMITS.perNetworkDay), "network"],
-      [() => take(day, "all", 1, LIMITS.perDay), "site"],
+      [() => take(minute, `${scope.prefix}ip:${ip}`, 1, scope.minute()), "minute"],
+      [() => take(day, `${scope.prefix}ip:${ip}`, 1, scope.ipDay()), "network"],
+      [() => take(day, `${scope.prefix}all`, 1, scope.all()), "site"],
       [() => take(day, "cost", worstCaseMicro, toMicro(LIMITS.dailyBudget)), "budget"],
       [() => take(month, "cost", worstCaseMicro, toMicro(LIMITS.monthlyBudget)), "budget"],
     ];

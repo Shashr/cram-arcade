@@ -6,6 +6,29 @@
 // - Fake Google sign-in check: a credential "good-<name>" signs in as <name>@gmail.com.
 import http from "node:http";
 
+// A short lesson that uses every kind of whiteboard item.
+const FAKE_LESSON = {
+  title: "Photosynthesis",
+  steps: [
+    { say: "Today we'll learn how plants make their own food.", clear: true, board: [{ kind: "title", text: "Photosynthesis" }, { kind: "text", text: "How plants make food from light" }] },
+    { say: "Plants need three ingredients.", board: [{ kind: "bullets", items: ["Sunlight", "Water", "Carbon dioxide"] }] },
+    { say: "Here is the whole recipe as an equation.", board: [{ kind: "formula", text: "6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂" }] },
+    { say: "Let's follow the energy.", clear: true, board: [{ kind: "diagram", layout: "flow", nodes: [{ id: "a", label: "Sunlight" }, { id: "b", label: "Chloroplast" }, { id: "c", label: "Glucose" }], edges: [{ from: "a", to: "b", label: "absorbed" }, { from: "b", to: "c" }] }] },
+    { say: "Plants and animals swap gases in a cycle.", board: [{ kind: "diagram", layout: "cycle", nodes: [{ id: "p", label: "Plants" }, { id: "o", label: "Oxygen" }, { id: "an", label: "Animals" }, { id: "c", label: "CO₂" }], edges: [{ from: "p", to: "o" }, { from: "o", to: "an" }, { from: "an", to: "c" }, { from: "c", to: "p" }] }] },
+    { say: "Photosynthesis and respiration are opposites.", clear: true, board: [{ kind: "compare", left: { title: "Photosynthesis", items: ["Uses CO₂", "Makes glucose"] }, right: { title: "Respiration", items: ["Makes CO₂", "Uses glucose"] } }] },
+    { say: "Remember this trick.", board: [{ kind: "note", text: "Chlorophyll is green because it reflects green light." }] },
+  ],
+  cards: [{ front: "Photosynthesis", back: "Plants making glucose from light, water and CO₂" }, { front: "Chlorophyll", back: "Green pigment that absorbs light" }, { front: "Chloroplast", back: "Where photosynthesis happens" }, { front: "Glucose", back: "The sugar plants make" }],
+  quiz: [
+    { question: "What gas do plants take in?", options: ["Oxygen", "Carbon dioxide", "Nitrogen", "Helium"], answer: 1, explanation: "Plants use CO₂." },
+    { question: "Where does photosynthesis happen?", options: ["Nucleus", "Mitochondria", "Chloroplast", "Ribosome"], answer: 2, explanation: "In chloroplasts." },
+  ],
+};
+const FAKE_ANSWER = { steps: [
+  { say: "Good question! Let's look at why leaves are green.", clear: true, board: [{ kind: "title", text: "Why are leaves green?" }] },
+  { say: "Chlorophyll reflects green light instead of absorbing it.", board: [{ kind: "note", text: "Reflected light is the colour we see." }] },
+] };
+
 export function startFakeClaude(port) {
   const calls = [];
   const server = http.createServer(async (req, res) => {
@@ -15,6 +38,12 @@ export function startFakeClaude(port) {
     calls.push({ url: req.url, maxTokens: request.max_tokens });
     res.setHeader("content-type", "application/json");
     if (req.url === "/v1/messages/count_tokens") return res.end(JSON.stringify({ input_tokens: 800 }));
+    if (request.tool_choice?.name === "lesson") {
+      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "lesson", input: FAKE_LESSON }], stop_reason: "tool_use", usage: { input_tokens: 1500, output_tokens: 2500 } }));
+    }
+    if (request.tool_choice?.name === "answer") {
+      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "answer", input: FAKE_ANSWER }], stop_reason: "tool_use", usage: { input_tokens: 1200, output_tokens: 600 } }));
+    }
     const set = {
       title: "Cell Biology",
       cards: Array.from({ length: 10 }, (_, i) => ({ front: `Term ${i + 1}`, back: `Answer ${i + 1}` })),

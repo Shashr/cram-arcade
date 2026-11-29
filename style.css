@@ -1288,3 +1288,131 @@ main:focus { outline: none; }
 
 /* Leave room for the sticky top bar when the Play button scrolls to the games */
 .set { scroll-margin-top: 84px; }
+
+/* ---------- AI lessons: the whiteboard ---------- */
+@font-face { font-family: "Patrick Hand"; src: url("fonts/patrickhand-400.woff") format("woff"); font-weight: 400; font-display: swap; }
+
+.btn-teach { display: inline-flex; align-items: center; gap: 8px; background: var(--blue); color: #1c1240; }
+.btn-teach svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.maker-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.set-head #replay-lesson { margin-top: 6px; }
+
+.lesson {
+  --marker-blue: #1f5fbf; --marker-red: #d23b3b; --marker-green: #1d8a4c; --marker-ink: #1b1b2a;
+  width: min(1020px, calc(100vw - 24px)); max-width: none; height: min(860px, calc(100dvh - 24px)); max-height: none;
+  padding: 14px; border: 3px solid #0d0726; border-radius: 22px;
+  background: color-mix(in srgb, var(--carpet) 85%, #ffffff); color: #ffffff;
+  box-shadow: 0 8px 0 #0d0726;
+}
+.lesson[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto; gap: 10px; animation: sheet-in 0.25s cubic-bezier(.3, 1.3, .5, 1); }
+.lesson::backdrop { background: rgba(13, 7, 38, 0.8); }
+.lesson-top { display: flex; align-items: center; gap: 12px; }
+.lesson-top h2 { margin: 0; flex: 1; min-width: 0; font-family: var(--sign); font-weight: 400; font-size: 1.3rem; color: #ffffff; text-shadow: 2px 2px 0 #0d0726; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lesson-progress { font-size: 0.9rem; color: var(--carpet-muted); white-space: nowrap; }
+
+/* The board: a real whiteboard in a metal frame, with a marker tray */
+.board-frame {
+  position: relative; min-height: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto;
+  border-radius: 14px; padding: 10px 10px 0;
+  background: linear-gradient(180deg, #d9dce6, #b9bdcb); border: 3px solid #0d0726;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.7);
+}
+.board {
+  min-height: 0; overflow-y: auto; padding: 22px clamp(16px, 4vw, 40px) 28px;
+  background: #fdfdfb; border-radius: 6px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), inset 0 8px 24px rgba(0, 0, 0, 0.05);
+  font-family: "Patrick Hand", "Comic Sans MS", var(--body), cursive; color: var(--marker-ink);
+  font-size: clamp(1.15rem, 2.2vw, 1.45rem); line-height: 1.35;
+  display: flex; flex-direction: column; gap: 14px; align-items: flex-start;
+}
+.board.wipe { animation: wipe 0.45s ease; }
+@keyframes wipe { 0% { box-shadow: inset 0 0 0 1px rgba(0,0,0,.12), inset 0 0 0 0 #fdfdfb; } 50% { box-shadow: inset 0 0 0 1px rgba(0,0,0,.12), inset 2000px 0 0 0 #eef0f6; } 100% { box-shadow: inset 0 0 0 1px rgba(0,0,0,.12), inset 0 0 0 0 #fdfdfb; } }
+.board-tray { display: flex; align-items: center; gap: 10px; height: 18px; padding: 0 14px; }
+.marker { width: 46px; height: 9px; border-radius: 3px 6px 6px 3px; background: #2a2a38; border-right: 10px solid currentColor; }
+.m-blue { color: #1f5fbf; } .m-red { color: #d23b3b; } .m-green { color: #1d8a4c; }
+.eraser { width: 44px; height: 13px; margin-left: auto; border-radius: 3px; background: linear-gradient(180deg, #4b4b5e 50%, #e8e2d4 50%); }
+
+.b-title { margin: 0; font-family: inherit; font-weight: 400; font-size: 1.75em; line-height: 1.1; color: var(--marker-blue); border-bottom: 3px solid currentColor; padding-bottom: 2px; }
+.b-text { margin: 0; }
+.b-formula { margin: 0; align-self: center; font-size: 1.35em; color: var(--marker-red); padding: 6px 18px; border: 2.5px solid currentColor; border-radius: 12px 16px 10px 18px; }
+.b-bullets { margin: 0; padding-left: 1.3em; display: grid; gap: 4px; }
+.b-bullets li::marker { color: var(--marker-green); content: "• "; }
+.b-note {
+  margin: 4px 0; max-width: 32em; padding: 10px 14px; background: #fff3a3; color: #3d3410;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.15); transform: rotate(-1.2deg); border-radius: 2px;
+}
+.b-compare { display: grid; grid-template-columns: 1fr 1fr; width: 100%; max-width: 40em; border-top: 2.5px solid var(--marker-ink); }
+.b-col { padding: 8px 14px; display: grid; gap: 4px; align-content: start; }
+.b-col + .b-col { border-left: 2.5px solid var(--marker-ink); }
+.b-col-title { margin: 0 0 2px; color: var(--marker-blue); font-size: 1.1em; }
+.b-col:last-child .b-col-title { color: var(--marker-red); }
+.b-col-item { margin: 0; }
+.b-diagram { width: 100%; max-width: 680px; align-self: center; }
+.b-diagram svg { width: 100%; height: auto; overflow: visible; font-family: "Patrick Hand", "Comic Sans MS", cursive; }
+.d-node rect { fill: #fdfdfb; stroke: var(--marker-blue); stroke-width: 3; }
+.d-node.hub rect { fill: #e6f0ff; }
+.d-node text { fill: var(--marker-ink); font-size: 20px; }
+.d-edge { fill: none; stroke: var(--marker-ink); stroke-width: 2.6; stroke-linecap: round; }
+.arrow-head { fill: var(--marker-ink); }
+.d-label { fill: var(--marker-green); font-size: 17px; paint-order: stroke; stroke: #fdfdfb; stroke-width: 6px; stroke-linejoin: round; }
+.b-answer.b-title, .b-answer .b-col-title { color: var(--marker-green); }
+
+/* Writing: the marker reveals each line from left to right */
+.ink { animation: ink var(--ink-ms, 700ms) linear var(--ink-delay, 0ms) both; }
+@keyframes ink { from { clip-path: inset(-4px 100% -4px -4px); } to { clip-path: inset(-4px -4px -4px -4px); } }
+.pop { transform-box: fill-box; transform-origin: center; animation: pop 0.38s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes pop { from { transform: scale(0.4); opacity: 0; } }
+.draw { stroke-dasharray: 1; animation: draw 0.5s ease-out both; }
+@keyframes draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.stick { animation: stick 0.5s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes stick { from { transform: translateY(-30px) rotate(-8deg); opacity: 0; } }
+
+/* The teacher and the captions */
+.teacher-bar { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.teacher { width: 74px; height: 74px; }
+.t-head { fill: var(--yellow); stroke: #0d0726; stroke-width: 3; }
+.t-body { fill: var(--blue); stroke: #0d0726; stroke-width: 3; }
+.t-antenna { stroke: #0d0726; stroke-width: 3; stroke-linecap: round; }
+.t-bulb { fill: var(--red); stroke: #0d0726; stroke-width: 2.5; }
+.t-eye { fill: #0d0726; }
+.t-glasses { fill: none; stroke: #0d0726; stroke-width: 2.5; }
+.t-mouth { fill: #0d0726; transform-box: fill-box; transform-origin: center; }
+.teacher.talking .t-mouth { animation: talk 0.22s ease-in-out infinite alternate; }
+.teacher.talking .t-bulb { fill: var(--green); }
+@keyframes talk { from { transform: scaleY(0.6); } to { transform: scaleY(2.2); } }
+.caption-box { display: grid; gap: 8px; min-width: 0; }
+.caption {
+  position: relative; margin: 0; padding: 10px 14px; min-height: 3.2em; border-radius: 14px;
+  background: #ffffff; color: #1c1240; border: 3px solid #0d0726; font-size: 1.02rem; line-height: 1.4;
+}
+.caption::before { content: ""; position: absolute; left: -12px; top: 16px; border: 7px solid transparent; border-right: 9px solid #0d0726; }
+.lesson-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.lesson-controls svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.lesson-controls #lesson-play { min-width: 7.5em; }
+.ask-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.ask-row .text-input { min-width: 0; }
+.lesson .status { margin: 0; min-height: 1.2em; color: var(--carpet-muted); }
+.lesson .status.error { color: #ffb3bb; }
+
+/* The check at the end */
+.lesson-check { display: grid; gap: 16px; width: 100%; font-family: var(--body); font-size: 1rem; }
+.check-q { display: grid; gap: 8px; }
+.check-text { margin: 0; font-weight: 700; font-size: 1.05rem; }
+.check-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.check-opt { text-align: left; background: #ffffff; color: #1c1240; font-weight: 400; }
+.check-opt.right { background: var(--green); }
+.check-opt.wrong { background: var(--red); }
+.check-opt:disabled { opacity: 1; cursor: default; }
+.check-why { margin: 0; color: #3a3550; font-size: 0.95rem; }
+.check-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+@media (max-width: 560px) {
+  .lesson { padding: 10px; width: calc(100vw - 12px); height: calc(100dvh - 12px); }
+  .teacher { width: 52px; height: 52px; }
+  .caption { font-size: 0.95rem; }
+  .lesson-controls .btn { padding: 6px 10px; }
+  .b-compare { grid-template-columns: 1fr; }
+  .b-col + .b-col { border-left: 0; border-top: 2.5px solid var(--marker-ink); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ink, .pop, .draw, .stick { animation: none !important; clip-path: none; stroke-dasharray: none; }
+}

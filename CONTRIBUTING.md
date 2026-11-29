@@ -53,6 +53,7 @@ free and takes about 20 seconds. Everything should say PASS.
 | `app.js` | Everything that happens in the browser: games, tickets, prizes, crews, classes, calendar, sign-in, animations |
 | `style.css` | The whole look. Colour tokens are at the top (`--yellow`, `--blue`, …) |
 | `api/generate.js` | Makes AI study sets with Claude |
+| `api/lesson.js` | The AI teacher: whiteboard lessons and answers to questions (drawn by the "AI lessons" part of `app.js`) |
 | `api/_aiguard.js` | Limits and the spending budget for AI. **Every AI call must go through it.** |
 | `api/account.js` | Google sign-in, saving progress, deleting accounts |
 | `api/crew.js`, `api/classroom.js` | Crew leaderboards and teacher classes |

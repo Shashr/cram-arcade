@@ -27,6 +27,14 @@ Quizlet and Blooket are two of the most-used study tools at my school. However, 
   (`term - answer`, one per line; Quizlet exports work).
 - Every set is saved, and syncs across devices when you sign in with Google.
 
+**Learning it: the AI teacher**
+- **Teach me this** turns a topic, notes, a file or your voice into a narrated **whiteboard
+  lesson**: the teacher talks you through it step by step while the board fills with
+  handwritten notes, formulas, comparison tables and diagrams (flows, cycles, hubs) drawn
+  arrow by arrow. Ask questions by typing or speaking, and the teacher answers on the board.
+  It ends with check questions for tickets, and is saved as a study set you can replay or
+  play as games.
+
 **Studying it**
 - **Flashcards** you can flip, shuffle and sort into "got it" and "still learning".
 - **Multiple-choice quiz** with an explanation for every answer.

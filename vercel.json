@@ -72,6 +72,9 @@
   "functions": {
     "api/generate.js": {
       "maxDuration": 60
+    },
+    "api/lesson.js": {
+      "maxDuration": 60
     }
   }
 }

@@ -42,7 +42,30 @@ await step("make a study set with AI (fake AI)", async () => {
   return await p.textContent("#status");
 });
 
+await step("AI lesson: the whiteboard teaches, answers a question, and saves a set", async () => {
+  await p.evaluate(() => { lesson.voiceOn = false; });
+  await p.fill("#source", "photosynthesis");
+  await p.click("#teach-btn");
+  await p.waitForSelector("#lesson[open]", { timeout: 10000 });
+  await p.waitForSelector("#board .b-title", { timeout: 5000 });
+  await p.evaluate(() => { setPlaying(false); goToStep(3); });
+  await p.waitForSelector("#board svg.diagram", { timeout: 3000 });
+  await p.fill("#lesson-question", "why are leaves green?");
+  await p.click("#lesson-ask button[type=submit]");
+  await p.waitForFunction(() => lesson.data.steps.some((s) => s.answer), null, { timeout: 5000 });
+  await p.evaluate(() => showLessonCheck());
+  const before = await p.evaluate(() => player.tickets);
+  await p.evaluate(() => document.querySelectorAll(".check-q").forEach((q, i) => q.querySelectorAll(".check-opt")[lesson.data.quiz[i].answer].click()));
+  check((await p.evaluate(() => player.tickets)) > before, "no tickets for the lesson check");
+  await p.click("#lesson .sheet-close");
+  check(await p.isVisible("#replay-lesson"), "no 'Watch the lesson again' button");
+  check(await p.evaluate(() => savedSets()[0].kind === "lesson" && !!savedSets()[0].lesson), "lesson wasn't saved as a set");
+});
+
 await step("flashcards open with the new set", async () => {
+  await p.fill("#source", "photosynthesis");
+  await p.click("#make-btn");
+  await p.waitForSelector("text=Ready:", { timeout: 10000 });
   await p.evaluate(() => showView("cards"));
   check(await p.isVisible("#view-cards"), "flashcards screen didn't open");
   const text = await p.textContent("#view-cards");
