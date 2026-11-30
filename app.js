@@ -263,6 +263,9 @@ function goStudy(view) {
   goPage("study");
   if (view) showView(view);
 }
+// Which game you last played, so Home's "Continue" takes you back to it.
+const GAME_NAMES = { cards: "Flashcards", quiz: "Quiz", match: "Match", boss: "Boss battle" };
+const lastGame = () => (GAME_NAMES[safeGet("cram-last-game")] ? safeGet("cram-last-game") : "cards");
 window.addEventListener("hashchange", () => {
   const name = location.hash.slice(1);
   if (PAGES.includes(name)) goPage(name, { fromHash: true });
@@ -288,24 +291,44 @@ function renderFormNote() {
   note.append(a);
 }
 
-// Home: what you're studying now, and your latest sets.
+// Home: the next thing to do, and your latest sets. Someone new (only the example set,
+// nothing saved yet) gets a welcome that points at the AI teacher instead.
 function renderHome() {
   if (!state.set) return;
-  $("continue-title").textContent = state.set.title;
-  $("continue-meta").textContent = $("set-kind").textContent;
-  $("continue-lesson").hidden = !state.set.lesson;
-  const recent = savedSets().slice(0, 4);
+  const recent = savedSets().slice(0, 6);
+  const isNew = !recent.length && state.kind === "example";
+  const hero = $("continue");
+  hero.classList.toggle("is-welcome", isNew);
+  if (isNew) {
+    $("continue-label").textContent = "Welcome to Cram Arcade";
+    $("continue-title").textContent = "What are you studying?";
+    $("continue-meta").textContent = "Learn a topic with the AI teacher, or turn your notes into flashcards, a quiz and a boss battle. Or try the example set first.";
+    $("continue-go-label").textContent = "Learn with the AI teacher";
+  } else {
+    $("continue-label").textContent = "Keep studying";
+    $("continue-title").textContent = state.set.title;
+    $("continue-meta").textContent = $("set-kind").textContent;
+    $("continue-go-label").textContent = `Continue: ${GAME_NAMES[lastGame()]}`;
+  }
+  $("continue-lesson").hidden = isNew || !state.set.lesson;
   $("recent").hidden = !recent.length;
   $("recent-list").replaceChildren(...recent.map(setCard));
 }
 document.querySelectorAll(".quick-game").forEach((b) => b.addEventListener("click", () => { goStudy(b.dataset.game); fx.play("click"); }));
+$("continue-go").addEventListener("click", () => {
+  fx.play("click");
+  if ($("continue").classList.contains("is-welcome")) goPage("learn");
+  else goStudy(lastGame());
+});
 $("continue-lesson").addEventListener("click", () => { if (state.set?.lesson) { unlockAudio(); openLesson(state.set.lesson); } });
 
 // A small card for a saved set (Home's recent sets and Learn's lessons).
 function setCard(s) {
-  const b = el("button", `set-card kind-${s.kind || "ai"}`);
+  const kind = s.lesson ? "lesson" : s.kind || "ai";
+  const b = el("button", `set-card kind-${kind}`);
   b.type = "button";
-  b.append(el("span", "set-card-title", s.title), el("span", "set-card-meta", s.lesson ? `Lesson, ${s.cards.length} cards` : `${s.cards.length} cards`));
+  const tag = { lesson: "AI lesson", ai: "Made with AI", own: "Made by you", class: "From class" }[kind] || "Study set";
+  b.append(el("span", "set-card-tag", tag), el("span", "set-card-title", s.title), el("span", "set-card-meta", `${s.cards.length} cards${s.quiz?.length ? ` · ${s.quiz.length} questions` : ""}`));
   b.addEventListener("click", () => {
     loadSet(s, s.kind);
     if (s.lesson && currentPage === "learn") { unlockAudio(); openLesson(s.lesson); return; }
@@ -348,26 +371,35 @@ function renderSaved() {
   if (typeof renderHome === "function" && currentPage === "home") renderHome();
   list.forEach((s, i) => {
     if (!matchesFilter(s)) return;
-    const chip = document.createElement("div");
-    chip.className = s.kind === "own" ? "saved-chip own" : "saved-chip";
-    const open = document.createElement("button");
+    // Each set is a card like Home's recent sets; delete asks once before it removes anything.
+    const kind = s.lesson ? "lesson" : s.kind || "ai";
+    const card = el("div", `lib-card kind-${kind}`);
+    const open = el("button", "saved-open");
     open.type = "button";
-    open.className = "saved-open";
-    open.innerHTML = `<span></span><span class="mono muted"></span>`;
-    open.firstChild.textContent = s.title;
-    open.lastChild.textContent = `${s.cards.length} cards, ${s.kind === "own" ? "made by you" : s.kind === "class" ? `from ${s.className || "your class"}` : s.kind === "lesson" ? "from an AI lesson" : "made with AI"}`;
+    const tag = { lesson: "AI lesson", ai: "Made with AI", own: "Made by you", class: `From ${s.className || "your class"}` }[kind] || "Study set";
+    const when = s.savedAt ? new Date(s.savedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+    open.append(el("span", "set-card-tag", tag), el("span", "set-card-title", s.title),
+      el("span", "set-card-meta", `${s.cards.length} cards${s.quiz?.length ? ` · ${s.quiz.length} questions` : ""}${when ? ` · ${when}` : ""}`));
     open.addEventListener("click", () => {
       loadSet(s, s.kind);
       showView("cards");
       fx.play("click");
       goStudy();
     });
-    const del = document.createElement("button");
+    const del = el("button", "saved-del");
     del.type = "button";
-    del.className = "saved-del";
     del.setAttribute("aria-label", `Delete ${s.title}`);
-    del.textContent = "×";
+    del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+    let armed = false;
     del.addEventListener("click", () => {
+      if (!armed) {
+        armed = true;
+        del.classList.add("armed");
+        del.textContent = "Delete?";
+        del.setAttribute("aria-label", `Click again to delete ${s.title}`);
+        setTimeout(() => { if (del.isConnected && armed) renderSaved(); }, 3500);
+        return;
+      }
       const next = savedSets();
       next.splice(i, 1);
       safeSet(SAVED_KEY, JSON.stringify(next));
@@ -375,8 +407,8 @@ function renderSaved() {
       renderTests();
       scheduleSync();
     });
-    chip.append(open, del);
-    box.append(chip);
+    card.append(open, del);
+    box.append(card);
   });
 }
 
@@ -498,9 +530,12 @@ $("own-form").addEventListener("submit", (e) => {
    nickname, nameplate and tickets earned are sent to your crew's leaderboard. */
 const PLAYER_KEY = "cram-player";
 const POWERUPS = [
-  { id: "heart", name: "Extra heart", price: 60, desc: "Get one heart back during a boss fight (once per fight)." },
-  { id: "freeze", name: "Time freeze", price: 40, desc: "Stop the timer on one question." },
-  { id: "fifty", name: "50/50", price: 30, desc: "Remove two wrong answers." },
+  { id: "heart", name: "Extra heart", price: 60, desc: "Get one heart back during a boss fight (once per fight).", color: "red",
+    icon: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>' },
+  { id: "freeze", name: "Time freeze", price: 40, desc: "Stop the timer on one question.", color: "blue",
+    icon: '<path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5"/>' },
+  { id: "fifty", name: "50/50", price: 30, desc: "Remove two wrong answers.", color: "green",
+    icon: '<rect x="3" y="4" width="7.5" height="7" rx="1.5"/><rect x="13.5" y="4" width="7.5" height="7" rx="1.5"/><path d="M4 20l6-6M14 14l6 6M20 14l-6 6"/>' },
 ];
 const PLATES = [
   { id: "classic", name: "Classic", price: 0 },
@@ -668,12 +703,28 @@ async function flushScores() {
 }
 
 /* ----- Prize counter ----- */
-function shopCard(title, desc, footer) {
-  const card = el("div", "shop-item");
-  card.append(title);
-  if (desc) card.append(el("p", "muted small", desc));
-  card.append(footer);
-  return card;
+// The price on a prize, with a ticket, and (when you can't afford it yet) how close you are.
+function priceTag(price) {
+  const tag = el("span", "price-tag");
+  tag.innerHTML = '<svg class="ticket-icon" viewBox="0 0 26 16" aria-hidden="true"><path d="M2 3h22v3a2 2 0 0 0 0 4v3H2v-3a2 2 0 0 0 0-4z"/><path class="ticket-dash" d="M17 4v8"/></svg>';
+  tag.append(el("strong", "", String(price)));
+  tag.setAttribute("aria-label", `${price} tickets`);
+  return tag;
+}
+function saveUp(price) {
+  const have = Math.min(player.tickets, price);
+  const wrap = el("div", "save-up");
+  const bar = el("span", "save-bar");
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuemax", String(price));
+  bar.setAttribute("aria-valuenow", String(have));
+  bar.setAttribute("aria-label", `${have} of ${price} tickets saved`);
+  const fill = el("span", "save-fill");
+  fill.style.width = `${(have / price) * 100}%`;
+  bar.append(fill);
+  wrap.append(bar, el("span", "save-text", `${price - have} more tickets`));
+  return wrap;
 }
 function plateTag(name, plate) {
   return el("span", `plate plate-${plate}`, name || "Your name");
@@ -683,14 +734,19 @@ function renderShop() {
   const ups = $("shop-powerups");
   ups.innerHTML = "";
   for (const item of POWERUPS) {
-    const title = el("div", "shop-title");
-    title.append(el("strong", "", item.name), el("span", "owned", `You have ${player.inventory[item.id] || 0}`));
-    const buy = el("button", "btn btn-buy", `Buy for ${item.price}`);
+    const afford = player.tickets >= item.price;
+    const owned = player.inventory[item.id] || 0;
+    const card = el("div", `prize prize-${item.color}${afford ? "" : " locked"}`);
+    const icon = el("span", "prize-icon");
+    icon.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${item.icon}</svg>`;
+    const head = el("div", "prize-head");
+    head.append(icon, el("span", `prize-owned${owned ? "" : " none"}`, owned ? `× ${owned}` : "None yet"));
+    card.append(head, el("strong", "prize-name", item.name), el("p", "prize-desc", item.desc));
+    const foot = el("div", "prize-foot");
+    const buy = el("button", "btn btn-buy", afford ? "Buy" : "Locked");
     buy.type = "button";
-    if (player.tickets < item.price) {
-      buy.disabled = true;
-      buy.textContent = `Need ${item.price - player.tickets} more`;
-    }
+    buy.disabled = !afford;
+    buy.setAttribute("aria-label", afford ? `Buy ${item.name} for ${item.price} tickets` : `${item.name}: you need ${item.price - player.tickets} more tickets`);
     buy.addEventListener("click", () => {
       if (player.tickets < item.price) return;
       player.tickets -= item.price;
@@ -698,23 +754,33 @@ function renderShop() {
       savePlayer();
       fx.play("good");
       renderShop();
+      ups.querySelector(`.prize-${item.color}`)?.classList.add("just-bought");
     });
-    ups.append(shopCard(title, item.desc, buy));
+    foot.append(priceTag(item.price), buy);
+    card.append(foot);
+    if (!afford) card.append(saveUp(item.price));
+    ups.append(card);
   }
 
   const plates = $("shop-plates");
   plates.innerHTML = "";
   for (const item of PLATES) {
-    const owned = player.plates.includes(item.id);
-    const equipped = player.plate === item.id;
-    const title = el("div", "shop-title");
-    title.append(plateTag(player.name || item.name, item.id));
+    const owned = player.plates.includes(item.id) || item.price === 0;
+    const equipped = player.plate === item.id || (!player.plate && item.id === "classic");
+    const afford = player.tickets >= item.price;
+    const card = el("div", `plate-card${equipped ? " equipped" : ""}${!owned && !afford ? " locked" : ""}`);
+    const preview = el("div", "plate-preview");
+    preview.append(plateTag(player.name || "Your name", item.id));
+    const foot = el("div", "prize-foot");
+    foot.append(el("strong", "plate-name", item.name));
     const btn = el("button", "btn btn-buy");
     btn.type = "button";
-    if (equipped) { btn.textContent = "Wearing it"; btn.disabled = true; btn.classList.add("btn-done"); }
-    else if (owned) btn.textContent = "Wear it";
-    else if (player.tickets < item.price) { btn.textContent = `${item.name}: need ${item.price - player.tickets} more`; btn.disabled = true; }
-    else btn.textContent = `Buy ${item.name} for ${item.price}`;
+    if (equipped) { btn.textContent = "Wearing"; btn.disabled = true; btn.classList.add("btn-done"); }
+    else if (owned) btn.textContent = "Wear";
+    else if (!afford) { btn.textContent = "Locked"; btn.disabled = true; }
+    else btn.textContent = "Buy";
+    btn.setAttribute("aria-label", equipped ? `Wearing the ${item.name} nameplate` : owned ? `Wear the ${item.name} nameplate`
+      : afford ? `Buy the ${item.name} nameplate for ${item.price} tickets` : `${item.name} nameplate: you need ${item.price - player.tickets} more tickets`);
     btn.addEventListener("click", async () => {
       if (!owned) {
         if (player.tickets < item.price) return;
@@ -729,7 +795,13 @@ function renderShop() {
       if (player.crew) crewApi({ action: "profile", code: player.crew.code, playerId: player.id, name: player.name, plate: player.plate })
         .then((b) => { crewBoard = b; }).catch(() => {});
     });
-    plates.append(shopCard(title, "", btn));
+    const right = el("div", "plate-buy");
+    if (!owned) right.append(priceTag(item.price));
+    right.append(btn);
+    foot.append(right);
+    card.append(preview, foot);
+    if (!owned && !afford) card.append(saveUp(item.price));
+    plates.append(card);
   }
 }
 
@@ -833,11 +905,22 @@ function renderCrewBoard(body) {
     const row = el("li", p.me ? "board-row me" : "board-row");
     row.append(el("span", `board-rank rank-${i + 1}`, String(i + 1)));
     const who = el("span", "board-who");
-    who.append(plateTag(p.name, p.plate), el("span", "muted small", `${p.wins} boss win${p.wins === 1 ? "" : "s"}`));
-    row.append(who, el("span", "board-score", String(p[crewTab])));
+    const nameRow = el("span", "board-name-row");
+    nameRow.append(plateTag(p.name, p.plate));
+    if (p.me) nameRow.append(el("span", "board-you", "You"));
+    who.append(nameRow, el("span", "muted small", `${p.wins} boss win${p.wins === 1 ? "" : "s"}`));
+    const score = el("span", "board-score");
+    score.append(el("strong", "", String(p[crewTab])), el("span", "", "tickets"));
+    row.append(who, score);
     list.append(row);
   });
   body.append(list);
+  // A small crew: say how to fill it, rather than leave an empty-looking board.
+  if (players.length < 3) {
+    const invite = el("p", "board-invite");
+    invite.append("Share the code ", el("strong", "crew-code", b.code), " with friends to get them on the board.");
+    body.append(invite);
+  }
   if (me) body.append(el("p", "chase", chaseLine(players, me, crewTab)));
   if (b.mode === "test") {
     body.append(el("p", "muted small test-note",
@@ -1451,9 +1534,9 @@ function renderTests() {
     const empty = el("div", "tests-empty");
     empty.append(
       el("strong", "", "No tests coming up"),
-      el("p", "", "Add your next test. Cram Arcade counts down the days, plans short study sessions and reminds you when it's time."),
+      el("p", "", "Add one and Cram Arcade counts down, plans short study sessions and reminds you when it's time."),
     );
-    const add = el("button", "btn btn-primary", "Add your first test");
+    const add = el("button", "btn btn-small", "Add your first test");
     add.type = "button";
     add.addEventListener("click", () => { if ($("test-add").hidden) $("test-add-toggle").click(); $("test-name").focus(); });
     empty.append(add);
@@ -3102,6 +3185,7 @@ function loadSet(set, kind) {
   state.learning.clear();
   state.deckAwarded = false;
   state.classCode = set.classCode || null; // results from class sets go to the teacher
+  state.kind = kind;
   $("set-title").textContent = set.title;
   // A plain line under the title says where the set came from and how big it is.
   const source = kind === "class" ? `From ${set.className || "your class"}` : KIND_LABELS[kind] || "Study set";
@@ -3125,6 +3209,7 @@ document.getElementById("hud-play")?.addEventListener("click", () => {
 });
 
 function showView(view) {
+  safeSet("cram-last-game", view);
   document.querySelectorAll(".tab[data-view]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
   ["cards", "quiz", "match", "boss"].forEach((v) => { $("view-" + v).hidden = v !== view; });
   if (view !== "boss" && boss.active) renderBossIntro(); // leaving mid-fight ends the fight
@@ -3256,8 +3341,8 @@ function renderQuizResult() {
   const pct = Math.round((quiz.score / total) * 100);
   const msg = pct === 100 ? "Perfect score." : pct >= 70 ? "Solid. Review the ones you missed." : "Go back to the flashcards, then try again.";
   const card = document.createElement("div");
-  card.className = "quiz-card";
-  card.innerHTML = `<p class="eyebrow">Quiz complete</p><p class="score-big"><span>0</span> / ${total}</p><p></p>`;
+  card.className = "quiz-card quiz-result";
+  card.innerHTML = `<p class="eyebrow">Quiz complete</p><p class="score-big"><span>0</span> / ${total}</p><div class="result-bar"><span style="width:${pct}%"></span></div><p></p>`;
   card.lastChild.textContent = msg;
   countUp(card.querySelector(".score-big span"), quiz.score);
   if (pct === 100) { confetti(); fx.play("win"); }
@@ -3269,7 +3354,15 @@ function renderQuizResult() {
   again.className = "btn btn-primary";
   again.textContent = "Retake quiz";
   again.addEventListener("click", startQuiz);
-  card.append(again);
+  const row = el("div", "card-controls");
+  row.append(again);
+  if (pct < 100) {
+    const study = el("button", "btn", "Study the flashcards");
+    study.type = "button";
+    study.addEventListener("click", () => showView("cards"));
+    row.append(study);
+  }
+  card.append(row);
   $("quiz-body").append(card);
 }
 
@@ -3505,22 +3598,31 @@ function renderBossIntro(type) {
   const t = BOSS_TYPES[boss.next];
   const body = $("boss-body");
   const best = Number(safeGet(bossKey(boss.next)));
+  // A face-off: the boss on the left, who it is and your record on the right, then the rules.
   body.innerHTML = `
     <div class="quiz-card boss-intro boss-${boss.next}">
-      <div class="boss-stage small"><div class="boss-sprite idle">${BOSS_ART[boss.next]}</div></div>
-      <h3 class="boss-title"></h3>
-      <p class="boss-tagline"></p>
-      <p class="muted small">Its questions come from ${state.set.title.length > 40 ? "this set" : "<span class='set-ref'></span>"}.</p>
-      <p class="label">How to beat it</p>
-      <ul class="rules">${t.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
-      <p class="muted">${best ? `Your fastest win against this boss: ${best.toFixed(1)} seconds.` : "You haven't beaten this boss yet."} On a keyboard, press 1–4 to answer${boss.next === "clock" ? " and Q, W, E to attack" : ""}.</p>
+      <div class="boss-faceoff">
+        <div class="boss-stage"><div class="boss-sprite idle entering">${BOSS_ART[boss.next]}</div></div>
+        <div class="boss-who">
+          <p class="boss-kicker">Boss battle</p>
+          <h3 class="boss-title"></h3>
+          <p class="boss-tagline"></p>
+          <p class="boss-record">${best ? `Your best: <strong>${best.toFixed(1)} s</strong>` : "Not beaten yet"}</p>
+          <p class="muted small boss-source">Questions from ${state.set.title.length > 40 ? "this set" : "<span class='set-ref'></span>"}</p>
+        </div>
+      </div>
+      <div class="boss-rules">
+        <p class="label">How to beat it</p>
+        <ul class="rules">${t.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
+        <p class="muted small">On a keyboard, press 1–4 to answer${boss.next === "clock" ? " and Q, W, E to attack" : ""}.</p>
+      </div>
     </div>`;
   const ref = body.querySelector(".set-ref");
   if (ref) ref.textContent = state.set.title;
   body.querySelector(".boss-title").textContent = bossName(boss.next);
   body.querySelector(".boss-tagline").textContent = t.tagline;
   const row = el("div", "card-controls");
-  const start = el("button", "btn btn-primary", "Start the fight");
+  const start = el("button", "btn btn-primary btn-fight", "Start the fight");
   start.type = "button";
   start.id = "boss-start";
   start.addEventListener("click", () => startBoss(boss.next));
@@ -5716,11 +5818,11 @@ renderSaved();
    goes dark except the one being explained, with a card beside it. It can be skipped at any
    point and replayed from the account panel. */
 const TOUR_STEPS = [
-  { target: ".hud", title: "Your player card", text: "Every game earns tickets, and tickets level you up. Press Play to jump straight into a boss battle." },
-  { target: "#mode-learn", title: "Learn it with the AI teacher", text: "Type, say or upload what you need to learn. The teacher explains it out loud on a whiteboard, and you can ask questions anytime." },
-  { target: "#mode-ai", title: "Make a set with AI", text: "Turn class notes, a PDF, a photo or your voice into flashcards and a quiz in seconds." },
-  { target: "#mode-own", title: "Make your own set", text: "Prefer to write it yourself? Type terms and answers, or paste a list. No limit." },
+  { target: "#continue", title: "Your next move", text: "This always shows what to do next: the set you're studying and the game you were on, one tap away." },
+  { target: "#mode-learn", title: "Learn with the AI teacher", text: "Type, say or upload what you need to learn. The teacher explains it out loud on a whiteboard, with drawings, and you can ask questions anytime." },
+  { target: "#mode-ai", title: "Create a study set", text: "Turn class notes, a PDF, a photo or your voice into flashcards and a quiz in seconds, or type your own." },
   { target: "#mode-play", title: "Play a game", text: "Every set becomes flashcards, a quiz, a timed match and a boss battle. Fast right answers hit hardest." },
+  { target: ".hud", title: "Your player card", text: "Every game earns tickets, and tickets level you up. Spend them at the prize counter on power-ups and nameplates." },
   { target: "#tests", title: "Upcoming tests", text: "Add your tests and Cram Arcade counts down, plans study sessions and reminds you when it's time." },
   { target: ".extras", title: "Calendar, crew and prizes", text: "See your study calendar, compete with friends on a crew leaderboard, and spend tickets on power-ups." },
   { target: ".tabbar", title: "Getting around", text: "Home, the AI teacher, Create, your Library of saved sets, and Class for teachers and students." },
