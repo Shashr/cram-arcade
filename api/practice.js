@@ -115,7 +115,11 @@ Rules:
 - Use a mix of formats; don't make everything multiple choice.
 - 'short' and 'blank' answers must be 1-4 words with one clearly right answer; list every wording that should count in "accept".
 - 'number' questions need a single numeric answer; give the unit and a sensible tolerance.
-- 'order' items go in the correct order (they are shuffled for the student).
+- 'order' questions: only use a process with ONE correct sequence, where each step depends on the one before
+  (never steps that could be swapped). List the items first step first, last step last; read your list back
+  from the top and check it before saving. The student sees them shuffled.
+- Never put the answer, the working or a hint to it in the question itself.
+- Knowledge questions at medium and hard still test recall, but of precise or easily confused details.
 - 'written' questions need 2-4 marking points that a marker can check one by one, and a short model answer.
 - Give every question a topic, reusing the same topic name for questions on the same idea.
 - Don't repeat a question, and don't give an answer away in another question.
