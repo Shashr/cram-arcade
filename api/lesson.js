@@ -324,7 +324,8 @@ ${response}
 """
 
 Grade it fairly: judge the idea, not the wording. Don't say they understood if the key idea is missing.
-If they didn't get it, explain the missing idea again in a different way than before. Save it with the grade tool.`;
+If they didn't get it, explain the missing idea again in a different way than before, and write or draw it on the board
+(every step needs at least one board item). Save it with the grade tool.`;
 }
 
 function answerPrompt(question, context) {
@@ -536,6 +537,13 @@ export function parseLesson(data) {
   if (cards.length < 4) throw new Error("Not enough flashcards"); // the games need at least 4
   // The first step always starts a section, so the outline has somewhere to begin.
   if (!steps[0].section && steps.some((s) => s.section)) steps[0].section = "Introduction";
+  // A check belongs at the end of its section, after the idea has been taught.
+  for (let i = 0; i < steps.length; i++) {
+    if (!steps[i].check) continue;
+    let last = i;
+    while (last + 1 < steps.length && !steps[last + 1].section) last++;
+    if (last !== i && !steps[last].check) { steps[last].check = steps[i].check; delete steps[i].check; }
+  }
   // At most 3 checks, never on the very first steps.
   let checks = 0;
   steps.forEach((s, i) => { if (s.check && (i < 2 || ++checks > 3)) delete s.check; });
@@ -649,8 +657,11 @@ export default async function handler(req, res) {
       const verdict = ["got_it", "partly", "not_yet"].includes(input?.verdict) ? input.verdict : null;
       const feedback = str(input?.feedback, 400);
       if (!verdict || !feedback) throw new Error("Bad grade");
+      const review = verdict === "got_it" ? "" : str(input?.review, 60);
       const steps = verdict === "got_it" ? [] : pageBreaks(cleanSteps(input?.steps, 3));
-      return { verdict, feedback, review: verdict === "got_it" ? "" : str(input?.review, 60), steps };
+      // The second explanation always puts something on the board, never a blank page.
+      if (steps.length && !steps.some((st) => st.board.length)) steps[0].board.push({ kind: "title", text: review || "Another way to see it" }, { kind: "text", text: steps[0].say.slice(0, 180) });
+      return { verdict, feedback, review, steps };
     };
     try {
       out = await askClaude(headers, {
