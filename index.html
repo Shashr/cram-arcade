@@ -257,6 +257,11 @@
           <input id="home-topic" class="text-input create-input" maxlength="200" autocomplete="off" placeholder="A topic, like photosynthesis or the causes of World War I" enterkeyhint="go">
           <button class="btn btn-primary create-go" id="home-create" type="submit">Create a study set</button>
         </form>
+        <p class="create-limit ai-meter" id="home-limit" role="status">
+          <span class="ai-limit-dots" aria-hidden="true"></span>
+          <span class="ai-meter-line"><strong class="ai-meter-num">3 of 3</strong> AI study sets left today.</span>
+          <span class="ai-meter-note"></span>
+        </p>
         <div class="create-ways" role="group" aria-label="Other ways to create a set">
           <span class="create-ways-label">Or start from</span>
           <button class="way-btn" id="home-upload" type="button">
@@ -269,11 +274,6 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Your own cards
           </button>
         </div>
-        <p class="create-limit ai-meter" id="home-limit" role="status">
-          <span class="ai-limit-dots" aria-hidden="true"></span>
-          <span class="ai-meter-line"><strong class="ai-meter-num">3 of 3</strong> AI study sets left today.</span>
-          <span class="ai-meter-note"></span>
-        </p>
         <p class="create-try" id="create-try">New here? <button class="link-btn" id="try-example" type="button" data-go="practice">Try the example set first</button>.</p>
       </section>
 
