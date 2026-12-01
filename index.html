@@ -40,16 +40,12 @@
       </nav>
       <div class="appbar-right">
         <button id="install-btn" class="chip-btn install-chip" type="button" hidden>Get the app</button>
-        <button class="chip-btn class-chip" id="open-class" type="button" data-sheet="classroom" aria-label="Class: for teachers and students">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg><span>Class</span>
+        <button class="btn btn-primary nav-create" id="nav-create" type="button" data-go="create" data-make="ai">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Create</span>
         </button>
         <button class="ticket-count" id="ticket-count" type="button" aria-label="Your tickets. Open the prize counter">
           <svg class="ticket-icon" viewBox="0 0 32 20" aria-hidden="true"><path d="M2 3h28v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6z"/><path class="ticket-dash" d="M21 4v12"/></svg>
           <strong id="ticket-num">0</strong><span class="ticket-word">tickets</span>
-        </button>
-        <button id="sound-btn" class="icon-btn sound-btn" type="button" aria-pressed="true" aria-label="Sound on">
-          <svg class="snd-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
-          <svg class="snd-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
         </button>
         <button id="open-account" class="chip-btn account-chip" type="button">Sign in</button>
       </div>
@@ -93,6 +89,13 @@
       <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
     </div>
     <div id="account-body"></div>
+    <div class="account-prefs">
+      <button id="sound-btn" class="pref-row sound-btn" type="button" aria-pressed="true" aria-label="Sound on">
+        <svg class="snd-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
+        <svg class="snd-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
+        <span>Sound effects</span><span class="pref-state" id="sound-state">On</span>
+      </button>
+    </div>
     <div id="account-settings" class="account-settings"></div>
   </dialog>
 
@@ -227,119 +230,117 @@
 
   <main class="wrap" id="main" tabindex="-1">
     <section class="page" id="page-home" data-page="home" aria-label="Home">
-    <div class="home-grid">
-    <div class="home-main">
-    <div id="reminders" class="reminders" aria-live="polite"></div>
+    <div class="home">
+      <div id="reminders" class="reminders" aria-live="polite"></div>
 
-      <!-- The next thing to do: your current set (or a welcome for someone new) -->
-      <section class="hero" id="continue" aria-labelledby="continue-title">
-        <div class="hero-copy">
-          <p class="hero-label" id="continue-label">Keep studying</p>
-          <h2 class="hero-title" id="continue-title">Study set</h2>
-          <p class="hero-meta" id="continue-meta"></p>
-        </div>
-        <div class="hero-actions">
-          <button class="btn btn-primary hero-go" id="continue-go" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg>
-            <span id="continue-go-label">Continue</span>
+      <!-- 1. The main thing: make a study set -->
+      <section class="create-hero" id="create-hero" aria-labelledby="create-hero-title">
+        <h1 class="create-title" id="create-hero-title">What are you studying today?</h1>
+        <p class="create-sub">Type a topic or add your notes. Cram Arcade turns it into flashcards, a quiz, practice questions and a mock exam.</p>
+        <form class="create-form" id="home-create-form">
+          <label class="visually-hidden" for="home-topic">Topic or notes</label>
+          <input id="home-topic" class="text-input create-input" maxlength="200" autocomplete="off" placeholder="A topic, like photosynthesis or the causes of World War I" enterkeyhint="go">
+          <button class="btn btn-primary create-go" id="home-create" type="submit">Create a study set</button>
+        </form>
+        <div class="create-ways" role="group" aria-label="Other ways to create a set">
+          <span class="create-ways-label">Or start from</span>
+          <button class="way-btn" id="home-upload" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Notes, a PDF or a photo
           </button>
-          <button class="btn hero-alt" id="continue-lesson" type="button" hidden>Watch the lesson</button>
+          <button class="way-btn" id="home-voice" type="button" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Your voice
+          </button>
+          <button class="way-btn" id="mode-own" type="button" data-go="create" data-make="own">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Your own cards
+          </button>
         </div>
+        <p class="create-try" id="create-try">New here? <button class="link-btn" id="try-example" type="button" data-go="practice">Try the example set first</button>.</p>
       </section>
 
+      <!-- 2. Pick up where you left off (only when there is something to pick up) -->
+      <section class="resume" id="continue" hidden aria-labelledby="continue-heading">
+        <div class="section-head">
+          <h2 class="section-title" id="continue-heading">Continue studying</h2>
+          <button class="link-btn" type="button" data-go="library">All sets in Library</button>
+        </div>
+        <div class="resume-list" id="recent-list"></div>
+      </section>
+
+      <!-- 3. What you can do with a set -->
       <section class="modes" aria-labelledby="modes-title">
-        <h2 class="section-title" id="modes-title">How Cram Arcade works</h2>
-        <ol class="cycle" aria-label="The study cycle">
-          <li>Learn</li><li>Practice</li><li>Assess</li><li>Improve</li>
-        </ol>
+        <div class="section-head">
+          <h2 class="section-title" id="modes-title">Study it three ways</h2>
+          <ol class="cycle" aria-label="The study cycle"><li>Learn</li><li>Practice</li><li>Assess</li><li>Improve</li></ol>
+        </div>
         <div class="mode-grid">
           <button class="mode-card mode-learn" id="mode-learn" type="button" data-go="learn">
             <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 9h7M7 12h4M16 8.5l2 2-2 2M9 20l3-4 3 4"/></svg></span>
             <span class="mode-name">Learn</span>
-            <span class="mode-desc">Understand a topic with the AI teacher: a whiteboard lesson you can question.</span>
+            <span class="mode-desc">An AI teacher explains the topic on a whiteboard and answers your questions.</span>
+            <span class="mode-has">AI lessons, understanding checks, your own questions</span>
           </button>
           <button class="mode-card mode-play" id="mode-practice" type="button" data-go="practice">
             <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="ring" cx="12" cy="12" r="9"/><circle class="ring" cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6"/></svg></span>
             <span class="mode-name">Practice</span>
-            <span class="mode-desc">Practice sessions and games at your level, with feedback on every answer.</span>
+            <span class="mode-desc">Questions at your level with feedback on every answer, and four games.</span>
+            <span class="mode-has">Practice sessions, flashcards, quiz, match, boss battle</span>
           </button>
           <button class="mode-card mode-ai" id="mode-assess" type="button" data-go="assess">
             <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16l1.5 1.5L14 14"/></svg></span>
             <span class="mode-name">Assess</span>
-            <span class="mode-desc">Take a mock exam and see exactly what to work on next.</span>
+            <span class="mode-desc">Sit a mock exam, then see your marks and exactly what to work on.</span>
+            <span class="mode-has">Mock exams, timed or untimed, results by topic</span>
           </button>
         </div>
-        <p class="mode-more">Start from your own material: <button class="link-btn" id="mode-ai" type="button" data-go="create" data-make="ai">create a study set from notes or a file</button>, or <button class="link-btn" id="mode-own" type="button" data-go="create" data-make="own">type your own</button>.</p>
       </section>
 
-      <section class="recent" id="recent" hidden aria-labelledby="recent-title">
-        <div class="recent-head">
-          <h2 class="section-title" id="recent-title">Recent</h2>
-          <button class="link-btn" type="button" data-go="library">See all in Library</button>
+      <!-- 4. What's coming up -->
+      <section id="tests" class="tests" aria-labelledby="tests-title">
+        <div class="section-head">
+          <h2 class="section-title" id="tests-title">Upcoming tests</h2>
+          <div class="tests-actions">
+            <button id="cal-outlook" class="link-btn" type="button" hidden>Find tests in Outlook</button>
+            <button id="cal-connect" class="link-btn" type="button" hidden>Find tests in Google Calendar</button>
+            <button id="open-calendar" class="link-btn" type="button">Calendar</button>
+            <button id="test-add-toggle" class="btn btn-small" type="button" aria-expanded="false">Add a test</button>
+          </div>
         </div>
-        <div class="recent-list" id="recent-list"></div>
+        <form id="test-add" class="panel test-add" hidden>
+          <label class="label" for="test-name">Test name</label>
+          <input id="test-name" class="text-input" maxlength="80" placeholder="Bio unit 4 test" autocomplete="off">
+          <label class="label" for="test-date">Date</label>
+          <input id="test-date" class="text-input" type="date">
+          <div class="maker-row">
+            <p id="test-add-status" class="status" role="status"></p>
+            <button class="btn btn-primary" type="submit">Add test</button>
+          </div>
+        </form>
+        <div id="cal-pick" class="panel cal-pick" hidden></div>
+        <div id="test-list" class="test-list"></div>
       </section>
-    </div>
 
-    <aside class="home-side" aria-label="Your progress">
-    <section class="hud" aria-label="Your player card">
-      <div class="hud-top">
-        <div class="hud-avatar" id="hud-avatar" aria-hidden="true">?</div>
-        <div class="hud-main">
-          <p class="hud-name" id="hud-name">Guest player</p>
-          <p class="hello">Turn your notes into games.</p>
+      <!-- 5. Rewards, friends and class: there when you want them -->
+      <section class="more" aria-label="Your progress, rewards and class">
+        <div class="me">
+          <div class="hud-avatar" id="hud-avatar" aria-hidden="true">?</div>
+          <div class="me-main">
+            <p class="me-line"><span class="hud-name" id="hud-name">Guest player</span><span class="hud-lvl" id="hud-lvl">Level 1</span></p>
+            <span class="xp-bar" role="progressbar" aria-labelledby="hud-xp-text" aria-valuemin="0" aria-valuemax="100" id="hud-xp-bar"><span class="xp-fill" id="hud-xp"></span></span>
+            <p class="hud-xp-text" id="hud-xp-text">0 of 100 tickets to level 2</p>
+          </div>
         </div>
-      </div>
-      <div class="hud-level">
-        <span class="hud-lvl" id="hud-lvl">Level 1</span>
-        <span class="hud-xp-text" id="hud-xp-text">0 of 100 tickets to level 2</span>
-      </div>
-      <span class="xp-bar" role="progressbar" aria-labelledby="hud-xp-text" aria-valuemin="0" aria-valuemax="100" id="hud-xp-bar"><span class="xp-fill" id="hud-xp"></span></span>
-      <button class="btn btn-play" id="hud-play" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"/></svg><span>Boss battle</span></button>
-    </section>
-
-    <section id="tests" class="tests" aria-labelledby="tests-title">
-      <div class="tests-head">
-        <h2 class="section-title" id="tests-title">Upcoming tests</h2>
-        <button id="test-add-toggle" class="btn btn-primary btn-small" type="button" aria-expanded="false">+ Add a test</button>
-      </div>
-      <div class="tests-actions">
-        <button id="open-calendar" class="chip-btn" type="button">Open calendar</button>
-        <button id="cal-outlook" class="chip-btn" type="button" hidden>Find tests in Outlook</button>
-        <button id="cal-connect" class="chip-btn" type="button" hidden>Find tests in Google Calendar</button>
-      </div>
-      <form id="test-add" class="panel test-add" hidden>
-        <label class="label" for="test-name">Test name</label>
-        <input id="test-name" class="text-input" maxlength="80" placeholder="Bio unit 4 test" autocomplete="off">
-        <label class="label" for="test-date">Date</label>
-        <input id="test-date" class="text-input" type="date">
-        <div class="maker-row">
-          <p id="test-add-status" class="status" role="status"></p>
-          <button class="btn btn-primary" type="submit">Add test</button>
-        </div>
-      </form>
-      <div id="cal-pick" class="panel cal-pick" hidden></div>
-      <div id="test-list" class="test-list"></div>
-    </section>
-
-      <section class="extras" aria-label="More">
-        <button class="extra-card" id="nav-calendar" type="button" data-sheet="calendar">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
-          <span><strong>Calendar</strong><span>Tests and study sessions</span></span>
-          <svg class="extra-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-        </button>
-        <button class="extra-card" id="open-crew" type="button" data-sheet="crew">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c3 0 5 1.6 5.5 5"/></svg>
-          <span><strong>Crew</strong><span>Compete with friends</span></span>
-          <svg class="extra-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-        </button>
-        <button class="extra-card" id="open-shop" type="button" data-sheet="shop">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4H3zM5 11h14v10H5zM12 7v14M12 7c-2-4-6-4-6-1.5S9 7 12 7c3 0 6-.5 6-1.5S14 3 12 7z"/></svg>
-          <span><strong>Prize counter</strong><span>Spend your tickets</span></span>
-          <svg class="extra-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
-        </button>
+        <nav class="more-links" aria-label="More">
+          <button class="more-link" id="open-shop" type="button" data-sheet="shop">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4H3zM5 11h14v10H5zM12 7v14M12 7c-2-4-6-4-6-1.5S9 7 12 7c3 0 6-.5 6-1.5S14 3 12 7z"/></svg>Prize counter
+          </button>
+          <button class="more-link" id="open-crew" type="button" data-sheet="crew">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c3 0 5 1.6 5.5 5"/></svg>Crew
+          </button>
+          <button class="more-link" id="open-class" type="button" data-sheet="classroom" aria-label="Class: for teachers and students">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg>Class
+          </button>
+        </nav>
       </section>
-    </aside>
     </div>
     </section>
 
@@ -356,7 +357,12 @@
     <section class="page" id="page-create" data-page="create" hidden aria-labelledby="maker-title">
     <section class="maker-section" aria-labelledby="maker-title">
       <h2 class="page-title" id="maker-title">Create a study set</h2>
-      <p class="page-intro">Turn notes, a file or your voice into flashcards and a quiz with AI, or type your own.</p>
+      <p class="page-intro">Give it a topic, your notes or a file. AI writes the flashcards and quiz, you check them, then you study.</p>
+      <ol class="how-steps" aria-label="How it works">
+        <li><strong>Add your material</strong><span>A topic, pasted notes, a PDF, a Word file, a photo or your voice.</span></li>
+        <li><strong>AI builds the set</strong><span>Flashcards and quiz questions, in about 10 seconds.</span></li>
+        <li><strong>Check it and study</strong><span>It's saved to your Library, ready for Learn, Practice and Assess.</span></li>
+      </ol>
     <section class="panel maker-wrap">
       <div class="switch mode-switch" role="tablist" aria-label="How to make a set">
         <button role="tab" class="tab" aria-selected="true" data-mode="ai" type="button">Make it with AI</button>
@@ -376,7 +382,7 @@
         </div>
         <p class="learn-only label learn-sub">Add your material <span class="opt">optional</span></p>
         <p class="learn-only muted small learn-hint">Paste class notes, attach a PDF, Word file or photo of a page, or say it out loud. The teacher sticks to what's in it.</p>
-        <label for="source" class="label" id="source-label">Paste your notes, type a topic, or attach a file</label>
+        <label for="source" class="label" id="source-label">Topic or notes</label>
         <textarea id="source" rows="4" maxlength="8000" placeholder="Ohm's law and series vs parallel circuits, or paste a page of class notes"></textarea>
         <div class="input-tools">
           <label class="btn btn-quiet tool-btn" for="file-input">
@@ -425,7 +431,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20l4-4 4 4M7 9h6M7 12h4"/></svg>
               <span id="teach-label">Teach me this</span>
             </button>
-            <button id="make-btn" class="btn btn-primary" type="submit">Make my study set</button>
+            <button id="make-btn" class="btn btn-primary" type="submit">Create my study set</button>
           </div>
         </div>
         <p id="status" class="status" role="status"></p>
@@ -467,6 +473,21 @@
         <p class="set-kind" id="set-kind">Example set</p>
         <button id="replay-lesson" class="btn btn-small btn-teach" type="button" hidden>Watch the lesson again</button>
       </div>
+      <div class="set-ready" id="set-ready" hidden role="status">
+        <div class="set-ready-text">
+          <strong id="set-ready-title">Your set is ready</strong>
+          <span id="set-ready-meta"></span>
+        </div>
+        <div class="set-ready-actions">
+          <button class="btn btn-small" id="set-ready-check" type="button">Check the terms</button>
+          <button class="btn btn-primary btn-small" id="set-ready-go" type="button">Start practising</button>
+          <button class="set-ready-x" id="set-ready-x" type="button" aria-label="Dismiss">×</button>
+        </div>
+      </div>
+      <details class="set-terms" id="set-terms">
+        <summary><span id="set-terms-label">See all terms</span></summary>
+        <ol class="terms-list" id="terms-list"></ol>
+      </details>
 
       <nav class="games tabs" role="tablist" aria-label="Games">
         <button role="tab" id="tab-cards" class="tab game game-cards" aria-selected="true" data-view="cards" type="button">

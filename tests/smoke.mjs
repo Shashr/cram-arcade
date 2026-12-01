@@ -56,7 +56,11 @@ await step("first visit: a welcome card, then the tour walks through every featu
 });
 
 await step("screens: Home leads to Learn, Practice and Assess; the nav has five places", async () => {
-  for (const [card, page] of [["#mode-learn", "learn"], ["#mode-practice", "practice"], ["#mode-assess", "assess"], ["#mode-ai", "create"]]) {
+  // The first thing on Home is creating a study set, and it's above the fold.
+  const hero = await p.evaluate(() => { const r = document.getElementById("home-create").getBoundingClientRect(); return { bottom: r.bottom, first: document.querySelector(".home > section:not([hidden])").id }; });
+  check(hero.first === "create-hero" && hero.bottom < 700, `Create should lead the home page (first: ${hero.first}, button at ${Math.round(hero.bottom)})`);
+  check(!(await p.isVisible("#continue")), "a new student shouldn't see an empty Continue studying section");
+  for (const [card, page] of [["#mode-learn", "learn"], ["#mode-practice", "practice"], ["#mode-assess", "assess"], ["#nav-create", "create"], ["#home-create", "create"], ["#mode-own", "create"]]) {
     await p.evaluate(() => goPage("home"));
     await p.click(card);
     check(await p.isVisible(`#page-${page}`), `${card} didn't open ${page}`);
@@ -71,16 +75,46 @@ await step("screens: Home leads to Learn, Practice and Assess; the nav has five 
   check(await p.isVisible("#page-library"), "library tab didn't open");
   await p.goBack();
   check(await p.isVisible("#page-study"), "back button didn't go back");
-  check(await p.isVisible("#open-class"), "Class should still be reachable");
+  await p.click("#go-home");
+  check(await p.isVisible("#open-class") && await p.isVisible("#open-crew") && await p.isVisible("#open-shop"), "Class, Crew and the prize counter should be reachable from Home");
+  // Create stays in the header on every page, and sound lives in the account panel.
+  for (const page of ["learn", "practice", "assess", "library", "study"]) {
+    await p.evaluate((pg) => goPage(pg), page);
+    check(await p.isVisible("#nav-create"), `Create isn't in the header on ${page}`);
+  }
+  await p.click("#open-account");
+  check(await p.isVisible("#sound-btn"), "the sound setting should be in the account panel");
+  await p.click("#sound-btn");
+  check((await p.textContent("#sound-state")) === "Off" && await p.evaluate(() => !fx.on), "the sound setting didn't switch off");
+  await p.click("#sound-btn");
+  await p.click("#account [data-close]");
   await p.click("#go-home");
 });
 
-await step("make a study set with AI (fake AI)", async () => {
-  await p.click("#mode-ai");
-  await p.fill("#source", "photosynthesis");
-  await p.click("#make-btn");
+await step("create a study set straight from Home (fake AI): ready banner, terms to check, then practise", async () => {
+  await p.fill("#home-topic", "photosynthesis");
+  await p.press("#home-topic", "Enter");
   await p.waitForFunction(() => $("status").textContent.startsWith("Ready:"), null, { timeout: 10000 });
-  return await p.textContent("#status");
+  check(await p.isVisible("#page-study") && await p.isVisible("#set-ready"), "after creating, the set should open with a ready message");
+  const ready = await p.textContent("#set-ready");
+  check(ready.includes("saved to your Library") && ready.includes("10 flashcards and 6 quiz questions"), `the ready message should say what was made and that it's saved: ${ready}`);
+  await p.click("#set-ready-check");
+  check(await p.$$eval("#terms-list li", (n) => n.length) === 10 && await p.isVisible("#terms-list li"), "the list of terms to check didn't open");
+  await p.click("#set-ready-go");
+  check(await p.isVisible("#page-practice") && await p.inputValue("#practice-set") === "Cell Biology", "Start practising should open Practice on the new set");
+  // Home now offers to continue it, with honest progress.
+  await p.click("#go-home");
+  check(await p.isVisible("#continue") && (await p.textContent(".resume-card")).includes("Not practised yet"), "Home should offer to continue the new set");
+  check(!(await p.isVisible("#create-try")), "the example-set link is only for someone new");
+  await p.click(".resume-card .btn");
+  check(await p.isVisible("#page-practice"), "Continue didn't open Practice");
+  // The other ways in: files open the picker on the Create page.
+  await p.click("#go-home");
+  const chooser = p.waitForEvent("filechooser", { timeout: 4000 });
+  await p.click("#home-upload");
+  await chooser;
+  check(await p.isVisible("#page-create") && await p.isVisible(".how-steps"), "Upload should land on Create with its steps");
+  return ready.trim().slice(0, 70);
 });
 
 await step("AI lesson: the whiteboard teaches, answers a question, and saves a set", async () => {
@@ -255,8 +289,8 @@ await step("quiz: answer every question and earn tickets", async () => {
 });
 
 await step("boss battle: Play button opens it and the boss can be beaten", async () => {
-  await p.evaluate(() => goPage("home"));
-  await p.click("#hud-play");
+  await p.evaluate(() => goPage("practice"));
+  await p.click('.game-row[data-game="boss"]');
   await p.waitForTimeout(300);
   await p.evaluate(() => { boss.next = "exam"; renderBossIntro("exam"); });
   await p.click("#boss-start");
@@ -581,11 +615,14 @@ await step("phone size: nothing scrolls sideways, tabs at the bottom, header but
   const tabsTop = await phone.evaluate(() => document.querySelector(".tabbar").getBoundingClientRect().top);
   check(tabsTop > 600, `the tab bar should sit at the bottom of a phone screen (it's at ${Math.round(tabsTop)})`);
   // Nothing covers the header's buttons (a click lands on the button itself).
-  for (const id of ["open-class", "ticket-count", "open-account"]) {
+  for (const id of ["nav-create", "ticket-count", "open-account"]) {
     const hit = await phone.evaluate((id) => { const r = document.getElementById(id).getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("button")?.id; }, id);
     check(hit === id, `#${id} is covered by something else on a phone (${hit})`);
   }
-  for (const page of ["practice", "assess", "learn", "library"]) {
+  // On a phone, the create box and its button fit on the first screen.
+  const fold = await phone.evaluate(() => document.getElementById("home-create").getBoundingClientRect().bottom);
+  check(fold < 700, `Create a study set should be on the first phone screen (button ends at ${Math.round(fold)})`);
+  for (const page of ["practice", "assess", "learn", "library", "create"]) {
     await phone.evaluate((pg) => goPage(pg), page);
     check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${page} is wider than the phone screen`);
   }

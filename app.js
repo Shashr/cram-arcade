@@ -117,6 +117,7 @@ if (NATIVE && PHONE.Haptics) {
 function renderSoundBtn() {
   $("sound-btn").setAttribute("aria-label", fx.on ? "Sound on" : "Sound off");
   $("sound-btn").setAttribute("aria-pressed", String(fx.on));
+  $("sound-state").textContent = fx.on ? "On" : "Off";
 }
 $("sound-btn").addEventListener("click", () => {
   fx.on = !fx.on;
@@ -262,7 +263,7 @@ function goPage(name, { fromHash = false } = {}) {
   if (name === "home") renderHome();
   if (name === "learn" || name === "create") renderFormNote();
   // On Learn the big box is for notes; the topic has its own line.
-  $("source-label").textContent = name === "learn" ? "Paste your notes" : "Paste your notes, type a topic, or attach a file";
+  $("source-label").textContent = name === "learn" ? "Paste your notes" : "Topic or notes";
   source.placeholder = name === "learn" ? "Optional. Paste a page of class notes, a study guide or a textbook section." : "Ohm's law and series vs parallel circuits, or paste a page of class notes";
   if (name === "learn") renderLessonsList();
   if (name === "library") renderSaved();
@@ -307,32 +308,93 @@ function renderFormNote() {
 
 // Home: the next thing to do, and your latest sets. Someone new (only the example set,
 // nothing saved yet) gets a welcome that points at the AI teacher instead.
+// Home: making a set comes first, then the sets you've been studying.
 function renderHome() {
   if (!state.set) return;
-  const recent = savedSets().slice(0, 6);
-  const isNew = !recent.length && state.kind === "example";
-  const hero = $("continue");
-  hero.classList.toggle("is-welcome", isNew);
-  if (isNew) {
-    $("continue-label").textContent = "Welcome to Cram Arcade";
-    $("continue-title").textContent = "What are you studying?";
-    $("continue-meta").textContent = "Learn a topic with the AI teacher, practise it with questions and games at your level, then check yourself with a mock exam.";
-    $("continue-go-label").textContent = "Start with a lesson";
-  } else {
-    $("continue-label").textContent = "Keep studying";
-    $("continue-title").textContent = state.set.title;
-    $("continue-meta").textContent = $("set-kind").textContent;
-    $("continue-go-label").textContent = "Practise this set";
-  }
-  $("continue-lesson").hidden = isNew || !state.set.lesson;
-  $("recent").hidden = !recent.length;
-  $("recent-list").replaceChildren(...recent.map(setCard));
+  const recent = savedSets().slice(0, 3);
+  $("create-try").hidden = recent.length > 0; // the example set is only offered to someone new
+  $("continue").hidden = !recent.length;
+  $("recent-list").replaceChildren(...recent.map((s, i) => resumeCard(s, i === 0)));
 }
-$("continue-go").addEventListener("click", () => {
+// The most recent result on a set (practice, exam or game), read straight from this device.
+function lastResultFor(title) {
+  try { return (JSON.parse(safeGet("cram-results") || "[]")).find((r) => r.title === title && r.marks > 0) || null; } catch { return null; }
+}
+// One set on Home: what it is, how the last round went, and a way back in.
+function resumeCard(s, first) {
+  const kind = s.lesson ? "lesson" : s.kind || "ai";
+  const card = el("article", `resume-card${first ? " is-first" : ""}`);
+  const tag = { lesson: "AI lesson", ai: "Made with AI", own: "Made by you", class: "From class" }[kind] || "Study set";
+  const info = el("div", "resume-info");
+  info.append(el("p", "resume-tag", `${tag}, ${s.cards.length} terms`), el("h3", "resume-title", s.title));
+  const last = lastResultFor(s.title);
+  const prog = el("div", "resume-progress");
+  if (last) {
+    const names = { practice: "practice session", exam: "mock exam", quiz: "quiz", boss: "boss battle", match: "match", cards: "flashcards" };
+    const bar = el("span", "resume-bar");
+    const fill = el("span", "");
+    fill.style.width = `${last.pct}%`;
+    bar.append(fill);
+    bar.setAttribute("role", "img");
+    bar.setAttribute("aria-label", `${last.pct}%`);
+    prog.append(bar, el("span", "resume-last", `Last ${names[last.mode] || "round"}: ${last.pct}%`));
+  } else {
+    prog.append(el("span", "resume-last", "Not practised yet"));
+  }
+  info.append(prog);
+  const go = el("button", "btn", "Continue");
+  go.type = "button";
+  go.setAttribute("aria-label", `Continue studying ${s.title}`);
+  go.addEventListener("click", () => { loadSet(s, s.kind); goPage("practice"); fx.play("click"); });
+  card.append(info, go);
+  return card;
+}
+
+// Creating a set straight from Home: a topic goes to the AI; the other ways open Create.
+$("home-create-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  const topic = $("home-topic").value.trim();
+  goPage("create");
+  document.querySelector('.mode-switch .tab[data-mode="ai"]')?.click();
   fx.play("click");
-  goPage($("continue").classList.contains("is-welcome") ? "learn" : "practice");
+  if (!topic) { source.focus(); return; }
+  source.value = topic;
+  source.dispatchEvent(new Event("input", { bubbles: true }));
+  $("home-topic").value = "";
+  makeForm.requestSubmit();
 });
-$("continue-lesson").addEventListener("click", () => { if (state.set?.lesson) { unlockAudio(); openLesson(state.set.lesson); } });
+$("home-upload").addEventListener("click", () => {
+  goPage("create");
+  document.querySelector('.mode-switch .tab[data-mode="ai"]')?.click();
+  $("file-input").click(); // opens the file picker (this click allows it)
+});
+$("home-voice").addEventListener("click", () => {
+  goPage("create");
+  document.querySelector('.mode-switch .tab[data-mode="ai"]')?.click();
+  $("voice-btn").click();
+});
+
+// Every term in the set, in a plain list, so a new set can be checked before studying it.
+function renderTerms() {
+  const cards = state.set?.cards || [];
+  $("set-terms").open = false;
+  $("set-terms-label").textContent = `See all ${cards.length} terms`;
+  $("terms-list").replaceChildren(...cards.map((c) => {
+    const li = el("li", "");
+    li.append(el("strong", "", c.front), el("span", "", c.back));
+    return li;
+  }));
+}
+// Shown once, right after a set is made: it's saved, here's what's in it, here's what next.
+function showSetReady(note = "") {
+  const set = state.set;
+  $("set-ready-title").textContent = "Your set is ready and saved to your Library";
+  $("set-ready-meta").textContent = `${set.cards.length} flashcards${set.quiz?.length ? ` and ${set.quiz.length} quiz questions` : ""}.${state.kind === "ai" ? " AI can make mistakes, so give the terms a quick check." : ""}${note ? ` ${note}` : ""}`;
+  $("set-ready").hidden = false;
+}
+$("set-ready-x").addEventListener("click", () => { $("set-ready").hidden = true; });
+$("set-ready-go").addEventListener("click", () => { $("set-ready").hidden = true; goPage("practice"); });
+$("set-ready-check").addEventListener("click", () => { $("set-terms").open = true; $("set-terms").scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }); });
 
 // A small card for a saved set (Home's recent sets and Learn's lessons).
 function setCard(s) {
@@ -536,6 +598,7 @@ $("own-form").addEventListener("submit", (e) => {
   status.textContent = `Ready: ${cards.length} flashcards, saved on this device.`;
   fx.play("good");
   goStudy();
+  showSetReady();
 });
 
 /* ---------- Player: tickets, prizes, crew ----------
@@ -1547,18 +1610,8 @@ function renderTests() {
   const list = $("test-list");
   list.innerHTML = "";
   const tests = upcomingTests();
-  $("test-add-toggle").hidden = !tests.length; // the empty state has its own big button
   if (!tests.length) {
-    const empty = el("div", "tests-empty");
-    empty.append(
-      el("strong", "", "No tests coming up"),
-      el("p", "", "Add one and Cram Arcade counts down, plans short study sessions and reminds you when it's time."),
-    );
-    const add = el("button", "btn btn-small", "Add your first test");
-    add.type = "button";
-    add.addEventListener("click", () => { if ($("test-add").hidden) $("test-add-toggle").click(); $("test-name").focus(); });
-    empty.append(add);
-    list.append(empty);
+    list.append(el("p", "tests-none", "Nothing added yet. Add a test and Cram Arcade counts down and reminds you to study."));
     return;
   }
   const sets = savedSets();
@@ -3172,7 +3225,7 @@ function openSheet(id) {
 $("open-shop").addEventListener("click", () => openSheet("shop"));
 $("open-crew").addEventListener("click", () => openSheet("crew"));
 $("ticket-count").addEventListener("click", () => openSheet("shop"));
-$("nav-calendar").addEventListener("click", () => openSheet("calendar"));
+
 
 // The tab bar highlights the open panel if it's one of the tabs (Class), otherwise the
 // screen you're on.
@@ -3181,10 +3234,12 @@ function markTab(sheetId) {
   if (sheetId && !tabs.some((b) => b.dataset.sheet === sheetId)) sheetId = null;
   tabs.forEach((b) => {
     // A set's games belong to Practice; making a set belongs to the Library.
-    const page = { study: "practice", create: "library" }[currentPage] || currentPage;
+    const page = { study: "practice" }[currentPage] || currentPage;
     const on = sheetId ? b.dataset.sheet === sheetId : b.dataset.go === page;
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
+  // Create has its own button in the header.
+  if (currentPage === "create" && !sheetId) $("nav-create").setAttribute("aria-current", "page"); else $("nav-create").removeAttribute("aria-current");
 }
 
 document.querySelectorAll(".sheet").forEach((sheet) => {
@@ -3205,6 +3260,8 @@ function loadSet(set, kind) {
   state.learning.clear();
   state.deckAwarded = false;
   state.cardsFed = false;
+  renderTerms();
+  $("set-ready").hidden = true;
   $("view-cards").querySelector(".game-feedback")?.remove();
   state.classCode = set.classCode || null; // results from class sets go to the teacher
   state.kind = kind;
@@ -4647,7 +4704,7 @@ function renderAiLimit() {
     ? `You've used today's ${ai.limit}. More at midnight.${guest ? ` Sign in to get ${ai.perAccount} a day.` : ""} You can still type your own set (no limit).`
     : `${ai.signedIn ? `You get ${ai.limit} a day` : `Guests get ${ai.limit} a day${guest ? ` (sign in for ${ai.perAccount})` : ""}`}, and they refill at midnight. Files over about 4 pages use 2 or 3. "Type my own" has no limit.`;
   $("make-btn").disabled = out;
-  $("make-btn").textContent = out ? "No AI sets left today" : "Make my study set";
+  $("make-btn").textContent = out ? "No AI sets left today" : "Create my study set";
   $("teach-btn").disabled = out;
 }
 function setAiLimit(data) {
@@ -4795,6 +4852,7 @@ function setVoiceUi(on) {
 }
 if (NATIVE && PHONE.SpeechRecognition) {
   $("voice-btn").hidden = false;
+  $("home-voice").hidden = false;
   $("voice-btn").addEventListener("click", async () => {
     const SR = PHONE.SpeechRecognition;
     const status = $("status");
@@ -4816,6 +4874,7 @@ if (NATIVE && PHONE.SpeechRecognition) {
   });
 } else if (SpeechRec) {
   $("voice-btn").hidden = false;
+  $("home-voice").hidden = false;
   $("voice-btn").addEventListener("click", () => {
     if (voice.rec) { voice.rec.stop(); return; }
     const rec = new SpeechRec();
@@ -4878,7 +4937,10 @@ $("make-form").addEventListener("submit", async (e) => {
     ai.files = [];
     renderFiles();
     status.textContent = `Ready: ${data.cards.length} flashcards and ${data.quiz.length} quiz questions.${data.setsUsed > 1 ? ` This was a big file, so it used ${data.setsUsed} of your AI sets.` : ""}`;
+    source.value = "";
+    source.dispatchEvent(new Event("input", { bubbles: true }));
     goStudy();
+    showSetReady(data.setsUsed > 1 ? `This was a big file, so it used ${data.setsUsed} of your AI sets.` : "");
   } catch (err) {
     status.classList.add("error");
     status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection." : err.message;
@@ -7039,15 +7101,15 @@ renderSaved();
    goes dark except the one being explained, with a card beside it. It can be skipped at any
    point and replayed from the account panel. */
 const TOUR_STEPS = [
-  { target: "#continue", title: "Your next move", text: "This always shows what to do next: the set you're studying and the game you were on, one tap away." },
-  { target: "#mode-learn", title: "1. Learn", text: "Type, say or upload what you need to learn. The AI teacher explains it on a whiteboard, checks you're following, and answers your questions." },
+  { target: "#create-hero", title: "Start by creating a study set", text: "Type a topic, or add notes, a PDF, a photo or your voice. AI turns it into flashcards and a quiz in a few seconds. You can also type your own cards." },
+  { target: "#mode-learn", title: "1. Learn", text: "The AI teacher explains a topic on a whiteboard, checks you're following, and answers your questions." },
   { target: "#mode-practice", title: "2. Practice", text: "Practice sessions at your level with different kinds of questions, plus flashcards, a quiz, a match game and boss battles. You get feedback on every answer." },
   { target: "#mode-assess", title: "3. Assess", text: "Sit a mock exam, timed or not. You get marks, a breakdown by topic and question type, and what to work on next." },
-  { target: ".hud", title: "Your player card", text: "Every game earns tickets, and tickets level you up. Spend them at the prize counter on power-ups and nameplates." },
   { target: "#tests", title: "Upcoming tests", text: "Add your tests and Cram Arcade counts down, plans study sessions and reminds you when it's time." },
-  { target: ".extras", title: "Calendar, crew and prizes", text: "See your study calendar, compete with friends on a crew leaderboard, and spend tickets on power-ups." },
-  { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess and your Library of saved sets. Class, for teachers and students, is at the top right." },
-  { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in with Google to save your tickets and sets on every device. You can replay this tour from here too." },
+  { target: ".more", title: "Rewards, friends and class", text: "Studying earns tickets and levels. The prize counter, your crew's leaderboard, your class and the calendar are all here." },
+  { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess and your Library of saved sets." },
+  { target: "#nav-create", title: "Create is always here", text: "Wherever you are, this starts a new study set." },
+  { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in to save your tickets and sets on every device. Sound and this tour are in here too." },
 ];
 const tour = { i: -1, layer: null, spot: null, card: null };
 

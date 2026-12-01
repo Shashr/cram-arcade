@@ -16,8 +16,22 @@ after a game said what to do next, and there was no exam.
 | **Assess** | Check it | Mock exams (sets, level, length, timed or not), past exams to review |
 | **Library** | Your material | Saved sets and lessons, "New study set" |
 
-Class (teachers and students) moved from the navigation to a button at the top right.
-Create a study set is reached from Home, Practice and the Library.
+**Create** is a button in the header on every page, and the first thing on Home.
+
+### Home, in order (Dec 1 redesign)
+
+1. **Create a study set**: "What are you studying today?", a topic box and one primary
+   button, plus three other ways in (notes/PDF/photo, voice, your own cards).
+2. **Continue studying**: up to three recent sets with the last real result on each. Hidden
+   for someone with no sets.
+3. **Study it three ways**: Learn, Practice, Assess, one card each, listing what's inside.
+4. **Upcoming tests**: a compact list with Add a test and the calendar.
+5. **Rewards, friends and class**: level and tickets, Prize counter, Crew and Class, in one
+   quiet row at the bottom.
+
+The header holds only the five places, Create, the ticket count and the account. Sound moved
+into the account panel. Creating a set ends on the set itself with a "ready and saved"
+message, a list of every term to check, and a button into Practice.
 
 ## One question model
 
