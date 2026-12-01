@@ -50,7 +50,11 @@ const BANK_TOOL = {
             value: { type: "number", description: "number only: the right answer." },
             tolerance: { type: "number", description: "number only: how far off still counts (0 for exact)." },
             unit: { type: "string", description: "number only: the unit, if any (e.g. 'N', 'm/s')." },
-            items: { type: "array", items: { type: "string" }, description: "order only: 3-6 steps IN THE CORRECT ORDER." },
+            items: {
+              type: "array",
+              description: "order only: 3-6 steps of one sequence. Give each its position.",
+              items: { type: "object", properties: { step: { type: "integer", description: "Its position in the correct sequence: 1 for what happens first." }, text: { type: "string" } }, required: ["step", "text"] },
+            },
             criteria: { type: "array", items: { type: "string" }, description: "written only: 2-4 marking points, each one thing a good answer says." },
             model: { type: "string", description: "written only: a short model answer (2-4 sentences)." },
             explanation: { type: "string", description: "Why the answer is right, in 1-2 sentences, for the student to read afterwards." },
@@ -115,9 +119,9 @@ Rules:
 - Use a mix of formats; don't make everything multiple choice.
 - 'short' and 'blank' answers must be 1-4 words with one clearly right answer; list every wording that should count in "accept".
 - 'number' questions need a single numeric answer; give the unit and a sensible tolerance.
-- 'order' questions: only use a process with ONE correct sequence, where each step depends on the one before
-  (never steps that could be swapped). List the items first step first, last step last; read your list back
-  from the top and check it before saving. The student sees them shuffled.
+- 'order' questions: only write one if the material itself describes a sequence with ONE correct order, where
+  each step depends on the one before (never steps that could be swapped). Otherwise use another format.
+  Number every item with its position (step 1 happens first). The student sees them shuffled.
 - Never put the answer, the working or a hint to it in the question itself.
 - Knowledge questions at medium and hard still test recall, but of precise or easily confused details.
 - 'written' questions need 2-4 marking points that a marker can check one by one, and a short model answer.
@@ -159,9 +163,11 @@ export function cleanQuestion(q, fallbackLevel) {
     out.tolerance = Number.isFinite(Number(q.tolerance)) ? Math.abs(Number(q.tolerance)) : 0;
     out.unit = str(q.unit, 16);
   } else if (format === "order") {
-    const items = list(q.items, 6, 140);
-    if (items.length < 3 || new Set(items).size !== items.length) return null;
-    out.items = items;
+    // Sorted by the position the AI gave each step; every position must be used exactly once.
+    const steps = (Array.isArray(q.items) ? q.items : []).slice(0, 6).map((it) => ({ step: Number(it?.step), text: str(it?.text, 140) })).filter((it) => it.text);
+    const positions = steps.map((it) => it.step).sort((a, b) => a - b);
+    if (steps.length < 3 || positions.some((n, i) => n !== i + 1) || new Set(steps.map((it) => it.text)).size !== steps.length) return null;
+    out.items = steps.sort((a, b) => a.step - b.step).map((it) => it.text);
   } else if (format === "written") {
     const criteria = list(q.criteria, 4, 200);
     if (criteria.length < 2) return null;
