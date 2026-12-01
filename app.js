@@ -344,7 +344,13 @@ function resumeCard(s, first) {
   const card = el("article", `resume-card${first ? " is-first" : ""}`);
   const tag = { lesson: "AI lesson", ai: "Made with AI", own: "Made by you", class: "From class" }[kind] || "Study set";
   const info = el("div", "resume-info");
-  info.append(el("p", "resume-tag", `${tag}, ${s.cards.length} terms`), el("h3", "resume-title", s.title));
+  // The set's name opens it (on phones this is the only "open", to keep the row short).
+  const name = el("h3", "resume-title");
+  const openName = el("button", "resume-open", s.title);
+  openName.type = "button";
+  openName.addEventListener("click", () => { loadSet(s, s.kind); goStudy(lastGame()); fx.play("click"); });
+  name.append(openName);
+  info.append(el("p", "resume-tag", `${tag}, ${s.cards.length} terms`), name);
   const last = lastResultFor(s.title);
   const prog = el("div", "resume-progress");
   if (last) {
@@ -360,11 +366,19 @@ function resumeCard(s, first) {
     prog.append(el("span", "resume-last", "Not practised yet"));
   }
   info.append(prog);
-  const go = el("button", "btn", "Continue");
-  go.type = "button";
-  go.setAttribute("aria-label", `Continue studying ${s.title}`);
-  go.addEventListener("click", () => { loadSet(s, s.kind); goPage("practice"); fx.play("click"); });
-  card.append(info, go);
+  const acts = el("div", "resume-actions");
+  const status = el("p", "status resume-status");
+  status.setAttribute("role", "status");
+  const quick = el("button", first ? "btn btn-primary" : "btn", "Quick practice");
+  quick.type = "button";
+  quick.setAttribute("aria-label", `Quick practice on ${s.title}`);
+  quick.addEventListener("click", () => { loadSet(s, s.kind); fx.play("click"); quickPractice(s, { statusEl: status, button: quick }); });
+  const open = el("button", "btn btn-quiet", "Open");
+  open.type = "button";
+  open.setAttribute("aria-label", `Open ${s.title}`);
+  open.addEventListener("click", () => { loadSet(s, s.kind); goStudy(lastGame()); fx.play("click"); });
+  acts.append(quick, open);
+  card.append(info, acts, status);
   return card;
 }
 
@@ -400,8 +414,14 @@ function renderTerms() {
   $("terms-list").replaceChildren(...cards.map((c) => {
     const li = el("li", "");
     li.append(el("strong", "", c.front), el("span", "", c.back));
+    if (c.source) li.append(el("span", "term-source", `From: ${c.source}`));
     return li;
   }));
+  $("terms-foot").hidden = !canEditSet();
+}
+// The example set and sets a teacher assigned can't be changed by the student.
+function canEditSet(kind = state.kind, set = state.set) {
+  return Boolean(set) && kind !== "example" && kind !== "class" && savedSets().some((s) => s.title === set.title);
 }
 // Shown once, right after a set is made: it's saved, here's what's in it, here's what next.
 function showSetReady(note = "") {
@@ -439,51 +459,141 @@ const SAVED_KEY = "cram-sets";
 function savedSets() {
   try { return JSON.parse(safeGet(SAVED_KEY) || "[]"); } catch { return []; }
 }
+const MAX_SETS = 40;
 function saveSet(set, kind, extra = {}) {
   const list = savedSets().filter((s) => s.title !== set.title);
-  // Practice questions already built for this set (see practice.js) stay with it.
-  const bank = savedSets().find((s) => s.title === set.title)?.bank;
-  list.unshift({ title: set.title, cards: set.cards, quiz: set.quiz, kind, ...(bank ? { bank } : {}), ...extra, savedAt: Date.now() });
-  safeSet(SAVED_KEY, JSON.stringify(list.slice(0, 30)));
+  // Practice questions already built for this set (see practice.js) stay with it, and so does its pin.
+  const old = savedSets().find((s) => s.title === set.title);
+  list.unshift({
+    title: set.title, cards: set.cards, quiz: set.quiz, kind,
+    ...(set.subject || old?.subject ? { subject: set.subject || old.subject } : {}),
+    ...(old?.bank ? { bank: old.bank } : {}), ...(old?.pinned ? { pinned: true } : {}),
+    ...extra, savedAt: Date.now(),
+  });
+  // Pinned sets are never the ones dropped when the Library is full.
+  while (list.length > MAX_SETS) { let i = list.length - 1; while (i > 0 && list[i].pinned) i--; list.splice(i, 1); }
+  safeSet(SAVED_KEY, JSON.stringify(list));
   renderSaved();
   if (currentPage === "learn") renderLessonsList();
   renderTests();
   scheduleSync();
 }
 let libraryFilter = "all";
+const library = { search: "", sort: safeGet("cram-library-sort") || "recent", subject: "" };
 document.querySelectorAll(".library-filters [data-filter]").forEach((b) => b.addEventListener("click", () => {
   libraryFilter = b.dataset.filter;
   document.querySelectorAll(".library-filters [data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
   renderSaved();
 }));
+$("library-search").addEventListener("input", (e) => { library.search = e.target.value.trim().toLowerCase(); renderSaved(); });
+$("library-sort").value = ["recent", "az", "size", "weak"].includes(library.sort) ? library.sort : "recent";
+$("library-sort").addEventListener("change", (e) => { library.sort = e.target.value; safeSet("cram-library-sort", library.sort); renderSaved(); });
 const matchesFilter = (s) => libraryFilter === "all" || (libraryFilter === "lesson" ? Boolean(s.lesson) : libraryFilter === "ai" ? (s.kind === "ai" || (s.kind === "lesson" && !s.lesson)) : s.kind === libraryFilter);
+// Search looks at the set's name, its subject and every term and answer in it.
+function matchesSearch(s) {
+  if (!library.search) return true;
+  const hay = [s.title, s.subject || "", ...s.cards.flatMap((c) => [c.front, c.back])].join("\n").toLowerCase();
+  return library.search.split(/\s+/).every((word) => hay.includes(word));
+}
+function writeSets(list) {
+  safeSet(SAVED_KEY, JSON.stringify(list));
+  renderSaved();
+  renderTests();
+  scheduleSync();
+}
+const ICON = {
+  pin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8z"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4"/></svg>',
+  bin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
+};
 function renderSaved() {
-  const list = savedSets();
+  const all = savedSets();
   const box = $("saved-list");
   box.innerHTML = "";
-  $("saved-empty").hidden = list.some(matchesFilter);
   if (typeof renderHome === "function" && currentPage === "home") renderHome();
-  list.forEach((s, i) => {
-    if (!matchesFilter(s)) return;
-    // Each set is a card like Home's recent sets; delete asks once before it removes anything.
+  // Subjects: one chip for each subject you actually have, and only when there's a choice to make.
+  const subjects = [...new Set(all.map((s) => s.subject).filter(Boolean))].sort();
+  if (library.subject && !subjects.includes(library.subject)) library.subject = "";
+  const subjBox = $("library-subjects");
+  subjBox.hidden = subjects.length < 2;
+  subjBox.replaceChildren(...["", ...subjects].map((name) => {
+    const b = el("button", "chip-btn", name || "Every subject");
+    b.type = "button";
+    b.setAttribute("aria-pressed", String(library.subject === name));
+    b.addEventListener("click", () => { library.subject = name; renderSaved(); });
+    return b;
+  }));
+  const score = (s) => lastResultFor(s.title)?.pct ?? 101; // sets never practised go last when sorting by score
+  const sorters = {
+    recent: (a, b) => (b.savedAt || 0) - (a.savedAt || 0),
+    az: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }),
+    size: (a, b) => b.cards.length - a.cards.length,
+    weak: (a, b) => score(a) - score(b),
+  };
+  const shown = all
+    .filter((s) => matchesFilter(s) && matchesSearch(s) && (!library.subject || s.subject === library.subject))
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (sorters[library.sort] || sorters.recent)(a, b));
+  const empty = $("saved-empty");
+  empty.hidden = shown.length > 0;
+  empty.textContent = !all.length
+    ? "Nothing here yet. Sets you make or lessons you take are saved here automatically."
+    : library.search ? `No sets match “${$("library-search").value.trim()}”.` : "No sets match those filters.";
+  for (const s of shown) {
+    // Each set is a card: open it, pin it, edit it, or delete it (delete asks once first).
     const kind = s.lesson ? "lesson" : s.kind || "ai";
-    const card = el("div", `lib-card kind-${kind}`);
+    const card = el("div", `lib-card kind-${kind}${s.pinned ? " is-pinned" : ""}`);
     const open = el("button", "saved-open");
     open.type = "button";
     const tag = { lesson: "AI lesson", ai: "Made with AI", own: "Made by you", class: `From ${s.className || "your class"}` }[kind] || "Study set";
     const when = s.savedAt ? new Date(s.savedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
-    open.append(el("span", "set-card-tag", tag), el("span", "set-card-title", s.title),
-      el("span", "set-card-meta", `${s.cards.length} cards${s.quiz?.length ? ` · ${s.quiz.length} questions` : ""}${when ? ` · ${when}` : ""}`));
+    const last = lastResultFor(s.title);
+    const prog = el("span", "lib-progress");
+    if (last) {
+      const bar = el("span", "resume-bar");
+      const fill = el("span", "");
+      fill.style.width = `${last.pct}%`;
+      bar.append(fill);
+      prog.append(bar, el("span", "", `Last score ${last.pct}%`));
+    } else {
+      prog.append(el("span", "", "Not practised yet"));
+    }
+    open.append(el("span", "set-card-tag", s.subject ? `${tag} · ${s.subject}` : tag), el("span", "set-card-title", s.title),
+      el("span", "set-card-meta", `${s.cards.length} cards${s.quiz?.length ? ` · ${s.quiz.length} questions` : ""}${when ? ` · ${when}` : ""}`), prog);
     open.addEventListener("click", () => {
       loadSet(s, s.kind);
       showView("cards");
       fx.play("click");
       goStudy();
     });
-    const del = el("button", "saved-del");
+    const tools = el("div", "lib-tools");
+    const pin = el("button", "lib-tool lib-pin");
+    pin.type = "button";
+    pin.innerHTML = ICON.pin;
+    pin.setAttribute("aria-pressed", String(Boolean(s.pinned)));
+    pin.setAttribute("aria-label", s.pinned ? `Unpin ${s.title}` : `Pin ${s.title} to the top`);
+    pin.title = s.pinned ? "Unpin" : "Pin to the top";
+    pin.addEventListener("click", () => {
+      const list = savedSets();
+      const mine = list.find((x) => x.title === s.title);
+      if (!mine) return;
+      if (mine.pinned) delete mine.pinned; else mine.pinned = true;
+      writeSets(list);
+    });
+    tools.append(pin);
+    if (canEditSet(s.kind, s)) {
+      const edit = el("button", "lib-tool");
+      edit.type = "button";
+      edit.innerHTML = ICON.edit;
+      edit.setAttribute("aria-label", `Edit ${s.title}`);
+      edit.title = "Edit or rename";
+      edit.addEventListener("click", () => openEditor(s.title));
+      tools.append(edit);
+    }
+    const del = el("button", "lib-tool saved-del");
     del.type = "button";
     del.setAttribute("aria-label", `Delete ${s.title}`);
-    del.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+    del.title = "Delete";
+    del.innerHTML = ICON.bin;
     let armed = false;
     del.addEventListener("click", () => {
       if (!armed) {
@@ -494,16 +604,13 @@ function renderSaved() {
         setTimeout(() => { if (del.isConnected && armed) renderSaved(); }, 3500);
         return;
       }
-      const next = savedSets();
-      next.splice(i, 1);
-      safeSet(SAVED_KEY, JSON.stringify(next));
-      renderSaved();
-      renderTests();
-      scheduleSync();
+      forgetSet(s.title); // its remembered mistakes go with it
+      writeSets(savedSets().filter((x) => x.title !== s.title));
     });
-    card.append(open, del);
+    tools.append(del);
+    card.append(open, tools);
     box.append(card);
-  });
+  }
 }
 
 /* ---------- Make-your-own editor ---------- */
@@ -1128,8 +1235,15 @@ function mergeData(local, cloud) {
     if (!mine) sessions.push(t);
     else if (t.done) mine.done = true; // finished on either device counts
   }
+  // The same set on both sides: the copy saved most recently wins (so an edit made on this
+  // device isn't undone by an older copy in the account, and the other way round).
   const sets = [...(cloud.sets || [])];
-  for (const s of local.sets || []) if (!sets.some((x) => x.title === s.title)) sets.push(s);
+  for (const s of local.sets || []) {
+    const at = sets.findIndex((x) => x.title === s.title);
+    if (at < 0) sets.push(s);
+    else if ((s.savedAt || 0) > (sets[at].savedAt || 0)) sets[at] = s;
+  }
+  sets.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
   // Keep this device's built practice questions for sets that came back from the account.
   const banks = new Map(savedSets().filter((x) => x.bank).map((x) => [x.title, x.bank]));
   for (const x of sets) if (!x.bank && banks.has(x.title)) x.bank = banks.get(x.title);
@@ -1147,7 +1261,7 @@ function mergeData(local, cloud) {
       pending: local.player.pending, // tickets this device hasn't sent to the crew yet
       pendingWins: local.player.pendingWins,
     },
-    sets: sets.slice(0, 30),
+    sets: sets.slice(0, MAX_SETS),
     bests,
   };
 }
@@ -3289,6 +3403,8 @@ function loadSet(set, kind) {
   const quizCount = (set.quiz || []).length;
   $("set-kind").textContent = `${source}, with ${set.cards.length} flashcards${quizCount ? ` and ${quizCount} quiz questions` : ""}`;
   $("replay-lesson").hidden = !set.lesson;
+  $("set-edit").hidden = !canEditSet(kind, set);
+  $("set-quick-status").textContent = "";
   if (typeof renderHome === "function" && currentPage === "home") renderHome();
   renderCard();
   startQuiz();
@@ -4932,6 +5048,29 @@ if (NATIVE && PHONE.SpeechRecognition) {
   });
 }
 
+// How big a set to make. The choice is remembered.
+const SIZE_INFO = {
+  quick: "The essentials for a short review: about 6 to 15 cards.",
+  standard: "The key ideas, definitions and how they connect: 10 to 40 cards, depending on how much you give it.",
+  comprehensive: "Everything worth knowing for a unit test, including the smaller details: up to 60 cards. It stops when your material runs out.",
+};
+function setSizePick() { const v = safeGet("cram-set-size"); return SIZE_INFO[v] ? v : "standard"; }
+function paintSize() {
+  const v = setSizePick();
+  document.querySelectorAll("#size-seg .seg-btn").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.size === v)));
+  $("size-desc").textContent = SIZE_INFO[v];
+}
+document.querySelectorAll("#size-seg .seg-btn").forEach((b) => b.addEventListener("click", () => { safeSet("cram-set-size", b.dataset.size); paintSize(); }));
+$("size-seg").addEventListener("keydown", (e) => {
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+  const all = [...document.querySelectorAll("#size-seg .seg-btn")], at = all.indexOf(document.activeElement);
+  if (at < 0) return;
+  e.preventDefault();
+  const to = all[(at + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + all.length) % all.length];
+  to.focus(); to.click();
+});
+paintSize();
+
 $("make-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   if (voice.rec) voice.rec.stop();
@@ -4949,12 +5088,14 @@ $("make-form").addEventListener("submit", async (e) => {
   btn.textContent = "Making your set…";
   status.textContent = ai.files.length
     ? "Claude is reading your file and writing your flashcards and quiz. Longer files get more cards, so this can take up to a minute."
-    : "Claude is writing your flashcards and quiz. This takes about 10 seconds.";
+    : setSizePick() === "comprehensive"
+      ? "Claude is writing a comprehensive set. This can take up to a minute."
+      : "Claude is writing your flashcards and quiz. This takes about 10 seconds.";
   try {
     const res = await fetch(API + "/api/generate", {
       method: "POST",
       headers: aiHeaders(true),
-      body: JSON.stringify({ text, device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+      body: JSON.stringify({ text, device: DEVICE_ID, size: setSizePick(), files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
     });
     const data = await res.json().catch(() => ({}));
     setAiLimit(data);
@@ -4969,7 +5110,11 @@ $("make-form").addEventListener("submit", async (e) => {
     source.value = "";
     source.dispatchEvent(new Event("input", { bubbles: true }));
     goStudy();
-    showSetReady(data.setsUsed > 1 ? `This was a big file, so it used ${data.setsUsed} of your AI sets.` : "");
+    showSetReady([
+      data.size === "comprehensive" && data.cards.length < data.asked ? "That's everything your material covers, so the set stops there instead of padding." : "",
+      data.gaps ? `Left out: ${data.gaps}` : "",
+      data.setsUsed > 1 ? `This was a big file, so it used ${data.setsUsed} of your AI sets.` : "",
+    ].filter(Boolean).join(" "));
   } catch (err) {
     status.classList.add("error");
     status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection." : err.message;

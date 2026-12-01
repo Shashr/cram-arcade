@@ -38,7 +38,8 @@ message, a list of every term to check, and a button into Practice.
 - **Wide screens (1100px and up)**: a rail down the left side holds the five places, then
   Prize counter, Crew, Class and Calendar, with the AI set allowance at the bottom. The same
   buttons are moved there, not copied, so there is one set of controls.
-- **Tablets and small laptops**: the five places sit in the header.
+- **Tablets and small laptops**: the five places sit in the header. On narrow bars each label
+  sits under its icon, so nothing is an unlabelled icon.
 - **Phones**: the five places are a bar along the bottom.
 
 ### Where the AI set limit shows

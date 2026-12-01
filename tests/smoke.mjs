@@ -134,8 +134,9 @@ await step("create a study set straight from Home (fake AI): ready banner, terms
   await p.click("#go-home");
   check(await p.isVisible("#continue") && (await p.textContent(".resume-card")).includes("Not practised yet"), "Home should offer to continue the new set");
   check(!(await p.isVisible("#create-try")), "the example-set link is only for someone new");
-  await p.click(".resume-card .btn");
-  check(await p.isVisible("#page-practice"), "Continue didn't open Practice");
+  // Open takes you to the set itself, in the game you last played.
+  await p.click(".resume-card .btn-quiet");
+  check(await p.isVisible("#page-study") && (await p.textContent("#set-title")) === "Cell Biology", "Open didn't open the set");
   // The other ways in: files open the picker on the Create page.
   await p.click("#go-home");
   const chooser = p.waitForEvent("filechooser", { timeout: 4000 });
@@ -396,11 +397,127 @@ await step("boss arena: all four bosses fight, react, change phase and can be wo
   return results.join(", ");
 });
 
+await step("stage 1: set size is sent, the set can be edited, renamed and found in the Library, and Quick practice starts in one tap", async () => {
+  const s1 = await newPage();
+  // --- Size: Comprehensive is sent to the server and remembered.
+  await s1.evaluate(() => goPage("create"));
+  await s1.click('#size-seg [data-size="comprehensive"]');
+  check((await s1.textContent("#size-desc")).includes("up to 60 cards"), "the size description didn't change");
+  await s1.fill("#source", "cell biology");
+  const sent = s1.waitForRequest((r) => r.url().endsWith("/api/generate") && r.method() === "POST");
+  await s1.click("#make-btn");
+  check((await sent).postDataJSON().size === "comprehensive", "the chosen size wasn't sent");
+  await s1.waitForSelector("#set-ready:not([hidden])", { timeout: 10000 });
+  check((await s1.textContent("#set-ready-meta")).includes("stops there instead of padding"), "a comprehensive set that came back short should say why");
+  // --- Edit: fix a card, delete one (and undo), delete another, add one, move one, fix a question, rename.
+  await s1.click("#set-edit");
+  await s1.waitForSelector("#editor[open]");
+  check(await s1.$$eval("#ed-cards .ed-card", (n) => n.length) === 10, "the editor should list every card");
+  await s1.fill("#ed-cards .ed-card:nth-child(1) .ed-back", "A corrected answer");
+  await s1.click("#ed-cards .ed-card:nth-child(2) .ed-del");
+  check(await s1.$$eval("#ed-cards .ed-card", (n) => n.length) === 9, "delete didn't remove the card");
+  await s1.click("#ed-undo");
+  check(await s1.$$eval("#ed-cards .ed-card", (n) => n.length) === 10, "undo didn't put the card back");
+  const third = await s1.inputValue("#ed-cards .ed-card:nth-child(3) .ed-front");
+  await s1.click("#ed-cards .ed-card:nth-child(3) .ed-del");
+  await s1.click("#ed-add-card");
+  await s1.fill("#ed-cards .ed-card:last-child .ed-front", "Ribosome");
+  // Half a card can't be saved, and the editor says which one.
+  await s1.click("#ed-save");
+  check((await s1.textContent("#ed-status")).includes("Card 10 needs an answer") && await s1.isVisible("#editor[open]"), "a half-filled card was saved");
+  await s1.fill("#ed-cards .ed-card:last-child .ed-back", "Builds proteins");
+  const first = await s1.inputValue("#ed-cards .ed-card:nth-child(1) .ed-front");
+  await s1.click("#ed-cards .ed-card:nth-child(1) .ed-down");
+  check((await s1.inputValue("#ed-cards .ed-card:nth-child(2) .ed-front")) === first, "move down didn't reorder the cards");
+  await s1.click("#ed-tab-quiz");
+  check(await s1.$$eval("#ed-quiz .ed-q", (n) => n.length) === 6, "the editor should list every quiz question");
+  await s1.fill("#ed-quiz .ed-q:nth-child(1) .ed-question", "Which part makes energy?");
+  await s1.click("#ed-quiz .ed-q:nth-child(1) .ed-opt:nth-of-type(3) .ed-radio");
+  await s1.click("#ed-quiz .ed-q:nth-child(2) .ed-del");
+  await s1.click("#ed-add-q");
+  await s1.fill("#ed-quiz .ed-q:last-child .ed-question", "What builds proteins?");
+  for (const [k, text] of ["Ribosome", "Nucleus", "Vacuole", "Cell wall"].entries()) await s1.fill(`#ed-quiz .ed-q:last-child .ed-opt:nth-of-type(${k + 1}) .ed-choice`, text);
+  await s1.click("#ed-save");
+  check((await s1.textContent("#ed-status")).includes("Pick the correct answer"), "a question with no correct answer was saved");
+  await s1.click("#ed-quiz .ed-q:last-child .ed-opt:nth-of-type(1) .ed-radio");
+  // Closing with unsaved changes asks first.
+  await s1.keyboard.press("Escape");
+  check(await s1.isVisible("#ed-confirm") && await s1.isVisible("#editor[open]"), "Esc closed the editor without asking about unsaved changes");
+  await s1.click("#ed-keep");
+  await s1.fill("#ed-title", "Cells unit test");
+  await s1.selectOption("#ed-subject", "Science");
+  await s1.click("#ed-save");
+  await s1.waitForSelector("#editor", { state: "hidden" });
+  const saved = await s1.evaluate(() => savedSets()[0]);
+  check(saved.title === "Cells unit test" && saved.subject === "Science" && saved.cards.length === 10 && saved.quiz.length === 6, `the edited set wasn't saved right: ${saved.title}, ${saved.cards.length} cards, ${saved.quiz.length} questions`);
+  check(saved.cards.some((c) => c.back === "A corrected answer") && saved.cards.some((c) => c.front === "Ribosome") && !saved.cards.some((c) => c.front === third), "card edits weren't kept");
+  check(saved.quiz[0].question === "Which part makes energy?" && saved.quiz[0].answer === 2 && saved.quiz.at(-1).options[0] === "Ribosome", "question edits weren't kept");
+  check((await s1.textContent("#set-title")) === "Cells unit test" && !(await s1.evaluate(() => savedSets().some((x) => x.title === "Cell Biology"))), "the rename left the old set behind");
+  // --- Quick practice: one tap from the set, no choices, mixed formats, nothing typed.
+  await s1.click("#set-quick");
+  await s1.waitForSelector("#session[open] .q-card", { timeout: 4000 });
+  check((await s1.textContent("#session-kind")) === "Quick practice", "Quick practice should say what it is");
+  const quick = await s1.evaluate(() => ({ n: sess.questions.length, formats: new Set(sess.questions.map((q) => q.format)).size, written: sess.questions.some((q) => q.format === "written") }));
+  check(quick.n === 8 && quick.formats >= 2 && !quick.written, `Quick practice should be 8 mixed questions with no written answers: ${JSON.stringify(quick)}`);
+  // Get the first one wrong on purpose, then finish: it's remembered and comes back first.
+  const wrongId = await s1.evaluate(() => sess.questions[0].id);
+  await s1.evaluate(() => {
+    const q = sess.questions[0];
+    sess.answers[0] = q.format === "mc" ? (q.answer + 1) % q.options.length : q.format === "tf" ? !q.answer : "zzzz";
+    sess.checked.add(0);
+    finishSession();
+  });
+  await s1.waitForSelector('#session[data-stage="results"]', { timeout: 6000 }).catch(() => {});
+  check(await s1.evaluate((id) => Boolean(memory()[id]) && memory()[id].set === "Cells unit test", wrongId), "the wrong answer wasn't remembered");
+  await s1.evaluate(() => { closeSession(); goPage("practice"); });
+  check((await s1.textContent("#quick-desc")).includes("One you got wrong before comes first"), "Practice should say a mistake is waiting");
+  await s1.click("#quick-start");
+  await s1.waitForSelector("#session[open] .q-card", { timeout: 4000 });
+  check(await s1.evaluate((id) => sess.questions[0].id === id && sess.questions[0].review === true, wrongId), "the remembered mistake didn't come first");
+  await s1.evaluate(() => closeSession());
+  // --- Library: search, subject, sort, pin.
+  await s1.evaluate(() => {
+    saveSet({ title: "World War I causes", subject: "History", cards: [1, 2, 3, 4].map((n) => ({ front: `Alliance ${n}`, back: `Treaty ${n}` })), quiz: [] }, "ai");
+    const mine = [1, 2, 3, 4, 5].map((n) => ({ front: `Rule ${n}`, back: `Result ${n}` }));
+    saveSet({ title: "Algebra basics", subject: "Math", cards: mine, quiz: cardQuestions(mine) }, "own");
+    goPage("library");
+  });
+  const titles = () => s1.$$eval("#saved-list .set-card-title", (n) => n.map((x) => x.textContent));
+  check((await titles()).length === 3, "the Library should list all three sets");
+  await s1.fill("#library-search", "ribosome");
+  check((await titles()).join() === "Cells unit test", "search should look inside the cards");
+  await s1.fill("#library-search", "zebra");
+  check((await s1.textContent("#saved-empty")).includes("No sets match “zebra”"), "an empty search should say so");
+  await s1.fill("#library-search", "");
+  await s1.click('#library-subjects .chip-btn:has-text("History")');
+  check((await titles()).join() === "World War I causes", "the subject filter didn't filter");
+  await s1.click('#library-subjects .chip-btn:has-text("Every subject")');
+  await s1.selectOption("#library-sort", "az");
+  check((await titles()).join("|") === "Algebra basics|Cells unit test|World War I causes", `A to Z order is wrong: ${(await titles()).join("|")}`);
+  await s1.click('.lib-card:has-text("World War I causes") .lib-pin');
+  check((await titles())[0] === "World War I causes" && await s1.evaluate(() => savedSets().find((x) => x.title === "World War I causes").pinned === true), "a pinned set should come first");
+  check((await s1.textContent('.lib-card:has-text("Cells unit test") .lib-progress')).includes("Last score"), "the Library should show the last score on a practised set");
+  await s1.click('.lib-card:has-text("Algebra basics") .lib-tool[aria-label^="Edit"]');
+  await s1.waitForSelector("#editor[open]");
+  check((await s1.textContent("#ed-note")).includes("made automatically from your flashcards"), "the editor should explain card-made questions");
+  await s1.click("#ed-cancel");
+  check(!(await s1.isVisible("#editor")), "an untouched editor should close without asking");
+  // --- Tablet width: every place in the navigation still has its label.
+  await s1.setViewportSize({ width: 800, height: 900 });
+  await s1.waitForTimeout(200);
+  const labels = await s1.$$eval(".appbar .tab-btn", (tabs) => tabs.map((t) => { const sp = t.querySelector("span"); return sp.offsetWidth > 0 ? sp.textContent : ""; }));
+  check(labels.join() === "Home,Learn,Practice,Assess,Library", `tablet navigation lost its labels: ${labels.join()}`);
+  check(await s1.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the tablet header overflows");
+  await s1.close();
+});
+
 await step("practice: every question format, instant feedback, AI marking, results and next steps", async () => {
   await p.evaluate(() => { goPage("practice"); });
   check(await p.inputValue("#practice-set") === "Cell Biology", "Practice should start on the current set");
   // Easy + Knowledge needs no AI at all: the questions come from the set.
   const calls = stack.aiCalls.length;
+  check(!(await p.isVisible("#pb-level")), "the practice options should be tucked away until asked for");
+  await p.click("#custom-practice summary");
   await p.click('#pb-level [data-value="easy"]');
   await p.click('#pb-focus [data-value="knowledge"]');
   await p.click('#pb-length [data-value="5"]');

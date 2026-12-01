@@ -12,19 +12,29 @@ const MAX_INPUT = 8000; // characters of notes we accept
 const MAX_FILES = 4;
 const MAX_UPLOAD_BYTES = 3_000_000; // all files together (Vercel accepts ~4.5 MB per request)
 const MAX_FILE_TOKENS = 60_000; // about 25 pages; longer files cost too much per set
-// How big a set is depends on how much material there is (see setSize).
+// How big a set is depends on how much material there is and the size the student asked for
+// (see setSize).
 const SET_SIZE = { minCards: 10, maxCards: 40, minQuiz: 6, maxQuiz: 20 };
-const PROMPT_TOKENS = 700; // our own instructions, not the student's material
-const MAX_OUTPUT_TOKENS = 7000; // enough for the biggest set (40 cards + 20 questions)
+export const SIZES = ["quick", "standard", "comprehensive"];
+const PROMPT_TOKENS = 900; // our own instructions, not the student's material
+const MAX_OUTPUT_TOKENS = 11000; // enough for the biggest set (60 cards + 24 questions)
+export const SUBJECTS = ["Math", "Science", "English", "History", "Geography", "Languages", "Business", "Computer science", "Arts", "Health", "Other"];
 
 // More material, more cards. A topic or a few lines of notes gets 10; it then grows quickly
 // at first and more slowly for long files (a long chapter repeats ideas), so about
 // a full paste box -> 17 cards, 2 pages -> 21, 5 pages -> 28, and 15+ pages -> the 40-card maximum.
-export function setSize(materialTokens) {
+// The student also picks a size:
+//   quick          the essentials: 6-15 cards
+//   standard       the numbers above: 10-40 cards
+//   comprehensive  everything worth knowing for a unit test: 24-60 cards. This is an upper
+//                  limit, not a target: the AI is told to stop when the material runs out.
+export function setSize(materialTokens, want = "standard") {
+  const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, Math.round(n)));
   const extra = Math.sqrt(Math.max(0, materialTokens - 150)) * 0.16;
-  const cards = Math.max(SET_SIZE.minCards, Math.min(SET_SIZE.maxCards, Math.round(SET_SIZE.minCards + extra)));
-  const quiz = Math.max(SET_SIZE.minQuiz, Math.min(SET_SIZE.maxQuiz, Math.round(cards * 0.5)));
-  return { cards, quiz };
+  const base = clamp(SET_SIZE.minCards + extra, SET_SIZE.minCards, SET_SIZE.maxCards);
+  if (want === "quick") { const cards = clamp(base * 0.6, 6, 15); return { cards, quiz: clamp(cards * 0.5, 4, 8), want }; }
+  if (want === "comprehensive") { const cards = clamp(base * 1.5 + 9, 24, 60); return { cards, quiz: clamp(cards * 0.45, 12, 24), want }; }
+  return { cards: base, quiz: clamp(base * 0.5, SET_SIZE.minQuiz, SET_SIZE.maxQuiz), want: "standard" };
 }
 // Big files use more of the daily AI sets, since they cost more to read and make bigger sets.
 // Typed notes (8,000 characters max) always count as 1.
@@ -35,30 +45,59 @@ export function setsForMaterial(materialTokens) {
 }
 // Room for the reply: cards are short, quiz questions longer.
 function outputTokensFor({ cards, quiz }) {
-  return Math.min(MAX_OUTPUT_TOKENS, 600 + cards * 70 + quiz * 160);
+  return Math.min(MAX_OUTPUT_TOKENS, 700 + cards * 90 + quiz * 170);
 }
 const ATTEMPTS = 2;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
-export function buildPrompt(text, fileCount = 0, size = { cards: 10, quiz: 6 }) {
+export function buildPrompt(text, fileCount = 0, size = { cards: 10, quiz: 6, want: "standard" }) {
   const source = fileCount
     ? `The student attached ${fileCount === 1 ? "a file" : `${fileCount} files`} (class notes, a lab report, a handout, slides or photos of notes)${text ? " and added the text below" : ""}.
-Create a study set from it. Use only facts from the files${text ? " and text" : ""}. If a photo is hard to read, use what you can read.`
+Create a study set from it. Use only facts from the files${text ? " and text" : ""}.`
     : `The student gave you either a topic or their own notes.
 Create a study set from it. If it is notes, use only facts from the notes.
 If it is a short topic, use accurate, well-established facts at a high-school level.`;
-  const coverage = size.cards > SET_SIZE.minCards
+  const depth = size.want === "quick"
     ? `
+This is a QUICK set for a short review: only the most important ideas, the ones a test is
+most likely to ask.`
+    : size.want === "comprehensive"
+      ? `
+This is a COMPREHENSIVE set for a whole unit test. Go through the material from beginning
+to end and cover everything worth knowing: main ideas, then the smaller terms, important
+details, formulas, examples and how the ideas are applied.
+The numbers below are UPPER LIMITS, not targets. When the material runs out, STOP: a
+shorter set of real content is better than a padded one. Never reword an earlier card or
+question to reach the number.`
+      : size.cards > SET_SIZE.minCards
+        ? `
 This is a lot of material, so the set is bigger. Cover ALL of it: spread the cards and
-questions evenly from the beginning to the end, one main idea, term, formula or result per
-card, so nothing important is left out. Don't repeat the same fact on two cards.`
-    : "";
+questions evenly from the beginning to the end, so nothing important is left out.`
+        : "";
+  const count = size.want === "comprehensive"
+    ? `up to ${size.cards} cards and up to ${size.quiz} quiz questions`
+    : `exactly ${size.cards} cards and ${size.quiz} quiz questions`;
   return `You are a study coach. ${source}
-${coverage}
+${depth}
 Save it with the study_set tool.
-Rules: exactly ${size.cards} cards and ${size.quiz} quiz questions. Card backs are short (under 20 words).
+
+Accuracy comes first:
+- Stay with the student's material. Keep its terminology exactly as written (their teacher's
+  words are the ones on the test). Don't add outside facts to notes or files.
+- One idea per card. Never put the same fact on two cards, and don't ask a quiz question twice
+  in different words.
+- If part of the material is unreadable, cut off, contradictory or unclear, leave that part
+  out rather than guessing, and say what was unclear in "gaps" (one plain sentence). Leave
+  "gaps" empty when everything was clear.
+- Write in clear, student-friendly language.
+
+Format: ${count}. Card backs are short (under 25 words).
 Each quiz question has exactly 4 options, "answer" is the index (0-3) of the correct one,
-and the wrong options must be plausible. Card fronts must be unique.
+the wrong options must be plausible, and the explanation says why the right one is right.
+Card fronts must be unique.${fileCount || text.length > 400 ? `
+For each card and question, fill "source" with the heading, section or page of the material
+it came from (2-6 words, for example "Page 2: Mitosis"). Leave it out if you can't tell.` : ""}
+Pick the one "subject" that fits best.
 ${text ? `
 Student input:
 """
@@ -100,11 +139,13 @@ export const STUDY_SET_TOOL = {
     type: "object",
     properties: {
       title: { type: "string", description: "Short title for the set" },
+      subject: { type: "string", enum: SUBJECTS },
+      gaps: { type: "string", description: "One sentence on anything in the material that was unreadable, cut off or unclear and so was left out. Empty if nothing was." },
       cards: {
         type: "array",
         items: {
           type: "object",
-          properties: { front: { type: "string" }, back: { type: "string" } },
+          properties: { front: { type: "string" }, back: { type: "string" }, source: { type: "string", description: "Where in the material this came from, 2-6 words. Optional." } },
           required: ["front", "back"],
         },
       },
@@ -117,6 +158,7 @@ export const STUDY_SET_TOOL = {
             options: { type: "array", items: { type: "string" } },
             answer: { type: "integer", description: "Index (0-3) of the correct option" },
             explanation: { type: "string" },
+            source: { type: "string", description: "Where in the material this came from, 2-6 words. Optional." },
           },
           required: ["question", "options", "answer", "explanation"],
         },
@@ -136,19 +178,28 @@ export function parseStudySet(raw) {
     data = JSON.parse(raw.slice(start, end + 1));
   }
   if (!data || typeof data !== "object") throw new Error("Empty reply");
+  // The same term or the same question twice is dropped (the AI is told not to, but check).
+  const key = (t) => String(t).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const src = (x) => (x && typeof x.source === "string" && x.source.trim() ? { source: x.source.trim().slice(0, 80) } : {});
+  const seenCards = new Set(), seenQs = new Set();
   const cards = (data.cards || [])
     .filter((c) => c && c.front && c.back)
-    .map((c) => ({ front: String(c.front), back: String(c.back) }));
+    .map((c) => ({ front: String(c.front).trim().slice(0, 200), back: String(c.back).trim().slice(0, 400), ...src(c) }))
+    .filter((c) => { const k = key(c.front); if (!k || seenCards.has(k)) return false; seenCards.add(k); return true; });
   const quiz = (data.quiz || [])
-    .filter((q) => q && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4)
+    .filter((q) => q && q.question && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer) && q.answer >= 0 && q.answer < 4)
     .map((q) => ({
-      question: String(q.question),
-      options: q.options.map(String),
+      question: String(q.question).trim().slice(0, 400),
+      options: q.options.map((o) => String(o).trim().slice(0, 200)),
       answer: q.answer,
-      explanation: String(q.explanation || ""),
-    }));
+      explanation: String(q.explanation || "").trim().slice(0, 500),
+      ...src(q),
+    }))
+    .filter((q) => { const k = key(q.question); if (!k || seenQs.has(k)) return false; seenQs.add(k); return true; });
   if (cards.length < 4) throw new Error("Not enough flashcards");
-  return { title: String(data.title || "Study set"), cards, quiz };
+  const subject = SUBJECTS.includes(data.subject) ? data.subject : "";
+  const gaps = typeof data.gaps === "string" ? data.gaps.trim().slice(0, 240) : "";
+  return { title: String(data.title || "Study set").trim().slice(0, 80), cards, quiz, ...(subject ? { subject } : {}), ...(gaps ? { gaps } : {}) };
 }
 
 const LIMIT_MESSAGES = {
@@ -211,7 +262,8 @@ export default async function handler(req, res) {
   };
   // Size the set to the material: typed text is about 4 characters per token; files are
   // measured exactly below. The prompt is rebuilt once we know.
-  let size = setSize(Math.ceil(text.length / 4));
+  const want = SIZES.includes(req.body?.size) ? req.body.size : "standard";
+  let size = setSize(Math.ceil(text.length / 4), want);
   const buildMessages = () => [{ role: "user", content: [...blocks, { type: "text", text: buildPrompt(text, blocks.length, size) }] }];
   let messages = buildMessages();
   let spent = 0; // what the AI calls really cost, in millionths of a dollar
@@ -223,7 +275,7 @@ export default async function handler(req, res) {
       const check = await fetch(`${API}/v1/messages/count_tokens`, { method: "POST", headers, body: JSON.stringify({ model: MODEL, messages }) });
       const tokens = check.ok ? (await check.json()).input_tokens : null;
       if (tokens && tokens <= MAX_FILE_TOKENS) {
-        size = setSize(Math.max(0, tokens - PROMPT_TOKENS));
+        size = setSize(Math.max(0, tokens - PROMPT_TOKENS), want);
         messages = buildMessages();
       }
       if (!tokens || tokens > MAX_FILE_TOKENS) {
@@ -271,5 +323,5 @@ export default async function handler(req, res) {
   if (!set) {
     return res.status(502).json({ error: "Couldn't build a study set from that. Try again, or reword it. (This one didn't count toward your limit.)", ...(u || {}) });
   }
-  return res.status(200).json({ ...set, ...(u || {}), setsUsed });
+  return res.status(200).json({ ...set, ...(u || {}), setsUsed, size: want, asked: size.cards });
 }

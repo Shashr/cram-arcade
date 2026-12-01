@@ -11,10 +11,10 @@
 // marked by the AI against the question's marking points, and are labelled as a guide.
 
 const CATS = {
-  knowledge: { name: "Knowledge", blurb: "Remember definitions, key terms and facts." },
-  thinking: { name: "Thinking", blurb: "Reason it through: why it happens, how ideas connect." },
-  application: { name: "Application", blurb: "Use it in a new situation: scenarios and calculations." },
-  communication: { name: "Communication", blurb: "Explain it clearly in your own words." },
+  knowledge: { name: "Knowledge", plain: "remember the facts", blurb: "Remember definitions, key terms and facts." },
+  thinking: { name: "Thinking", plain: "work out why", blurb: "Reason it through: why it happens, how ideas connect." },
+  application: { name: "Application", plain: "apply it", blurb: "Use it in a new situation: scenarios and calculations." },
+  communication: { name: "Communication", plain: "explain it", blurb: "Explain it clearly in your own words." },
 };
 const CAT_ORDER = ["knowledge", "thinking", "application", "communication"];
 const LEVEL_INFO = {
@@ -237,7 +237,7 @@ function openSession({ mode, title, sets, level, focus = "all", questions, timed
   Object.assign(sess, {
     on: true, mode, title, sets, level, focus, questions, note,
     answers: new Array(questions.length).fill(null), touched: new Set(), checked: new Set(),
-    flagged: new Set(), i: 0, startedAt: Date.now(), done: false, record: null,
+    flagged: new Set(), i: 0, startedAt: Date.now(), done: false, record: null, quick: false, quickToken: 0,
     limit: timed ? Math.ceil(questions.reduce((n, q) => n + (q.marks || 1), 0) * 90) * 1000 : 0,
   });
   markSeen(questions);
@@ -564,6 +564,7 @@ async function finishSession(message = "") {
   const record = buildRecord(items, secs, [message, markNote].filter(Boolean).join(" "));
   sess.record = record;
   saveResult(record);
+  remember(items, sess.title); // wrong answers come back in later sessions (sets.js)
   logStudy();
   const pts = Math.round(record.earned);
   if (sess.mode === "exam") record.tickets = award(15 + pts * 5, "for finishing a mock exam", "exam", { win: record.pct >= 80 });
@@ -641,7 +642,7 @@ function insights(record) {
   const worst = (a, b) => a.earned / a.marks - b.earned / b.marks;
   return { strong: strong.sort((a, b) => worst(b, a)).slice(0, 2), weak: weak.sort(worst).slice(0, 3), tried: tried.length };
 }
-const labelFor = (kind, key) => (kind === "cat" ? `${CATS[key].name} questions` : kind === "format" ? `${FORMAT_NAMES[key]} questions` : key);
+const labelFor = (kind, key) => (kind === "cat" ? `${CATS[key].name} questions (${CATS[key].plain})` : kind === "format" ? `${FORMAT_NAMES[key]} questions` : key);
 
 function nextSteps(record) {
   const { weak } = insights(record);
@@ -900,7 +901,7 @@ function levelTip(set) {
 }
 function paintBuilder() {
   $("pb-level-desc").textContent = LEVEL_INFO[picks.level].blurb;
-  $("pb-focus-desc").textContent = picks.focus === "all" ? "A bit of everything: knowledge, thinking, application and communication." : CATS[picks.focus].blurb;
+  $("pb-focus-desc").textContent = picks.focus === "all" ? "A bit of everything: facts, reasoning, applying it and explaining it." : `${CATS[picks.focus].name} questions. ${CATS[picks.focus].blurb}`;
   const tip = levelTip(state.set);
   $("pb-tip").hidden = !tip;
   $("pb-tip").textContent = tip;
@@ -918,6 +919,7 @@ function renderPractice() {
   select.replaceChildren(...sets.map((s) => { const o = el("option", "", s.title); o.value = s.title; o.selected = s.title === state.set.title; return o; }));
   paintBuilder();
   $("pb-status").textContent = "";
+  if (typeof paintQuick === "function") paintQuick();
   const recent = pastResults().filter((r) => r.mode === "practice").slice(0, 5);
   $("practice-history").hidden = !recent.length;
   $("practice-list").replaceChildren(...recent.map((r) => historyRow(r)));

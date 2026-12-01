@@ -221,6 +221,52 @@
     <p class="status" id="lesson-status" role="status"></p>
   </dialog>
 
+  <dialog id="editor" class="editor" aria-labelledby="editor-title">
+    <form id="editor-form" novalidate>
+      <div class="editor-top">
+        <h2 id="editor-title">Edit study set</h2>
+        <button class="sheet-close" type="button" id="ed-close" aria-label="Close the editor">×</button>
+      </div>
+      <div class="editor-body" id="editor-body">
+        <div class="editor-meta">
+          <div class="ed-field">
+            <label class="label" for="ed-title">Set name</label>
+            <input id="ed-title" class="text-input" maxlength="80" autocomplete="off">
+          </div>
+          <div class="ed-field">
+            <label class="label" for="ed-subject">Subject</label>
+            <select id="ed-subject" class="text-input set-select"></select>
+          </div>
+        </div>
+        <p class="ed-note" id="ed-note" hidden></p>
+        <div class="switch ed-switch" role="tablist" aria-label="What to edit">
+          <button role="tab" class="tab" type="button" id="ed-tab-cards" aria-selected="true" aria-controls="ed-cards-panel">Flashcards</button>
+          <button role="tab" class="tab" type="button" id="ed-tab-quiz" aria-selected="false" aria-controls="ed-quiz-panel">Quiz questions</button>
+        </div>
+        <div id="ed-cards-panel" role="tabpanel" aria-labelledby="ed-tab-cards">
+          <ol class="ed-list" id="ed-cards"></ol>
+          <button class="btn ed-add" id="ed-add-card" type="button">Add a card</button>
+        </div>
+        <div id="ed-quiz-panel" role="tabpanel" aria-labelledby="ed-tab-quiz" hidden>
+          <ol class="ed-list" id="ed-quiz"></ol>
+          <button class="btn ed-add" id="ed-add-q" type="button">Add a question</button>
+        </div>
+      </div>
+      <div class="editor-foot">
+        <p class="status ed-status" id="ed-status" role="status"></p>
+        <div class="ed-confirm" id="ed-confirm" hidden>
+          <span>Close without saving your changes?</span>
+          <button class="btn btn-small" id="ed-keep" type="button">Keep editing</button>
+          <button class="btn btn-small btn-danger" id="ed-discard" type="button">Discard changes</button>
+        </div>
+        <div class="ed-buttons" id="ed-buttons">
+          <button class="btn btn-quiet" id="ed-cancel" type="button">Cancel</button>
+          <button class="btn btn-primary" id="ed-save" type="submit">Save changes</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="shop" class="sheet sheet-wide" aria-labelledby="shop-title">
     <div class="sheet-head">
       <h2 id="shop-title">Prize counter</h2>
@@ -417,6 +463,15 @@
           </button>
         </div>
         <ul id="file-list" class="file-list" aria-label="Attached files"></ul>
+        <fieldset class="create-only pick-group set-size">
+          <legend>Set size</legend>
+          <div class="seg" role="radiogroup" aria-label="Set size" id="size-seg">
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-size="quick">Quick</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="true" data-size="standard">Standard</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-size="comprehensive">Comprehensive</button>
+          </div>
+          <p class="pick-desc" id="size-desc"></p>
+        </fieldset>
         <details class="learn-only learn-prefs" id="learn-prefs">
           <summary><span class="label">How should I teach it?</span> <span class="opt">optional</span><span class="prefs-sum" id="prefs-sum"></span></summary>
           <fieldset class="pref-group">
@@ -492,7 +547,14 @@
       <div class="set-head">
         <h2 id="set-title">Study set</h2>
         <p class="set-kind" id="set-kind">Example set</p>
-        <button id="replay-lesson" class="btn btn-small btn-teach" type="button" hidden>Watch the lesson again</button>
+        <div class="set-actions">
+          <button id="set-quick" class="btn btn-primary btn-small" type="button">Quick practice</button>
+          <button id="set-edit" class="btn btn-small" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4"/></svg>Edit set
+          </button>
+          <button id="replay-lesson" class="btn btn-small btn-teach" type="button" hidden>Watch the lesson again</button>
+        </div>
+        <p class="status" id="set-quick-status" role="status"></p>
       </div>
       <div class="set-ready" id="set-ready" hidden role="status">
         <div class="set-ready-text">
@@ -508,6 +570,7 @@
       <details class="set-terms" id="set-terms">
         <summary><span id="set-terms-label">See all terms</span></summary>
         <ol class="terms-list" id="terms-list"></ol>
+        <p class="terms-foot" id="terms-foot">Spotted a mistake? <button class="link-btn" id="terms-edit" type="button">Edit this set</button></p>
       </details>
 
       <nav class="games tabs" role="tablist" aria-label="Games">
@@ -600,16 +663,26 @@
 
     <section class="page" id="page-practice" data-page="practice" hidden aria-labelledby="practice-title">
       <h2 class="page-title" id="practice-title">Practice</h2>
-      <p class="page-intro">Strengthen what you've learned. Choose a set and a level, answer different kinds of questions, and get feedback on every one.</p>
+      <p class="page-intro">Strengthen what you've learned, with feedback on every answer.</p>
       <div class="set-pick">
         <label class="label" for="practice-set">Study set</label>
         <select id="practice-set" class="text-input set-select"></select>
         <button class="link-btn" type="button" data-go="create" data-make="ai">Create a new set</button>
       </div>
+      <section class="quick" aria-labelledby="quick-title">
+        <div class="quick-text">
+          <h3 class="quick-title" id="quick-title">Quick practice</h3>
+          <p class="quick-desc" id="quick-desc">8 mixed questions, starting with anything you got wrong before.</p>
+        </div>
+        <button class="btn btn-primary quick-go" id="quick-start" type="button">Start quick practice</button>
+        <p class="status quick-status" id="quick-status" role="status"></p>
+      </section>
       <div class="practice-grid">
-        <section class="panel builder" aria-labelledby="pb-title">
-          <h3 class="builder-title" id="pb-title">Practice session</h3>
-          <p class="builder-sub">Mixed question types, with feedback after each answer.</p>
+        <details class="panel builder" id="custom-practice">
+          <summary>
+            <span class="builder-title" id="pb-title">Customize practice</span>
+            <span class="builder-sub">Choose the difficulty, the kind of question and the length.</span>
+          </summary>
           <fieldset class="pick-group">
             <legend>Difficulty</legend>
             <div class="seg" role="radiogroup" aria-label="Difficulty" id="pb-level">
@@ -620,13 +693,13 @@
             <p class="pick-desc" id="pb-level-desc"></p>
           </fieldset>
           <fieldset class="pick-group">
-            <legend>Focus</legend>
-            <div class="seg seg-wrap" role="radiogroup" aria-label="Focus" id="pb-focus">
-              <button type="button" class="seg-btn" role="radio" aria-checked="true" data-value="all">Mixed</button>
-              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="knowledge">Knowledge</button>
-              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="thinking">Thinking</button>
-              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="application">Application</button>
-              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="communication">Communication</button>
+            <legend>Kind of question</legend>
+            <div class="seg seg-wrap" role="radiogroup" aria-label="Kind of question" id="pb-focus">
+              <button type="button" class="seg-btn" role="radio" aria-checked="true" data-value="all">A mix</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="knowledge">Remember the facts</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="thinking">Work out why</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="application">Apply it</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="communication">Explain it</button>
             </div>
             <p class="pick-desc" id="pb-focus-desc"></p>
           </fieldset>
@@ -643,7 +716,7 @@
             <p class="status" id="pb-status" role="status"></p>
             <button class="btn btn-primary" id="pb-start" type="button">Start practice</button>
           </div>
-        </section>
+        </details>
         <section class="games-panel" aria-labelledby="pg-title">
           <h3 class="builder-title" id="pg-title">Games</h3>
           <p class="builder-sub">The same set, as a game.</p>
@@ -713,8 +786,19 @@
         <h2 class="page-title" id="library-title">Library</h2>
         <button class="btn btn-primary btn-small" id="library-new" type="button" data-go="create" data-make="ai">New study set</button>
       </div>
-      <p class="page-intro">Every set and lesson you make is saved here. Pick one to practise it.</p>
-    <section id="saved" class="saved" aria-labelledby="saved-title">
+      <p class="page-intro">Every set and lesson you make is saved here.</p>
+    <section id="saved" class="saved" aria-labelledby="library-title">
+      <div class="library-tools">
+        <label class="visually-hidden" for="library-search">Search your sets</label>
+        <input id="library-search" class="text-input library-search" type="search" placeholder="Search your sets" autocomplete="off" enterkeyhint="search">
+        <label class="visually-hidden" for="library-sort">Sort by</label>
+        <select id="library-sort" class="text-input set-select library-sort">
+          <option value="recent">Newest first</option>
+          <option value="az">A to Z</option>
+          <option value="size">Most cards first</option>
+          <option value="weak">Lowest score first</option>
+        </select>
+      </div>
       <div class="library-filters" role="group" aria-label="Show">
         <button class="chip-btn" type="button" data-filter="all" aria-pressed="true">All</button>
         <button class="chip-btn" type="button" data-filter="lesson" aria-pressed="false">Lessons</button>
@@ -722,6 +806,7 @@
         <button class="chip-btn" type="button" data-filter="own" aria-pressed="false">Made by you</button>
         <button class="chip-btn" type="button" data-filter="class" aria-pressed="false">From classes</button>
       </div>
+      <div class="library-filters" id="library-subjects" role="group" aria-label="Subject" hidden></div>
       <p class="muted-on-dark" id="saved-empty" hidden>Nothing here yet. Sets you make or lessons you take are saved here automatically.</p>
       <div id="saved-list" class="saved-list"></div>
     </section>
@@ -762,5 +847,6 @@
 
   <script src="app.js"></script>
   <script src="practice.js"></script>
+  <script src="sets.js"></script>
 </body>
 </html>
