@@ -294,6 +294,24 @@ document.addEventListener("click", (e) => {
   fx.play("click");
 });
 $("brand-home")?.addEventListener("click", (e) => { e.preventDefault(); goPage("home"); });
+// Side-rail shortcuts press the button that already does the job (Calendar).
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-open]"); if (b) $(b.dataset.open)?.click(); });
+
+// On wide screens the navigation lives in a rail down the left side: the same buttons as
+// the top bar and Home's last row, moved rather than copied, so there's only ever one of each.
+const wideNav = matchMedia("(min-width: 1100px)");
+const setBarHeight = () => document.documentElement.style.setProperty("--bar-h", `${document.querySelector(".appbar").offsetHeight}px`);
+function placeNav() {
+  const rail = $("sidenav"), tabs = document.querySelector(".tabbar"), more = document.querySelector(".more-links");
+  const wide = wideNav.matches;
+  rail.hidden = !wide;
+  if (wide) { $("side-tabs").append(tabs); $("side-more").append(more); }
+  else { document.querySelector(".appbar-right").before(tabs); document.querySelector(".more").append(more); }
+  setBarHeight();
+}
+wideNav.addEventListener("change", placeNav);
+addEventListener("resize", setBarHeight);
+placeNav();
 
 // The note under the notes box says exactly where the notes go, for this screen.
 function renderFormNote() {
@@ -4703,6 +4721,17 @@ function renderAiLimit() {
   $("ai-limit-note").textContent = out
     ? `You've used today's ${ai.limit}. More at midnight.${guest ? ` Sign in to get ${ai.perAccount} a day.` : ""} You can still type your own set (no limit).`
     : `${ai.signedIn ? `You get ${ai.limit} a day` : `Guests get ${ai.limit} a day${guest ? ` (sign in for ${ai.perAccount})` : ""}`}, and they refill at midnight. Files over about 4 pages use 2 or 3. "Type my own" has no limit.`;
+  // The same count, wherever it's shown (Home's create box and the side rail).
+  const short = out
+    ? `More at midnight.${guest ? ` Sign in for ${ai.perAccount} a day.` : ""} Typing your own cards has no limit.`
+    : guest ? `Sign in for ${ai.perAccount} a day.` : "They refill at midnight.";
+  document.querySelectorAll(".ai-meter").forEach((m) => {
+    m.classList.toggle("empty", out);
+    m.querySelector(".ai-meter-num").textContent = `${ai.left} of ${ai.limit}`;
+    m.querySelector(".ai-meter-note").textContent = short;
+    const d = m.querySelector(".ai-limit-dots");
+    d.replaceChildren(...Array.from({ length: ai.limit }, (_, i) => el("span", i < ai.left ? "on" : "")));
+  });
   $("make-btn").disabled = out;
   $("make-btn").textContent = out ? "No AI sets left today" : "Create my study set";
   $("teach-btn").disabled = out;
@@ -7106,7 +7135,7 @@ const TOUR_STEPS = [
   { target: "#mode-practice", title: "2. Practice", text: "Practice sessions at your level with different kinds of questions, plus flashcards, a quiz, a match game and boss battles. You get feedback on every answer." },
   { target: "#mode-assess", title: "3. Assess", text: "Sit a mock exam, timed or not. You get marks, a breakdown by topic and question type, and what to work on next." },
   { target: "#tests", title: "Upcoming tests", text: "Add your tests and Cram Arcade counts down, plans study sessions and reminds you when it's time." },
-  { target: ".more", title: "Rewards, friends and class", text: "Studying earns tickets and levels. The prize counter, your crew's leaderboard, your class and the calendar are all here." },
+  { target: ".more", title: "Rewards, friends and class", text: "Studying earns tickets and levels. The prize counter, your crew's leaderboard, your class and the calendar are one tap away." },
   { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess and your Library of saved sets." },
   { target: "#nav-create", title: "Create is always here", text: "Wherever you are, this starts a new study set." },
   { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in to save your tickets and sets on every device. Sound and this tour are in here too." },

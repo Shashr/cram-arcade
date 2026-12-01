@@ -33,6 +33,19 @@ The header holds only the five places, Create, the ticket count and the account.
 into the account panel. Creating a set ends on the set itself with a "ready and saved"
 message, a list of every term to check, and a button into Practice.
 
+### Navigation by screen size
+
+- **Wide screens (1100px and up)**: a rail down the left side holds the five places, then
+  Prize counter, Crew, Class and Calendar, with the AI set allowance at the bottom. The same
+  buttons are moved there, not copied, so there is one set of controls.
+- **Tablets and small laptops**: the five places sit in the header.
+- **Phones**: the five places are a bar along the bottom.
+
+### Where the AI set limit shows
+
+How many AI study sets are left today (3 a day as a guest, 5 signed in) is shown under the
+create box on Home, at the top of the Create form, and in the side rail on every page.
+
 ## One question model
 
 `practice.js` runs practice sessions and exams from one question shape:

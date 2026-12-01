@@ -91,6 +91,34 @@ await step("screens: Home leads to Learn, Practice and Assess; the nav has five 
   await p.click("#go-home");
 });
 
+await step("wide screens: navigation rail on the side; the AI set limit is visible on Home straight away", async () => {
+  await p.evaluate(() => goPage("home"));
+  const limit = await p.evaluate(() => { const r = document.getElementById("home-limit").getBoundingClientRect(); return { text: document.getElementById("home-limit").textContent.replace(/\s+/g, " ").trim(), bottom: r.bottom, dots: document.querySelectorAll("#home-limit .ai-limit-dots span.on").length }; });
+  check(/^3 of 3 AI study sets left today\. Sign in for 5 a day\.$/.test(limit.text) && limit.dots === 3 && limit.bottom < 700, `Home should show the AI limit above the fold: "${limit.text}" at ${Math.round(limit.bottom)}`);
+  const wide = await newPage(1400);
+  const rail = await wide.evaluate(() => ({
+    shown: getComputedStyle(document.getElementById("sidenav")).display !== "none",
+    tabs: [...document.querySelectorAll("#sidenav .tab-btn span")].map((x) => x.textContent).join(","),
+    more: [...document.querySelectorAll("#sidenav .more-link, #sidenav .side-link")].map((x) => x.textContent.trim()).join(","),
+    inHeader: document.querySelectorAll(".appbar .tab-btn").length,
+    limit: document.querySelector("#sidenav .ai-meter").textContent.replace(/\s+/g, " ").trim(),
+    overlap: document.getElementById("main").getBoundingClientRect().left < document.getElementById("sidenav").getBoundingClientRect().right,
+  }));
+  check(rail.shown && rail.tabs === "Home,Learn,Practice,Assess,Library" && rail.inHeader === 0, `the side rail should hold the five places (and the top bar none): ${JSON.stringify(rail)}`);
+  check(rail.more === "Prize counter,Crew,Class,Calendar", `the side rail's extras are ${rail.more}`);
+  check(rail.limit.startsWith("3 of 3 AI sets left today") && !rail.overlap, `the rail should show the limit and not cover the page: ${JSON.stringify(rail)}`);
+  await wide.click("#sidenav #nav-practice");
+  check(await wide.isVisible("#page-practice") && await wide.getAttribute("#nav-practice", "aria-current") === "page", "the rail didn't navigate");
+  await wide.click("#side-calendar");
+  check(await wide.isVisible("#calendar[open]"), "Calendar didn't open from the rail");
+  await wide.keyboard.press("Escape");
+  // Narrower: the same buttons go back to the top bar and Home's last row.
+  await wide.setViewportSize({ width: 900, height: 800 });
+  await wide.waitForTimeout(200);
+  check(await wide.evaluate(() => document.querySelectorAll(".appbar .tab-btn").length === 5 && document.querySelectorAll(".more .more-link").length === 3 && document.getElementById("sidenav").hidden), "the navigation didn't move back to the top bar on a narrower screen");
+  await wide.close();
+});
+
 await step("create a study set straight from Home (fake AI): ready banner, terms to check, then practise", async () => {
   await p.fill("#home-topic", "photosynthesis");
   await p.press("#home-topic", "Enter");
