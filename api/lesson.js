@@ -38,8 +38,8 @@ const BOARD_ITEM = {
   properties: {
     kind: {
       type: "string",
-      enum: ["title", "text", "bullets", "formula", "sketch", "scene3d", "diagram", "compare", "analogy", "note"],
-      description: "scene3d: a 3D model the student can turn around (fields around wires and coils, current loops, F/B/I at right angles in the motor effect, vectors, 3D shapes, molecules). sketch: a flat drawing made of shapes (magnets, fields, forces, circuits, graphs, cells, geometry, anything physical). title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows, ONLY for a process, cycle or chain of causes, never for a physical thing. compare: two columns side by side. analogy: an everyday comparison that makes the idea click ('The nucleus is like the school office: it holds the instructions'). note: a highlighted tip, warning or memory trick.",
+      enum: ["title", "text", "bullets", "formula", "sketch", "scene3d", "flow", "diagram", "compare", "analogy", "note"],
+      description: "flow: a LIVE fluid simulation the student can play with (fluids, aerodynamics, drag, lift, Bernoulli, viscosity, the Reynolds number, turbulence, vortices, pipe flow). scene3d: a 3D model the student can turn around (fields around wires and coils, current loops, F/B/I at right angles in the motor effect, vectors, 3D shapes, molecules). sketch: a flat drawing made of shapes (magnets, fields, forces, circuits, graphs, cells, geometry, anything physical). title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows, ONLY for a process, cycle or chain of causes, never for a physical thing. compare: two columns side by side. analogy: an everyday comparison that makes the idea click ('The nucleus is like the school office: it holds the instructions'). note: a highlighted tip, warning or memory trick.",
     },
     text: { type: "string", description: "For title, text, formula, analogy and note (and an optional short caption under a sketch). Keep it short: a whiteboard, not a textbook." },
     items: { type: "array", items: { type: "string" }, description: "For bullets: 2-5 points of a few words each." },
@@ -120,6 +120,10 @@ color: ink (default), blue, red, green or orange. Use red for current / N / posi
         required: ["type"],
       },
     },
+    scenario: { type: "string", enum: ["cylinder", "airfoil", "venturi", "cavity"], description: "For flow: cylinder = flow past a cylinder (wakes, vortex streets, drag, Reynolds number); airfoil = flow past a wing (lift, angle of attack); venturi = a pipe that narrows (continuity, Bernoulli, pressure); cavity = a box stirred by its moving lid (viscosity, circulation)." },
+    re: { type: "number", description: "For flow: the Reynolds number to start at. cylinder: 20 shows two steady eddies, 100 a vortex street (5-220). airfoil 20-220. venturi 10-60. cavity 10-400." },
+    view: { type: "string", enum: ["speed", "swirl", "pressure"], description: "For flow: what the colours show first. swirl suits wakes and vortices, speed suits wings and pipes, pressure suits Bernoulli." },
+    angle: { type: "number", description: "For flow with airfoil: angle of attack in degrees (-15 to 15; 8 shows lift clearly)." },
     left: { type: "object", properties: { title: { type: "string" }, items: { type: "array", items: { type: "string" } } }, description: "For compare." },
     right: { type: "object", properties: { title: { type: "string" }, items: { type: "array", items: { type: "string" } } }, description: "For compare." },
   },
@@ -203,6 +207,12 @@ CHOOSING WHAT GOES ON THE BOARD (decide for every step)
   circuit, a magnet, a triangle, a map, apparatus): DRAW IT with sketch. Never use boxes-and-arrows for a thing.
 - Something where depth matters (fields around wires, forces at right angles, molecules, 3D shapes,
   orbits): scene3d.
+- How a fluid moves (air or water around objects, wings and lift, drag, Bernoulli and pipes, viscosity,
+  the Reynolds number, vortices, turbulence): flow, a live simulation. Tell the student what to try with
+  it ("slide the Reynolds number down to 20 and watch the swirls stop peeling off"). One or two per lesson.
+  Keep the facts straight: Re = speed x size / kinematic viscosity; low Re means viscosity wins, high Re
+  means inertia wins. Past a cylinder: below about 5 smooth creeping flow, about 5-40 two steady eddies,
+  about 40-200 a vortex street, higher heads toward turbulence.
 - A relationship between two quantities: a graph (sketch with axes + curve).
 - A process, cycle, timeline or chain of causes: diagram.
 - Two things being contrasted: compare. An equation or rule: formula. An everyday comparison: analogy.
@@ -304,6 +314,16 @@ function cleanItem(raw) {
       const shapes = (Array.isArray(raw.shapes) ? raw.shapes : []).slice(0, 24).map(cleanShape).filter(Boolean);
       const caption = str(raw.text, 120);
       return shapes.length ? { kind, shapes, ...(caption ? { text: caption } : {}), ...(raw.extend === true ? { extend: true } : {}) } : null;
+    }
+    case "flow": {
+      const scenario = ["cylinder", "airfoil", "venturi", "cavity"].includes(raw.scenario) ? raw.scenario : "cylinder";
+      const out = { kind, scenario };
+      if (Number.isFinite(Number(raw.re))) out.re = Math.round(Math.min(400, Math.max(1, Number(raw.re))));
+      if (["speed", "swirl", "pressure"].includes(raw.view)) out.view = raw.view;
+      if (Number.isFinite(Number(raw.angle))) out.angle = Math.round(Math.min(20, Math.max(-20, Number(raw.angle))));
+      const caption = str(raw.text, 120);
+      if (caption) out.text = caption;
+      return out;
     }
     case "scene3d": {
       const parts = (Array.isArray(raw.parts) ? raw.parts : []).slice(0, 20).map(cleanPart).filter(Boolean);
@@ -415,7 +435,7 @@ export function pageBreaks(steps) {
     const title = s.board.some((b) => b.kind === "title");
     // "extend" only works when the page already has a drawing; otherwise it starts one.
     for (const b of s.board) if (b.kind === "sketch" && b.extend && (!drawing || title || i === 0)) delete b.extend;
-    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" || b.kind === "flow" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
     // While a drawing is on the page, steps that only add words or parts never wipe it:
     // their words replace the earlier words instead ("swap").
     const light = s.board.every((b) => ["text", "bullets", "formula", "note", "analogy"].includes(b.kind) || (b.kind === "sketch" && b.extend));

@@ -95,6 +95,20 @@ await step("AI lesson: the whiteboard teaches, answers a question, and saves a s
   await p.evaluate((i) => { lesson.token++; drawBoard(i + 1, false); }, sketchStep);
   check(await p.evaluate(() => board.querySelectorAll("svg.sketch").length === 1 && !!board.querySelector("svg.sketch .sk-lead") && !!board.querySelector("svg.sketch .tint")), "the drawing didn't grow in place");
   check(await p.evaluate(() => !!board.querySelector(".b-analogy")), "no analogy card on the board");
+  // Live fluid flow: it runs, the slider changes the Reynolds number, and walls can be drawn.
+  const flowStep = await p.evaluate(() => lesson.data.steps.findIndex((st) => st.board.some((b) => b.kind === "flow")));
+  check(flowStep >= 0, "the lesson has no flow simulation");
+  await p.evaluate((i) => { lesson.token++; drawBoard(i, false); }, flowStep);
+  await p.waitForSelector("#board .b-flow canvas", { timeout: 3000 });
+  const t1 = await p.evaluate(() => document.querySelector("#board .b-flow").flowSim.t);
+  await p.waitForTimeout(700);
+  const t2 = await p.evaluate(() => document.querySelector("#board .b-flow").flowSim.t);
+  check(t2 > t1, "the flow simulation isn't running");
+  await p.evaluate(() => { const r = document.querySelector("#board .flow-re input"); r.value = "20"; r.dispatchEvent(new Event("input")); });
+  check((await p.textContent("#board .flow-regime")).includes("steady"), "the Reynolds slider didn't change the flow description");
+  const box = await p.locator("#board .flow-canvas").boundingBox();
+  await p.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.3); await p.mouse.down(); await p.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.6, { steps: 4 }); await p.mouse.up();
+  check(await p.evaluate(() => document.querySelector("#board .b-flow").flowSim.hasDrawn() && !document.querySelector("#board .flow-clear").hidden), "drawing a wall didn't work");
   // 3D scenes: drawn, unknown parts dropped, and they turn with the arrow keys.
   const sceneStep = await p.evaluate(() => lesson.data.steps.findIndex((st) => st.board.some((b) => b.kind === "scene3d")));
   check(sceneStep >= 0, "the lesson has no 3D scene");

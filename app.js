@@ -5291,6 +5291,340 @@ function drawScene3D(item, animate, startDelay) {
   return { node: svg, ms: total };
 }
 
+// ----- Fluid flow: a live simulation on the whiteboard -----
+// A lattice Boltzmann solver (D2Q9, BGK collision). It moves "packets" of fluid between
+// neighbouring cells and relaxes them toward equilibrium; at low Mach number this behaves like
+// the incompressible Navier-Stokes equations. Walls use bounce-back (no-slip), the moving lid
+// of the box adds the wall's momentum, the inlet is fixed at equilibrium and the outlet is held
+// at a fixed pressure (equilibrium at the local velocity), which stops waves reflecting back. The Reynolds number sets the viscosity: nu = U * L / Re, tau = 3 nu + 1/2.
+const FLOW_CX = [0, 1, 0, -1, 0, 1, -1, -1, 1];
+const FLOW_CY = [0, 0, 1, 0, -1, 1, 1, -1, -1];
+const FLOW_W = [4 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 9, 1 / 36, 1 / 36, 1 / 36, 1 / 36];
+const FLOW_OPP = [0, 3, 4, 1, 2, 7, 8, 5, 6];
+const FLOW_SCENES = {
+  cylinder: { name: "Flow past a cylinder", walls: "periodic", reMin: 5, reMax: 220, re: 100 },
+  airfoil: { name: "Flow past a wing", walls: "periodic", reMin: 20, reMax: 220, re: 150 },
+  venturi: { name: "A pipe that narrows", walls: "solid", reMin: 10, reMax: 120, re: 40, tauMin: 0.6 }, // stair-step walls need a thicker fluid
+  cavity: { name: "A box stirred by its lid", walls: "box", reMin: 10, reMax: 400, re: 100 },
+};
+
+function makeFlowSim({ scenario = "cylinder", re, angle = 8, W = 200, H = 80 } = {}) {
+  const scene = FLOW_SCENES[scenario] || FLOW_SCENES.cylinder;
+  // Inflow (or lid) speed in lattice units, kept low (low Mach) so the solver stays stable.
+  // The pipe gets half, because the narrow part doubles the speed and the centre goes faster still.
+  const N = W * H, U = scenario === "venturi" ? 0.05 : 0.1;
+  let f = new Float32Array(9 * N), g = new Float32Array(9 * N);
+  const solid = new Uint8Array(N), drawn = new Uint8Array(N);
+  const rho = new Float32Array(N), ux = new Float32Array(N), uy = new Float32Array(N);
+  const sim = { W, H, scenario, solid, rho, ux, uy, U, t: 0, blewUp: false };
+  // The size that sets the Reynolds number: the cylinder's diameter, the wing's length, the
+  // pipe's throat, the box's width.
+  const D = Math.round(H * 0.18);
+  sim.L = scenario === "cylinder" ? D : scenario === "airfoil" ? Math.round(H * 0.6) : scenario === "venturi" ? Math.round(H * 0.5) : W;
+  const idx = (x, y) => y * W + x;
+
+  function shape() {
+    solid.fill(0);
+    if (scenario === "cylinder") {
+      const cx = Math.round(W * 0.22), cy = H / 2 + 0.6; // a hair off-centre so the wake starts shedding sooner
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((x - cx) ** 2 + (y - cy) ** 2 <= (D / 2) ** 2) solid[idx(x, y)] = 1;
+    } else if (scenario === "airfoil") {
+      // A symmetric NACA 0012 wing section, tilted by the angle of attack (nose up).
+      // Screen y points down, so a positive angle tips the trailing edge down: nose up.
+      const c = sim.L, x0 = W * 0.2, y0 = H / 2 - c * 0.06, a = (sim.angle * Math.PI) / 180;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const dx = x - x0, dy = y - y0; // rotate the cell into the wing's frame
+        const s = (dx * Math.cos(a) + dy * Math.sin(a)) / c, n = (-dx * Math.sin(a) + dy * Math.cos(a)) / c;
+        if (s < 0 || s > 1) continue;
+        const half = 5 * 0.12 * (0.2969 * Math.sqrt(s) - 0.126 * s - 0.3516 * s * s + 0.2843 * s ** 3 - 0.1015 * s ** 4);
+        if (Math.abs(n) <= half) solid[idx(x, y)] = 1;
+      }
+    } else if (scenario === "venturi") {
+      // Walls top and bottom that close in to half the width, then open out again.
+      for (let x = 0; x < W; x++) {
+        const t = Math.min(1, Math.max(0, (x - W * 0.3) / (W * 0.15))) * Math.min(1, Math.max(0, (W * 0.75 - x) / (W * 0.15)));
+        const wall = 1 + Math.round(t * t * (3 - 2 * t) * H * 0.25);
+        for (let y = 0; y < H; y++) if (y < wall || y >= H - wall) solid[idx(x, y)] = 1;
+      }
+    } else {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x === 0 || x === W - 1 || y === H - 1 || y === 0) solid[idx(x, y)] = 1;
+    }
+    for (let i = 0; i < N; i++) if (drawn[i]) solid[i] = 1;
+  }
+  const feq = (k, r, u, v) => { const cu = 3 * (FLOW_CX[k] * u + FLOW_CY[k] * v); return FLOW_W[k] * r * (1 + cu + 0.5 * cu * cu - 1.5 * (u * u + v * v)); };
+  function reset() {
+    shape();
+    const u0 = scenario === "cavity" ? 0 : U;
+    for (let i = 0; i < N; i++) {
+      // Behind the cylinder, a small sideways nudge breaks the symmetry, so the vortex street
+      // starts within seconds instead of waiting for rounding errors (the real wake would too).
+      const x = i % W, y = Math.floor(i / W);
+      const nudge = scenario === "cylinder" && x > W * 0.22 && x < W * 0.45 && Math.abs(y - H / 2) < D ? 0.02 * Math.sin((x / D) * Math.PI) : 0;
+      for (let k = 0; k < 9; k++) f[k * N + i] = feq(k, 1, solid[i] ? 0 : u0, solid[i] ? 0 : nudge);
+      rho[i] = 1; ux[i] = solid[i] ? 0 : u0; uy[i] = nudge;
+    }
+    sim.t = 0;
+  }
+  // The thinnest fluid (smallest tau) this scene stays stable with, and so the highest
+  // Reynolds number this grid can really reach (Re = U L / nu, nu = (tau - 1/2) / 3).
+  const tauMin = scene.tauMin || 0.512;
+  sim.reMax = Math.floor(Math.min(scene.reMax, (U * sim.L) / ((tauMin - 0.5) / 3)));
+  sim.reMin = scene.reMin;
+  sim.setRe = (value) => {
+    sim.re = Math.min(sim.reMax, Math.max(scene.reMin, Number(value) || scene.re));
+    sim.tau = Math.max(tauMin, 3 * ((U * sim.L) / sim.re) + 0.5);
+  };
+  sim.angle = Math.max(-20, Math.min(20, Number(angle) || 0));
+  sim.setRe(re ?? scene.re);
+
+  // One time step: collide, then stream (pulling each packet from the cell it came from).
+  function step() {
+    const om = 1 / sim.tau;
+    for (let i = 0; i < N; i++) {
+      if (solid[i]) continue;
+      let r = 0, u = 0, v = 0;
+      for (let k = 0; k < 9; k++) { const q = f[k * N + i]; r += q; u += q * FLOW_CX[k]; v += q * FLOW_CY[k]; }
+      u /= r; v /= r;
+      rho[i] = r; ux[i] = u; uy[i] = v;
+      const uu = 1.5 * (u * u + v * v);
+      for (let k = 0; k < 9; k++) {
+        const cu = 3 * (FLOW_CX[k] * u + FLOW_CY[k] * v);
+        const o = k * N + i;
+        f[o] += om * (FLOW_W[k] * r * (1 + cu + 0.5 * cu * cu - uu) - f[o]);
+      }
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = idx(x, y);
+      if (solid[i]) continue;
+      for (let k = 0; k < 9; k++) {
+        let sx = x - FLOW_CX[k], sy = y - FLOW_CY[k];
+        if (scene.walls === "periodic") sy = (sy + H) % H;
+        let val;
+        if (sx < 0) val = feq(k, 1, U, 0); // inlet: fresh fluid at the set speed
+        else if (sx >= W) val = feq(k, 1, ux[i], uy[i]); // outlet: fixed pressure, the flow leaves at its own speed
+        else if (sy < 0 || sy >= H) val = f[FLOW_OPP[k] * N + i];
+        else {
+          const s = idx(sx, sy);
+          if (solid[s]) {
+            val = f[FLOW_OPP[k] * N + i]; // bounce back off the wall
+            if (scene.walls === "box" && sy === 0) val += 6 * FLOW_W[k] * FLOW_CX[k] * U; // the lid drags fluid along
+          } else val = f[k * N + s];
+        }
+        g[k * N + i] = val;
+      }
+    }
+    [f, g] = [g, f];
+    sim.t++;
+  }
+  sim.run = (n) => {
+    for (let s = 0; s < n; s++) step();
+    // If the numbers ever run away, start again (the caller lowers the Reynolds number).
+    let bad = false;
+    for (let i = 0; i < N; i += 97) if (!solid[i] && !Number.isFinite(ux[i])) { bad = true; break; }
+    if (bad) { sim.blewUp = true; reset(); }
+  };
+  // Swirl (vorticity), measured with y pointing UP, so a positive value spins anticlockwise as you see it.
+  sim.curl = (x, y) => {
+    if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
+    return -((uy[idx(x + 1, y)] - uy[idx(x - 1, y)]) - (ux[idx(x, y + 1)] - ux[idx(x, y - 1)])) / 2;
+  };
+  // The force on the shape, from the momentum its walls bounce back (momentum exchange).
+  // Drag pushes it downstream (+x); lift pushes it up the screen.
+  sim.force = () => {
+    let fx = 0, fy = 0;
+    for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+      const n = idx(x, y);
+      if (solid[n]) continue;
+      for (let k = 1; k < 9; k++) {
+        const s = idx(x + FLOW_CX[k], y + FLOW_CY[k]);
+        if (!solid[s] || drawn[s]) continue;
+        const q = 2 * f[FLOW_OPP[k] * N + n]; // what went into the wall and came back
+        fx += q * FLOW_CX[k]; fy += q * FLOW_CY[k];
+      }
+    }
+    return { drag: fx, lift: -fy };
+  };
+  sim.paint = (x, y, on) => {
+    const r = 2;
+    for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+      const px = x + i, py = y + j;
+      if (px < 2 || py < 0 || px >= W - 1 || py >= H || i * i + j * j > r * r) continue;
+      drawn[idx(px, py)] = on ? 1 : 0;
+      solid[idx(px, py)] = on ? 1 : 0;
+      if (on) for (let k = 0; k < 9; k++) f[k * N + idx(px, py)] = FLOW_W[k];
+    }
+    shape();
+  };
+  sim.clearDrawn = () => { drawn.fill(0); reset(); };
+  sim.hasDrawn = () => drawn.some(Boolean);
+  sim.reset = reset;
+  reset();
+  return sim;
+}
+
+// What the flow is doing at this Reynolds number, in words.
+function flowRegime(scenario, re) {
+  if (scenario === "cylinder") {
+    if (re < 6) return "Creeping flow: the fluid oozes smoothly around and closes up behind.";
+    if (re < 45) return "Two steady swirls sit behind the cylinder. Nothing changes over time.";
+    if (re < 190) return "A vortex street: swirls peel off one side, then the other, in a regular rhythm.";
+    return "The wake gets messier: this is the road toward turbulence.";
+  }
+  if (scenario === "airfoil") return "The wing turns the flow downward, so the air pushes it up (lift). The flow over the top is faster and its pressure lower.";
+  if (scenario === "venturi") return "Where the pipe narrows, the same amount of fluid has to squeeze through, so it speeds up and its pressure drops (Bernoulli).";
+  return "The moving lid drags one big swirl around the box; small counter-swirls hide in the bottom corners.";
+}
+
+// Colour scales: speed is one hue (light to dark); swirl and pressure are two hues with a grey middle.
+const FLOW_VIEWS = {
+  speed: { name: "Speed", low: "still", high: "fast" },
+  swirl: { name: "Swirl", low: "clockwise", high: "anticlockwise" },
+  pressure: { name: "Pressure", low: "low", high: "high" },
+};
+function flowColour(view, t) {
+  // t is 0..1 for speed, -1..1 for swirl and pressure
+  const mix = (a, b, s) => a.map((v, i) => v + (b[i] - v) * s);
+  if (view === "speed") {
+    const s = Math.min(1, Math.max(0, t));
+    return s < 0.5 ? mix([240, 246, 252], [92, 164, 222], s * 2) : mix([92, 164, 222], [12, 52, 120], (s - 0.5) * 2);
+  }
+  const s = Math.max(-1, Math.min(1, t)), grey = [236, 236, 240];
+  return s < 0 ? mix(grey, [33, 102, 172], -s) : mix(grey, [196, 48, 62], s);
+}
+
+function drawFlow(item, animate) {
+  const scenario = FLOW_SCENES[item.scenario] ? item.scenario : "cylinder";
+  const scene = FLOW_SCENES[scenario];
+  const small = innerWidth < 600;
+  const W = scenario === "cavity" ? (small ? 80 : 110) : small ? 150 : 210;
+  const H = scenario === "cavity" ? W : Math.round(W * 0.4);
+  const sim = makeFlowSim({ scenario, re: item.re, angle: item.angle, W, H });
+  let view = FLOW_VIEWS[item.view] ? item.view : scenario === "cylinder" ? "swirl" : "speed";
+
+  const wrap = el("figure", "b-flow");
+  const canvas = document.createElement("canvas");
+  canvas.width = W; canvas.height = H;
+  canvas.className = "flow-canvas";
+  canvas.setAttribute("role", "img");
+  const describe = () => canvas.setAttribute("aria-label",
+    `${scene.name}, live simulation at Reynolds number ${Math.round(sim.re)}, coloured by ${FLOW_VIEWS[view].name.toLowerCase()}. ${flowRegime(scenario, sim.re)}`);
+  const stage = el("div", "flow-stage");
+  if (scenario === "cavity") wrap.classList.add("is-square");
+  const legend = el("div", "flow-legend");
+  stage.append(canvas);
+
+  // Controls: play/pause, the Reynolds number, the colour view, and drawing your own walls.
+  const controls = el("div", "flow-controls");
+  const play = el("button", "btn btn-small flow-play");
+  play.type = "button";
+  const reWrap = el("label", "flow-re");
+  const reText = el("span", "flow-re-text");
+  const slider = document.createElement("input");
+  slider.type = "range"; slider.min = String(sim.reMin); slider.max = String(sim.reMax); slider.step = "1"; slider.value = String(Math.round(sim.re));
+  reWrap.append(reText, slider);
+  const views = el("div", "flow-views");
+  views.setAttribute("role", "group");
+  views.setAttribute("aria-label", "Colour the flow by");
+  for (const [id, v] of Object.entries(FLOW_VIEWS)) {
+    const b = el("button", "chip-btn", v.name);
+    b.type = "button"; b.dataset.view = id;
+    b.addEventListener("click", () => { view = id; sync(); render(); });
+    views.append(b);
+  }
+  const clear = el("button", "chip-btn flow-clear", "Clear my walls");
+  clear.type = "button";
+  clear.hidden = true;
+  clear.addEventListener("click", () => { sim.clearDrawn(); clear.hidden = true; render(); });
+  controls.append(play, reWrap, views, clear);
+  const regime = el("p", "flow-regime");
+  const tip = el("p", "flow-tip", "Drag on the flow to add your own walls and see how it reacts.");
+  wrap.append(stage, legend, controls, regime, tip);
+  if (item.text) wrap.append(el("figcaption", "b-sketch-cap", item.text));
+
+  function sync() {
+    reText.textContent = `Reynolds number ${Math.round(sim.re)}`;
+    slider.setAttribute("aria-valuetext", `${Math.round(sim.re)}: ${flowRegime(scenario, sim.re)}`);
+    regime.textContent = flowRegime(scenario, sim.re);
+    views.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.view === view)));
+    play.textContent = running ? "Pause" : "Play";
+    legend.replaceChildren(el("span", "", FLOW_VIEWS[view].low), el("span", `flow-bar flow-bar-${view}`), el("span", "", FLOW_VIEWS[view].high));
+    describe();
+  }
+  slider.addEventListener("input", () => { sim.setRe(slider.value); sync(); });
+
+  // Tracer specks carried by the flow, so you can see where it goes.
+  const specks = Array.from({ length: small ? 140 : 260 }, () => ({ x: Math.random() * W, y: Math.random() * H }));
+  const ctx = canvas.getContext("2d");
+  const image = ctx.createImageData(W, H);
+  function render() {
+    const { ux, uy, rho, solid } = sim;
+    // Pressure is shown relative to the average, scaled to the biggest difference on screen.
+    let mean = 1, spread = 1;
+    if (view === "pressure") {
+      let sum = 0, n = 0, big = 1e-6;
+      for (let i = 0; i < W * H; i++) if (!solid[i]) { sum += rho[i]; n++; }
+      mean = sum / n;
+      for (let i = 0; i < W * H; i++) if (!solid[i]) big = Math.max(big, Math.abs(rho[i] - mean));
+      spread = big;
+    }
+    const scale = view === "speed" ? 1 / (sim.U * (scenario === "venturi" ? 2.8 : scenario === "cavity" ? 0.5 : 1.6))
+      : view === "swirl" ? 1 / (scenario === "cavity" ? 0.012 : scenario === "venturi" ? 0.01 : 0.02)
+      : 1 / (scenario === "venturi" ? 0.004 : 0.012);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, o = i * 4;
+      let c;
+      if (solid[i]) c = [28, 18, 64];
+      else if (view === "speed") c = flowColour("speed", Math.hypot(ux[i], uy[i]) * scale);
+      else if (view === "swirl") c = flowColour("swirl", sim.curl(x, y) * scale);
+      else c = flowColour("pressure", (rho[i] - mean) / spread);
+      image.data[o] = c[0]; image.data[o + 1] = c[1]; image.data[o + 2] = c[2]; image.data[o + 3] = 255;
+    }
+    ctx.putImageData(image, 0, 0);
+    ctx.fillStyle = "rgba(28, 18, 64, 0.75)";
+    for (const p of specks) ctx.fillRect(p.x - 0.5, p.y - 0.5, 1.1, 1.1);
+  }
+  function moveSpecks(n) {
+    for (const p of specks) {
+      const i = Math.floor(p.y) * W + Math.floor(p.x);
+      p.x += (sim.ux[i] || 0) * n * 1.4; p.y += (sim.uy[i] || 0) * n * 1.4;
+      if (p.x >= W - 1 || p.x < 0 || p.y < 0 || p.y >= H || sim.solid[Math.floor(p.y) * W + Math.floor(p.x)] || Math.random() < 0.002) {
+        if (scenario === "cavity") { p.x = 2 + Math.random() * (W - 4); p.y = 2 + Math.random() * (H - 4); }
+        else { p.x = Math.random() * 3; p.y = Math.random() * H; }
+      }
+    }
+  }
+
+  // Run as fast as this device allows (about 8 ms of work per frame), only while on screen.
+  let running = !reducedMotion(), perFrame = 4, raf = 0, alive = true;
+  function frame() {
+    if (!canvas.isConnected) { if (alive) { alive = false; cancelAnimationFrame(raf); } return; }
+    if (running && !document.hidden) {
+      const t0 = performance.now();
+      sim.run(perFrame);
+      moveSpecks(perFrame);
+      const ms = performance.now() - t0;
+      perFrame = Math.max(1, Math.min(24, Math.round(perFrame * (ms > 9 ? 0.8 : ms < 6 ? 1.2 : 1))));
+      if (sim.blewUp) { sim.blewUp = false; sim.setRe(sim.re * 0.7); slider.value = String(Math.round(sim.re)); sync(); }
+      render();
+    }
+    raf = requestAnimationFrame(frame);
+  }
+  play.addEventListener("click", () => { running = !running; sync(); });
+  // Warm it up a little so the first picture already shows flow, then start.
+  sim.run(scenario === "cavity" ? 2500 : 250); // the box starts from rest and takes a while to spin up
+  render(); sync();
+  setTimeout(() => { raf = requestAnimationFrame(frame); }, 50);
+
+  // Drawing walls with a finger or mouse.
+  let drawing = false;
+  const cell = (e) => { const r = canvas.getBoundingClientRect(); return [Math.floor(((e.clientX - r.left) / r.width) * W), Math.floor(((e.clientY - r.top) / r.height) * H)]; };
+  canvas.addEventListener("pointerdown", (e) => { drawing = true; canvas.setPointerCapture(e.pointerId); sim.paint(...cell(e), true); clear.hidden = false; render(); });
+  canvas.addEventListener("pointermove", (e) => { if (drawing) { sim.paint(...cell(e), true); render(); } });
+  canvas.addEventListener("pointerup", () => { drawing = false; });
+  wrap.flowSim = sim; // for tests
+  return { node: wrap, ms: animate ? paced(700) : 0 };
+}
+
 // Draws one board item. Returns how long its animation takes.
 function drawItem(item, animate, delay) {
   let ms = 0;
@@ -5355,6 +5689,13 @@ function drawItem(item, animate, delay) {
         node.append(cap);
       }
       ms = d.ms + (item.text && animate ? paced(400) : 0);
+      break;
+    }
+    case "flow": {
+      const d = drawFlow(item, animate);
+      node = d.node;
+      if (animate) { node.classList.add("pop"); node.style.animationDelay = `${delay}ms`; }
+      ms = d.ms;
       break;
     }
     case "scene3d": {
@@ -5452,7 +5793,7 @@ function addPageBreaks(steps) {
   steps.forEach((s, i) => {
     const title = s.board.some((b) => b.kind === "title");
     for (const b of s.board) if (b.kind === "sketch" && b.extend && (!drawing || title || i === 0)) delete b.extend;
-    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" || b.kind === "flow" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
     // While a drawing is on the page, steps that only add words or parts never wipe it:
     // their words replace the earlier words instead ("swap").
     const light = s.board.every((b) => ["text", "bullets", "formula", "note", "analogy"].includes(b.kind) || (b.kind === "sketch" && b.extend));

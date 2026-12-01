@@ -1746,3 +1746,23 @@ body.touring { overflow: hidden; }
 .mode-grid .mode-card:nth-child(2) { animation-delay: 0.05s; }
 .mode-grid .mode-card:nth-child(3) { animation-delay: 0.1s; }
 @media (max-width: 900px) and (min-width: 641px) { .game-desc { display: none; } .game { padding: 12px 10px; } }
+
+/* Fluid flow: a live simulation on the whiteboard */
+.b-flow { margin: 0; display: grid; gap: 8px; width: 100%; max-width: 700px; align-self: center; color: var(--marker-ink, #1c1240); }
+.flow-stage { position: relative; border-radius: 10px; overflow: hidden; border: 2px solid #1c1240; background: #eef0f6; }
+.flow-canvas { display: block; width: 100%; height: auto; aspect-ratio: 5 / 2; touch-action: none; cursor: crosshair; }
+.b-flow.is-square .flow-stage { width: min(100%, 44vh); justify-self: center; }
+.b-flow.is-square .flow-canvas { aspect-ratio: 1; }
+.flow-legend { display: flex; align-items: center; gap: 8px; font-size: 0.82rem; color: #4a4470; }
+.flow-bar { flex: 1; height: 8px; border-radius: 999px; }
+.flow-bar-speed { background: linear-gradient(90deg, #f0f6fc, #5ca4de, #0c3478); }
+.flow-bar-swirl, .flow-bar-pressure { background: linear-gradient(90deg, #2166ac, #ececf0, #c4303e); }
+.flow-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.flow-controls .btn { color: #1c1240; background: #ffffff; border-color: #1c1240; box-shadow: 0 3px 0 #1c1240; }
+.flow-re { display: grid; gap: 2px; flex: 1 1 200px; font-size: 0.85rem; font-weight: 700; color: #1c1240; }
+.flow-re input { width: 100%; accent-color: #2166ac; }
+.flow-views { display: flex; gap: 6px; }
+.b-flow .chip-btn { color: #1c1240; background: #ffffff; border-color: #c8c4dc; font-size: 0.8rem; }
+.b-flow .chip-btn[aria-pressed="true"] { background: #1c1240; color: #ffffff; border-color: #1c1240; }
+.flow-regime { margin: 0; font-size: 0.95rem; color: #1c1240; }
+.flow-tip { margin: 0; font-size: 0.8rem; color: #6a6488; }
