@@ -133,6 +133,72 @@ await step("AI lesson: the whiteboard teaches, answers a question, and saves a s
   check(await p.evaluate(() => savedSets()[0].kind === "lesson" && !!savedSets()[0].lesson), "lesson wasn't saved as a set");
 });
 
+await step("AI teacher: setup choices, outline, checks graded both ways, questions on their own page, honest summary", async () => {
+  const t = await newPage();
+  await t.evaluate(() => { localStorage.setItem("cram-lesson-voice", "off"); lesson.voiceOn = false; goPage("learn"); });
+  // Nothing typed: a clear error on the topic box, nothing sent.
+  const calls = stack.aiCalls.length;
+  await t.click("#teach-btn");
+  check(await t.getAttribute("#learn-topic", "aria-invalid") === "true" && stack.aiCalls.length === calls, "empty lesson wasn't stopped");
+  await t.click("#topic-ideas .chip >> nth=1");
+  await t.click("#learn-prefs summary");
+  await t.click('[data-level="advanced"]');
+  await t.click('[data-style="steps"]');
+  const sent = t.waitForRequest((r) => r.url().endsWith("/api/lesson") && r.postDataJSON()?.action === "start");
+  await t.press("#learn-topic", "Enter");
+  const body = (await sent).postDataJSON();
+  check(body.text === "The parts of a cell" && body.prefs.level === "advanced" && body.prefs.style.includes("steps"), "topic or preferences weren't sent");
+  await t.waitForSelector("#lesson[open]", { timeout: 10000 });
+  // The outline shows the lesson's real sections plus the summary.
+  const names = await t.$$eval("#outline-list .outline-name", (n) => n.map((x) => x.textContent));
+  check(names.join("|") === "What plants need|Following the energy|Air and leaves|Putting it together|Summary and quiz", `outline is wrong: ${names.join("|")}`);
+  check(await t.textContent("#teacher-state") !== "Speaking", "the teacher says it's speaking with the voice off");
+  // The first check stops the lesson and waits for the student.
+  await t.waitForSelector("#check-card:not([hidden])", { timeout: 20000 });
+  check(await t.textContent("#teacher-state") === "Your turn" && !(await t.evaluate(() => lesson.playing)), "the lesson didn't stop for the check");
+  await t.fill("#check-answer", "um not sure");
+  await t.press("#check-answer", "Enter");
+  await t.waitForSelector("#check-go:not([hidden])", { timeout: 8000 });
+  check((await t.textContent("#check-result")).includes("Not yet"), "a wrong answer wasn't graded as not yet");
+  check(await t.evaluate(() => lesson.data.steps.filter((s) => s.recap).length === 2), "no second explanation after a wrong answer");
+  await t.click("#check-go");
+  await t.waitForFunction(() => lesson.data.steps[lesson.i]?.recap, null, { timeout: 5000 });
+  check(await t.isVisible("#lesson-back") && (await t.textContent("#teacher-where")) === "Explaining it another way", "the second explanation isn't marked");
+  // Back to the lesson: its own page again, not drawn on the answer.
+  await t.click("#lesson-back");
+  await t.waitForFunction(() => !lesson.data.steps[lesson.i]?.answer, null, { timeout: 5000 });
+  check(!(await t.textContent("#board")).includes("Why are leaves green?"), "the lesson was drawn on top of the answer");
+  // A follow-up question carries where the student is.
+  const asked = t.waitForRequest((r) => r.url().endsWith("/api/lesson") && r.postDataJSON()?.action === "ask");
+  await t.fill("#lesson-question", "what about at night?");
+  await t.press("#lesson-question", "Enter");
+  check((await asked).postDataJSON().lesson.includes("WHERE THEY ARE NOW"), "the question didn't say where the student is");
+  await t.waitForFunction(() => lesson.data.steps.some((s) => s.asked === "what about at night?"), null, { timeout: 5000 });
+  // A right answer to the second check.
+  await t.evaluate(() => { const i = lesson.data.steps.findIndex((s) => s.check?.question === "Why are leaves green?"); setPlaying(false); openCheck(i); });
+  await t.fill("#check-answer", "chlorophyll reflects green light");
+  await t.click("#check-submit");
+  await t.waitForSelector("#check-go:not([hidden])", { timeout: 8000 });
+  check((await t.textContent("#check-result")).includes("got it"), "a right answer wasn't accepted");
+  // The summary: sections, takeaways, both answers, and review only from what was missed.
+  await t.evaluate(() => showLessonCheck());
+  const end = await t.textContent(".lesson-end");
+  check(end.includes("What you covered") && end.includes("It happens in chloroplasts.") && end.includes("Why leaves are green"), "summary is missing parts");
+  check(await t.$$eval(".check-list li", (l) => l.length) === 2, "summary should list the 2 checks answered");
+  await t.evaluate(() => document.querySelectorAll(".check-q").forEach((q) => q.querySelectorAll(".check-opt")[0].click()));
+  check((await t.textContent(".review-list")).includes("What gas do plants take in?"), "a missed quiz question isn't in the review list");
+  // Closing and reopening picks up the section, not step 1.
+  await t.evaluate(() => { lesson.finished = false; lesson.i = lesson.data.steps.findIndex((s) => s.section === "Air and leaves") + 1; rememberPlace(); });
+  await t.click("#lesson .sheet-close");
+  await t.evaluate(() => openLesson(state.set.lesson));
+  check(await t.evaluate(() => lesson.data.steps[lesson.i].section === "Air and leaves" && !lesson.playing), "reopening didn't pick up where the student left off");
+  await t.click("#lesson .sheet-close");
+  // The check endpoint refuses empty answers.
+  const bad = await t.evaluate(() => fetch("/api/lesson", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "check", question: "q", expect: "e", response: "" }) }).then((r) => r.status));
+  check(bad === 400, "an empty check answer wasn't refused");
+  await t.close();
+});
+
 await step("natural voice: lesson lines are fetched as audio (fake Azure), with the device voice as a choice", async () => {
   const v = await newPage();
   const before = stack.voiceCalls.length;

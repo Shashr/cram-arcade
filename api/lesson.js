@@ -136,6 +136,16 @@ const STEP = {
     say: { type: "string", description: "What the teacher says out loud while writing or drawing this step: 1-3 friendly, simple sentences (under 40 words) about exactly what is appearing on the board right now. Explain it the way you would to a friend, with everyday words." },
     clear: { type: "boolean", description: "true to wipe the board before this step and start a new page (about every 3-4 steps, when moving to a new idea)." },
     board: { type: "array", items: BOARD_ITEM, description: "0-2 things to write or draw on the board in this step." },
+    section: { type: "string", description: "Only on the FIRST step of each section of the lesson: a short name for the section (2-5 words), shown in the lesson outline. A lesson has 3-6 sections." },
+    check: {
+      type: "object",
+      description: "Only on the LAST step of a section that taught something important (2-3 per lesson, never on the first section): a question the student answers in their own words before you go on.",
+      properties: {
+        question: { type: "string", description: "An open question that shows real understanding, like 'In your own words, why does the current reverse every half turn?' Not a yes/no or a definition to recite." },
+        expect: { type: "string", description: "What a good answer includes, in 1-2 sentences, for grading." },
+      },
+      required: ["question", "expect"],
+    },
   },
   required: ["say", "board"],
 };
@@ -157,6 +167,7 @@ const LESSON_TOOL = {
         description: "6-10 flashcards of the key terms and facts from the lesson.",
         items: { type: "object", properties: { front: { type: "string" }, back: { type: "string" } }, required: ["front", "back"] },
       },
+      takeaways: { type: "array", items: { type: "string" }, description: "The 2-4 big ideas to remember, one short sentence each." },
       quiz: {
         type: "array",
         description: "4 check-your-understanding questions about the lesson.",
@@ -172,7 +183,7 @@ const LESSON_TOOL = {
         },
       },
     },
-    required: ["plan", "title", "steps", "cards", "quiz"],
+    required: ["plan", "title", "steps", "takeaways", "cards", "quiz"],
   },
 };
 
@@ -185,6 +196,21 @@ const ANSWER_TOOL = {
       steps: { type: "array", items: STEP, description: "2-4 steps. The first step should clear the board and write the student's question as a title." },
     },
     required: ["steps"],
+  },
+};
+
+const GRADE_TOOL = {
+  name: "grade",
+  description: "Grade the student's answer to an understanding check.",
+  input_schema: {
+    type: "object",
+    properties: {
+      verdict: { type: "string", enum: ["got_it", "partly", "not_yet"], description: "got_it: the key idea is there, even if worded loosely. partly: on the right track but missing or mixing up something important. not_yet: wrong, off-topic, empty or 'I don't know'." },
+      feedback: { type: "string", description: "1-3 short sentences spoken to the student. Say what they got right using their own words, then the one thing to fix. Warm and specific, never 'Great job!' on its own." },
+      review: { type: "string", description: "If not got_it: the idea to review, in 2-6 words. Otherwise empty." },
+      steps: { type: "array", items: STEP, description: "Only if not got_it: 1-3 whiteboard steps that explain the missing idea a different way than the lesson did (a new analogy or drawing). The first step clears the board. Otherwise empty." },
+    },
+    required: ["verdict", "feedback", "review", "steps"],
   },
 };
 
@@ -245,7 +271,24 @@ HOW TO DRAW WELL (sketch)
 Keep everything accurate and appropriate for a school classroom. If a request isn't something a
 teacher would teach, politely teach the closest school topic instead.`;
 
-function lessonPrompt(text, fileCount) {
+// What the student picked before the lesson (all optional).
+const LEVELS = {
+  basics: "The student is new to this. Assume no background, go slowly and define every term.",
+  intermediate: "The student knows the basics. Move briskly through them and spend most of the lesson on how and why.",
+  advanced: "The student wants depth. Skip the basics, go into the reasons, edge cases and the harder maths.",
+};
+const STYLES = {
+  examples: "Teach through simple, concrete examples: show an example before each rule.",
+  exam: "They are preparing for a test: point out what tests usually ask, common mistakes, and work a typical exam-style question.",
+  steps: "Break everything into small numbered steps and never skip one.",
+};
+export function cleanPrefs(raw) {
+  const level = LEVELS[raw?.level] ? raw.level : "";
+  const style = (Array.isArray(raw?.style) ? raw.style : []).filter((x) => STYLES[x]).slice(0, 3);
+  return { level, style: [...new Set(style)] };
+}
+
+function lessonPrompt(text, fileCount, prefs = { level: "", style: [] }) {
   const source = fileCount
     ? `The student attached ${fileCount === 1 ? "a file" : `${fileCount} files`} (notes, a handout, slides or photos)${text ? " and wrote the text below" : ""}.
 Teach the main ideas in the material. Use its facts and examples.`
@@ -253,14 +296,35 @@ Teach the main ideas in the material. Use its facts and examples.`
   return `${TEACHER}
 
 ${source}
-First write the plan, then make a lesson of 12-22 steps that teaches all of it, plus flashcards and 4 check questions.
-Start with a step that writes the title and says what they'll learn. End with a step that sums up the 2-3 big ideas.
+${[prefs.level && LEVELS[prefs.level], ...prefs.style.map((x) => STYLES[x])].filter(Boolean).map((x) => `${x}\n`).join("")}First write the plan, then make a lesson of 12-22 steps that teaches all of it, plus takeaways, flashcards and 4 multiple-choice questions.
+Group the steps into 3-6 sections and name each one on its first step (section). Start with a step that writes the
+title and says what they'll learn. After 2-3 of the important sections, add a check to the section's last step so the
+student explains the idea in their own words before you move on. End with a step that sums up the 2-3 big ideas.
 Save it with the lesson tool.${text ? `
 
 Student input:
 """
 ${text}
 """` : ""}`;
+}
+
+function gradePrompt(question, expect, response, context) {
+  return `${TEACHER}
+
+You are in the middle of this lesson:
+"""
+${context}
+"""
+
+You stopped to check understanding. You asked: "${question}"
+A good answer includes: ${expect}
+The student answered (their own words, maybe typed fast or spoken, so ignore spelling):
+"""
+${response}
+"""
+
+Grade it fairly: judge the idea, not the wording. Don't say they understood if the key idea is missing.
+If they didn't get it, explain the missing idea again in a different way than before. Save it with the grade tool.`;
 }
 
 function answerPrompt(question, context) {
@@ -274,6 +338,8 @@ ${context}
 The student asks: "${question}"
 
 Answer it in 2-4 whiteboard steps, with a sketch if the answer is about something you can draw. If the question is unclear, answer the most likely meaning.
+The lesson above ends with where the student is right now: connect your answer to that when it helps.
+If it follows up an earlier question (shown in the lesson as "Student asked"), build on that answer instead of starting over.
 If it's off-topic but school-related, answer briefly and connect it back. Save it with the answer tool.`;
 }
 
@@ -395,11 +461,18 @@ function cleanShape(raw) {
 }
 
 export function cleanSteps(raw, maxSteps) {
-  const steps = (Array.isArray(raw) ? raw : []).slice(0, maxSteps).map((s) => ({
-    say: str(s?.say, 420),
-    clear: Boolean(s?.clear),
-    board: (Array.isArray(s?.board) ? s.board : []).slice(0, 2).map(cleanItem).filter(Boolean),
-  })).filter((s) => s.say);
+  const steps = (Array.isArray(raw) ? raw : []).slice(0, maxSteps).map((s) => {
+    const step = {
+      say: str(s?.say, 420),
+      clear: Boolean(s?.clear),
+      board: (Array.isArray(s?.board) ? s.board : []).slice(0, 2).map(cleanItem).filter(Boolean),
+    };
+    const section = str(s?.section, 48);
+    if (section) step.section = section;
+    const q = str(s?.check?.question, 240), expect = str(s?.check?.expect, 300);
+    if (q && expect) step.check = { question: q, expect };
+    return step;
+  }).filter((s) => s.say);
   return mergeRedraws(steps);
 }
 
@@ -461,7 +534,13 @@ export function parseLesson(data) {
     .map((q) => ({ question: str(q.question, 240), options: q.options.map((o) => str(o, 120)), answer: q.answer, explanation: str(q.explanation, 300) }))
     .slice(0, 6);
   if (cards.length < 4) throw new Error("Not enough flashcards"); // the games need at least 4
-  return { title: str(data.title, 80) || "Lesson", steps, cards, quiz };
+  // The first step always starts a section, so the outline has somewhere to begin.
+  if (!steps[0].section && steps.some((s) => s.section)) steps[0].section = "Introduction";
+  // At most 3 checks, never on the very first steps.
+  let checks = 0;
+  steps.forEach((s, i) => { if (s.check && (i < 2 || ++checks > 3)) delete s.check; });
+  const takeaways = list(data.takeaways, 4, 200);
+  return { title: str(data.title, 80) || "Lesson", steps, takeaways, cards, quiz };
 }
 
 // ---------- Calling Claude ----------
@@ -554,6 +633,38 @@ export default async function handler(req, res) {
     return res.status(200).json({ steps: out.result, questionsLeft: u?.left ?? null });
   }
 
+  // ---- Grading an understanding check (counts as one question) ----
+  if (action === "check") {
+    const question = str(req.body?.question, 240), expect = str(req.body?.expect, 300);
+    const response = str(req.body?.response, MAX_QUESTION);
+    const context = String(req.body?.lesson || "").slice(0, MAX_CONTEXT);
+    if (!question || !expect) return res.status(400).json({ error: "That check is missing its question." });
+    if (!response) return res.status(400).json({ error: "Type or say your answer first." });
+    const qWho = questionsWho(who);
+    const worst = costMicro((Math.ceil((context.length + response.length) / 3) + PROMPT_TOKENS) * ATTEMPTS, ANSWER_OUTPUT_TOKENS * ATTEMPTS);
+    const r = await reserve(qWho, ip, worst, QUESTIONS).catch((err) => { console.error(err); return { reason: "site" }; });
+    if (!r.ticket) return res.status(429).json({ error: QUESTION_MESSAGES[r.reason](qWho), outOfQuestions: true });
+    let out = { result: null, spent: 0 };
+    const parseGrade = (input) => {
+      const verdict = ["got_it", "partly", "not_yet"].includes(input?.verdict) ? input.verdict : null;
+      const feedback = str(input?.feedback, 400);
+      if (!verdict || !feedback) throw new Error("Bad grade");
+      const steps = verdict === "got_it" ? [] : pageBreaks(cleanSteps(input?.steps, 3));
+      return { verdict, feedback, review: verdict === "got_it" ? "" : str(input?.review, 60), steps };
+    };
+    try {
+      out = await askClaude(headers, {
+        max_tokens: ANSWER_OUTPUT_TOKENS,
+        messages: [{ role: "user", content: gradePrompt(question, expect, response, context) }],
+        tools: [GRADE_TOOL],
+      }, "grade", parseGrade);
+    } catch (err) { console.error(err); }
+    await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
+    const u = await usageFor(qWho).catch(() => null);
+    if (!out.result) return res.status(502).json({ error: "The teacher couldn't check that answer. Try again, or skip it. (It didn't count.)" });
+    return res.status(200).json({ ...out.result, questionsLeft: u?.left ?? null });
+  }
+
   // ---- Start a lesson ----
   if (action !== "start") return res.status(400).json({ error: "Unknown action." });
   const text = String(req.body?.text || "").trim();
@@ -574,7 +685,8 @@ export default async function handler(req, res) {
     return res.status(429).json({ error: LIMIT_MESSAGES[r.reason](who), ...(u || {}) });
   }
 
-  const messages = [{ role: "user", content: [...blocks, { type: "text", text: lessonPrompt(text, blocks.length) }] }];
+  const prefs = cleanPrefs(req.body?.prefs);
+  const messages = [{ role: "user", content: [...blocks, { type: "text", text: lessonPrompt(text, blocks.length, prefs) }] }];
   let out = { result: null, spent: 0 };
   let setsUsed = 1;
   let provider = "claude";

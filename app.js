@@ -253,6 +253,9 @@ function goPage(name, { fromHash = false } = {}) {
   }
   if (name === "home") renderHome();
   if (name === "learn" || name === "create") renderFormNote();
+  // On Learn the big box is for notes; the topic has its own line.
+  $("source-label").textContent = name === "learn" ? "Paste your notes" : "Paste your notes, type a topic, or attach a file";
+  source.placeholder = name === "learn" ? "Optional. Paste a page of class notes, a study guide or a textbook section." : "Ohm's law and series vs parallel circuits, or paste a page of class notes";
   if (name === "learn") renderLessonsList();
   if (name === "library") renderSaved();
   if (!fromHash && location.hash.slice(1) !== name) history.pushState(null, "", `#${name}`);
@@ -4470,7 +4473,7 @@ $("make-form").addEventListener("submit", async (e) => {
    (speechSynthesis, nothing is sent anywhere), and captions always show the words.
    The lesson is saved as a study set (its flashcards and check questions), so it can be
    replayed and played as games without using AI again. */
-const lesson = { data: null, i: -1, playing: false, voiceOn: true, token: 0, finished: false, check: null };
+const lesson = { data: null, i: -1, playing: false, voiceOn: true, token: 0, finished: false, results: new Map(), quizWrong: [], quizDone: false };
 const lessonEl = $("lesson");
 const board = $("board");
 const synth = "speechSynthesis" in window ? window.speechSynthesis : null;
@@ -4600,6 +4603,31 @@ function stopVoice() {
   $("teacher").classList.remove("talking");
 }
 
+// ----- What the teacher is doing, shown in words beside the robot -----
+// "speaking" is only shown once sound is actually playing, so the robot never looks like
+// it's talking while audio is loading or has failed.
+const TEACHER_STATES = {
+  speaking: "Speaking",
+  voice: "Getting the voice ready…",
+  reading: "Voice off",
+  noaudio: "Audio isn't working, captions only",
+  thinking: "Thinking…",
+  listening: "Listening…",
+  paused: "Paused",
+  turn: "Your turn",
+  done: "Lesson complete",
+};
+function setTeacher(state) {
+  const bar = $("teacher-bar");
+  bar.dataset.state = state;
+  $("teacher-state").textContent = TEACHER_STATES[state] || "";
+  $("teacher").classList.toggle("talking", state === "speaking");
+}
+const waitMs = (ms) => new Promise((r) => setTimeout(r, ms));
+// Counts lines in a row where the device voice never made a sound. After 2, the lesson stops
+// trying it for this visit and says so, instead of pretending.
+const audioHealth = { deviceSilent: 0 };
+
 // The device's voices, most natural first.
 function deviceVoices() {
   if (!synth) return [];
@@ -4617,19 +4645,23 @@ function pickVoice() {
   }
   return voices[0] || null;
 }
-function speakDevice(text, token) {
+function speakDevice(text, token, onStart) {
   const sentences = text.match(/[^.!?]+[.!?]+["')\]]*|[^.!?]+$/g)?.map((x) => x.trim()).filter(Boolean) || [text];
   const v = pickVoice();
   return new Promise((resolve) => {
-    let n = 0;
+    let n = 0, started = false, done = false;
+    const finish = (result) => { if (!done) { done = true; resolve(result); } };
+    // Nothing heard within 3 seconds: this device's voice isn't working.
+    setTimeout(() => { if (!started && !done) { synth.cancel(); finish("silent"); } }, 3000);
     const next = () => {
-      if (token !== lesson.token || n >= sentences.length) { resolve(); return; }
+      if (token !== lesson.token || n >= sentences.length) { finish(started ? "ok" : "silent"); return; }
       const line = sentences[n++];
       const u = new SpeechSynthesisUtterance(line);
       if (v) u.voice = v;
       // A little life: questions go up, exclamations are brighter, and the pace varies a bit.
       u.pitch = /\?$/.test(line) ? 1.14 : /!$/.test(line) ? 1.1 : 1 + ((n % 3) - 1) * 0.04;
       u.rate = 1 + ((n % 2) ? 0.03 : -0.02);
+      u.onstart = () => { if (!started) { started = true; onStart?.(); } };
       u.onend = () => setTimeout(next, 160);
       u.onerror = () => setTimeout(next, 0);
       synth.speak(u);
@@ -4640,57 +4672,69 @@ function speakDevice(text, token) {
 }
 
 // Says the words out loud (or waits as long as reading them takes), then resolves.
-async function sayAloud(text, token, upcoming) {
+// The teacher's status follows what is really happening: loading, speaking, or no audio.
+async function sayAloud(text, token, upcoming, { keepState = false } = {}) {
   const words = text.split(/\s+/).length;
   const readTime = Math.max(2600, words * 360);
-  const teacher = $("teacher");
-  if (!lesson.voiceOn || (!synth && !localVoiceOn() && !(await cloudVoiceOn()))) { await new Promise((r) => setTimeout(r, readTime)); return; }
-  teacher.classList.add("talking");
+  const began = Date.now();
+  const here = () => token === lesson.token;
+  // keepState: the status stays as it is (like "Your turn"); only the mouth moves while it talks.
+  const show = (state) => { if (!here()) return; if (keepState) $("teacher").classList.toggle("talking", state === "speaking"); else setTeacher(state); };
+  // Muted halfway through a line, or the audio failed: still leave time to read the caption.
+  const rest = async () => { const left = readTime - (Date.now() - began); if (left > 0 && here()) await waitMs(left); };
+  if (!lesson.voiceOn) { show("reading"); await waitMs(readTime); return; }
+  const deviceOk = synth && audioHealth.deviceSilent < 2;
+  if (!deviceOk && !localVoiceOn() && !(await cloudVoiceOn())) { show("noaudio"); await waitMs(readTime); return; }
+  show("voice");
+  const playClip = (url) => new Promise((resolve) => {
+    const audio = voiceState.player || new Audio();
+    audio.src = url;
+    voiceState.audio = audio;
+    audio.onplaying = () => show("speaking");
+    audio.onended = () => resolve("ok");
+    audio.onerror = () => resolve("error");
+    audio.onpause = () => resolve("ok");
+    audio.play().catch(() => resolve("error"));
+  });
+  let result = "error";
   try {
     if (localVoiceOn()) {
       try {
         const url = await localClip(text);
         if (upcoming) localClip(upcoming).catch(() => {}); // make the next line while this one plays
-        if (token !== lesson.token) return;
-        await new Promise((resolve) => {
-          const audio = voiceState.player || new Audio();
-          audio.src = url;
-          voiceState.audio = audio;
-          audio.onended = resolve;
-          audio.onerror = resolve;
-          audio.onpause = resolve;
-          audio.play().catch(resolve);
-        });
-        return;
-      } catch { /* localVoiceFail already switched to the device voice */ }
-      if (token !== lesson.token) return;
+        if (!here()) return;
+        result = await playClip(url);
+      } catch { /* localVoiceFail already switched to another voice */ }
+      if (!here()) return;
     }
-    if (await cloudVoiceOn()) {
+    if (result !== "ok" && await cloudVoiceOn()) {
       try {
         const url = await cloudClip(text);
         if (upcoming) cloudClip(upcoming).catch(() => {}); // fetch the next line while this one plays
-        if (token !== lesson.token) return;
-        await new Promise((resolve) => {
-          const audio = voiceState.player || new Audio();
-          audio.src = url;
-          voiceState.audio = audio;
-          audio.onended = resolve;
-          audio.onerror = resolve;
-          audio.onpause = resolve;
-          audio.play().catch(resolve);
-        });
-        return;
-      } catch (err) {
+        if (!here()) return;
+        result = await playClip(url);
+        // One clip that won't play falls back for that line; two in a row, and the device voice takes over.
+        voiceState.playFails = result === "ok" ? 0 : (voiceState.playFails || 0) + 1;
+        if (voiceState.playFails >= 2) throw new Error("Playback failed");
+      } catch {
         voiceState.failed = true; // use the device voice for the rest of this visit
+        $("voice-note").textContent = "The natural voice isn't working right now, so your device's voice is reading.";
         renderVoicePicker();
       }
     }
-    if (!synth) { await new Promise((r) => setTimeout(r, readTime)); return; }
-    // Some browsers never fire "end"; never get stuck waiting.
-    await Promise.race([speakDevice(text, token), new Promise((r) => setTimeout(r, words * 650 + 5000))]);
+    if (result !== "ok" && here()) {
+      if (synth && audioHealth.deviceSilent < 2) {
+        show("voice");
+        result = await Promise.race([speakDevice(text, token, () => show("speaking")), waitMs(words * 650 + 5000).then(() => "ok")]);
+        audioHealth.deviceSilent = result === "silent" ? audioHealth.deviceSilent + 1 : 0;
+        if (audioHealth.deviceSilent >= 2) $("voice-note").textContent = "This device's voice isn't making any sound, so the lesson is showing captions only.";
+      }
+      if (result !== "ok") show("noaudio");
+    }
   } finally {
-    if (token === lesson.token) teacher.classList.remove("talking");
+    if (here()) $("teacher").classList.remove("talking");
   }
+  if (result !== "ok" || !lesson.voiceOn) await rest();
 }
 
 // The voice menu in the lesson: the natural voices (if the site has them), then the device's.
@@ -5726,18 +5770,31 @@ function drawItem(item, animate, delay) {
 }
 
 // Redraws the current board page up to step i; only step i is animated.
+// An "aside" is a step that isn't part of the planned lesson: the answer to a question, or a
+// second explanation after a check. Asides get their own page, so when they finish, the lesson
+// picks up on its own page again instead of drawing on top of the answer.
+const isAside = (s) => Boolean(s?.answer);
+function pageStart(steps, i) {
+  const aside = isAside(steps[i]);
+  let k = i;
+  if (aside) { while (k > 0 && isAside(steps[k - 1]) && !steps[k].clear) k--; return k; }
+  while (k > 0 && !(steps[k].clear && !isAside(steps[k]))) k--;
+  return k;
+}
 function drawBoard(i, animateLast) {
   const steps = lesson.data.steps;
-  let start = i;
-  while (start > 0 && !steps[start].clear) start--;
-  if (steps[i].clear && animateLast && board.childElementCount) {
+  const start = pageStart(steps, i);
+  const aside = isAside(steps[i]);
+  const changedPage = i === start || aside !== isAside(steps[i - 1]);
+  if (changedPage && animateLast && board.childElementCount) {
     board.classList.add("wipe");
     setTimeout(() => board.classList.remove("wipe"), 450);
   }
   board.replaceChildren();
   let total = 0;
   for (let k = start; k <= i; k++) {
-    lesson.answering = Boolean(steps[k].answer);
+    if (isAside(steps[k]) !== aside) continue;
+    lesson.answering = isAside(steps[k]);
     // The drawing stays; the earlier words make room for this step's.
     if (steps[k].swap) board.querySelectorAll(":scope > :not(.b-sketch):not(.b-title)").forEach((n) => n.remove());
     let delay = 0;
@@ -5752,18 +5809,98 @@ function drawBoard(i, animateLast) {
   return total;
 }
 
+// ----- The outline: the lesson's real sections -----
+// Lessons name their sections (step.section). Lessons saved before that existed fall back to
+// their pages, named by the title written on each page.
+function lessonSections() {
+  const steps = lesson.data.steps;
+  const named = steps.some((s) => s.section && !isAside(s));
+  const out = [];
+  steps.forEach((s, i) => {
+    if (isAside(s)) return;
+    let name = null;
+    if (named) name = s.section || (i === 0 ? "Introduction" : null);
+    else if (i === 0 || s.clear) name = s.board.find((b) => b.kind === "title")?.text || (i === 0 ? "Introduction" : `Part ${out.length + 1}`);
+    if (name) out.push({ title: name, start: i });
+  });
+  out.forEach((sec, k) => {
+    sec.end = (out[k + 1]?.start ?? steps.length) - 1;
+    sec.checks = steps.slice(sec.start, sec.end + 1).filter((s) => s.check).map((s) => lesson.results.get(s.check.question));
+  });
+  return out;
+}
+function sectionAt(sections, i) {
+  let at = 0;
+  sections.forEach((sec, k) => { if (sec.start <= i) at = k; });
+  return at;
+}
+function renderOutline() {
+  const sections = lessonSections();
+  const list = $("outline-list");
+  const now = lesson.finished ? sections.length : sectionAt(sections, lesson.i);
+  list.replaceChildren(...sections.map((sec, k) => {
+    const li = el("li", `outline-item ${k < now ? "done" : k === now ? "current" : "next"}`);
+    const b = el("button", "outline-btn");
+    b.type = "button";
+    if (k === now) b.setAttribute("aria-current", "step");
+    b.append(el("span", "outline-mark"), el("span", "outline-name", sec.title));
+    const graded = sec.checks.filter(Boolean);
+    if (graded.length) {
+      const worst = graded.some((r) => r.verdict === "not_yet") ? "not_yet" : graded.some((r) => r.verdict === "partly") ? "partly" : graded.every((r) => r.verdict === "got_it") ? "got_it" : "skipped";
+      b.append(el("span", `outline-check v-${worst}`, CHECK_WORDS[worst]));
+    }
+    b.addEventListener("click", () => {
+      closeCheck();
+      lesson.token++; stopVoice();
+      if (lesson.finished) lesson.finished = false;
+      setPlaying(true);
+      goToStep(sec.start);
+      if (matchMedia("(max-width: 900px)").matches) toggleOutline(false);
+    });
+    li.append(b);
+    return li;
+  }));
+  // A final entry for the end of the lesson.
+  const end = el("li", `outline-item ${lesson.finished ? "current" : "next"}`);
+  const eb = el("button", "outline-btn");
+  eb.type = "button";
+  if (lesson.finished) eb.setAttribute("aria-current", "step");
+  eb.append(el("span", "outline-mark"), el("span", "outline-name", "Summary and quiz"));
+  eb.addEventListener("click", () => { closeCheck(); showLessonCheck(); if (matchMedia("(max-width: 900px)").matches) toggleOutline(false); });
+  end.append(eb);
+  list.append(end);
+  // Progress through the planned steps (questions don't count).
+  const planned = lesson.data.steps.filter((s) => !isAside(s));
+  const done = lesson.finished ? planned.length : lesson.data.steps.slice(0, lesson.i + 1).filter((s) => !isAside(s)).length;
+  $("lesson-meter-fill").style.width = `${Math.round((done / Math.max(1, planned.length)) * 100)}%`;
+  $("lesson-progress").textContent = lesson.finished ? "Done" : `Part ${Math.min(now + 1, sections.length)} of ${sections.length}`;
+  const step = lesson.data.steps[lesson.i];
+  $("teacher-where").textContent = lesson.finished ? "" : step?.recap ? "Explaining it another way" : isAside(step) ? "Answering your question" : sections[now]?.title || "";
+  $("lesson-back").hidden = lesson.finished || !isAside(step);
+}
+function toggleOutline(open) {
+  const on = open ?? lessonEl.dataset.outline !== "open";
+  lessonEl.dataset.outline = on ? "open" : "closed";
+  $("outline-toggle").setAttribute("aria-expanded", String(on));
+}
+$("outline-toggle").addEventListener("click", () => toggleOutline());
+
 async function goToStep(i) {
   const steps = lesson.data.steps;
   if (i < 0) i = 0;
   if (i >= steps.length) { showLessonCheck(); return; }
   const token = ++lesson.token;
   stopVoice();
+  const leavingAside = isAside(steps[lesson.i]) && !isAside(steps[i]);
   lesson.i = i;
   lesson.finished = false;
-  $("lesson-progress").textContent = `Step ${i + 1} of ${steps.length}`;
+  rememberPlace();
   $("lesson-caption").textContent = steps[i].say;
   $("lesson-prev").disabled = i === 0;
   $("lesson-next").disabled = false;
+  renderOutline();
+  if (leavingAside) setStatus("Back to the lesson.");
+  if (!lesson.playing) setTeacher("paused");
   // Pace the drawing to the narration: stretch it so the board fills in while the teacher
   // talks, instead of finishing in a second and leaving the voice talking to a still board.
   const animate = !reducedMotion();
@@ -5776,15 +5913,24 @@ async function goToStep(i) {
   }
   lesson.pace = 1;
   if (!lesson.playing) return;
-  await Promise.all([sayAloud(steps[i].say, token, steps[i + 1]?.say), new Promise((r) => setTimeout(r, drawMs))]);
+  await Promise.all([sayAloud(steps[i].say, token, steps[i + 1]?.say), waitMs(drawMs)]);
   if (token !== lesson.token || !lesson.playing || !lessonEl.open) return;
+  // A check at the end of a section: stop and let the student explain it.
+  if (steps[i].check && !lesson.results.has(steps[i].check.question)) { openCheck(i); return; }
   setTimeout(() => { if (token === lesson.token && lesson.playing && lessonEl.open) goToStep(i + 1); }, 700);
 }
 
 function setPlaying(on) {
   lesson.playing = on;
+  const btn = $("lesson-play");
+  btn.classList.toggle("is-playing", on);
   $("lesson-play-label").textContent = on ? "Pause" : lesson.finished ? "Watch again" : "Play";
-  if (!on) { lesson.token++; stopVoice(); }
+  if (!on) { lesson.token++; stopVoice(); setTeacher(lesson.finished ? "done" : "paused"); }
+}
+function setStatus(text, error = false) {
+  const status = $("lesson-status");
+  status.className = error ? "status error" : "status";
+  status.textContent = text;
 }
 
 // Same page-break rule as the server (api/lesson.js), for lessons saved before it existed.
@@ -5807,134 +5953,382 @@ function addPageBreaks(steps) {
   return steps;
 }
 
+// ----- Picking up where you left off -----
+// Remembers the last step (counting planned steps only) of up to 20 lessons, on this device.
+const PLACE_KEY = "cram-lesson-place";
+function places() { try { return JSON.parse(safeGet(PLACE_KEY) || "{}") || {}; } catch { return {}; } }
+function rememberPlace() {
+  if (!lesson.data) return;
+  const all = places();
+  const n = lesson.data.steps.slice(0, lesson.i + 1).filter((s) => !isAside(s)).length - 1;
+  delete all[lesson.data.title];
+  if (n > 0 && !lesson.finished) all[lesson.data.title] = n;
+  const keep = Object.entries(all).slice(-20);
+  safeSet(PLACE_KEY, JSON.stringify(Object.fromEntries(keep)));
+}
+
 function openLesson(data) {
   lesson.data = { ...data, steps: addPageBreaks(data.steps.map((s) => ({ ...s }))) };
-  lesson.check = null;
+  lesson.results = new Map();
+  lesson.quizWrong = [];
+  lesson.i = -1;
+  lesson.finished = false;
+  closeCheck();
   $("lesson-title").textContent = data.title;
-  $("lesson-status").textContent = "";
+  setStatus("");
   $("lesson-question").value = "";
   board.replaceChildren();
+  toggleOutline(!matchMedia("(max-width: 900px)").matches);
   if (!lessonEl.open) lessonEl.showModal();
   renderVoicePicker();
+  // Came back to an unfinished lesson: start at the beginning of the section you were in.
+  const saved = places()[data.title];
+  if (saved > 0 && saved < lesson.data.steps.length - 1) {
+    const sections = lessonSections();
+    const from = sections[sectionAt(sections, saved)].start;
+    setPlaying(false);
+    goToStep(from);
+    setStatus(from > 0 ? "Welcome back. Press Play to pick up this section, or choose another one." : "");
+    return;
+  }
   setPlaying(true);
   goToStep(0);
 }
 
-// ----- The check at the end: the lesson's questions, for tickets -----
+// ----- Understanding checks: the student explains it in their own words -----
+const CHECK_WORDS = { got_it: "Got it", partly: "Partly", not_yet: "Review", skipped: "Skipped", unchecked: "Not graded" };
+let checkAt = -1;
+function openCheck(i) {
+  const check = lesson.data.steps[i].check;
+  checkAt = i;
+  lesson.playing = false;
+  $("lesson-play").classList.remove("is-playing");
+  $("lesson-play-label").textContent = "Play";
+  const card = $("check-card");
+  card.hidden = false;
+  card.dataset.state = "ask";
+  $("lesson-ask").hidden = true;
+  $("check-question").textContent = check.question;
+  $("check-answer").value = "";
+  $("check-answer").disabled = false;
+  $("check-result").hidden = true;
+  $("check-submit").hidden = false;
+  $("check-submit").disabled = false;
+  $("check-skip").hidden = false;
+  $("check-go").hidden = true;
+  $("check-cost").textContent = "Checking your answer uses one of your teacher questions for today.";
+  $("lesson-caption").textContent = check.question;
+  setTeacher("turn");
+  const token = ++lesson.token;
+  if (lesson.voiceOn) sayAloud(check.question, token, null, { keepState: true });
+  $("check-answer").focus({ preventScroll: true });
+}
+function closeCheck() {
+  checkAt = -1;
+  $("check-card").hidden = true;
+  $("lesson-ask").hidden = false;
+}
+function recordCheck(i, result) {
+  const step = lesson.data.steps[i];
+  lesson.results.set(step.check.question, { question: step.check.question, ...result });
+  renderOutline();
+}
+function continueAfterCheck() {
+  const i = checkAt;
+  closeCheck();
+  lesson.token++; stopVoice();
+  setPlaying(true);
+  goToStep(i + 1);
+}
+$("check-skip").addEventListener("click", () => {
+  if (checkAt < 0) return;
+  recordCheck(checkAt, { verdict: "skipped" });
+  continueAfterCheck();
+});
+$("check-go").addEventListener("click", () => {
+  if (checkAt < 0) return;
+  // Plays on from the step after the check: the second explanation, if there is one, was put there.
+  continueAfterCheck();
+});
+$("check-answer").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("check-card").requestSubmit(); }
+});
+$("check-card").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const i = checkAt;
+  if (i < 0) return;
+  const step = lesson.data.steps[i];
+  const response = $("check-answer").value.trim();
+  if (!response) { setStatus("Type or say your answer first, or press Skip.", true); $("check-answer").focus(); return; }
+  setStatus("");
+  $("check-submit").disabled = true;
+  $("check-answer").disabled = true;
+  lesson.token++; stopVoice();
+  setTeacher("thinking");
+  $("lesson-caption").textContent = "Reading your answer…";
+  const result = $("check-result");
+  try {
+    const res = await fetch(API + "/api/lesson", {
+      method: "POST", headers: aiHeaders(true),
+      body: JSON.stringify({ action: "check", question: step.check.question, expect: step.check.expect, response, lesson: lessonContext(), device: DEVICE_ID }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (checkAt !== i) return; // the student moved on while it was grading
+    if (res.status === 429 && data.outOfQuestions) {
+      // No questions left: show what a good answer includes, without pretending to grade it.
+      recordCheck(i, { verdict: "unchecked", response });
+      result.replaceChildren(el("p", "check-verdict v-unchecked", "Not graded"), el("p", "check-feedback", `${data.error} Here's what a good answer includes: ${step.check.expect}`));
+      result.hidden = false;
+      $("lesson-caption").textContent = `A good answer includes: ${step.check.expect}`;
+      setTeacher("turn");
+      $("check-submit").hidden = true; $("check-skip").hidden = true; $("check-go").hidden = false;
+      $("check-cost").textContent = "";
+      $("check-go").focus();
+      return;
+    }
+    if (!res.ok) throw new Error(data.error || "The teacher couldn't check that answer. Try again, or skip it.");
+    recordCheck(i, { verdict: data.verdict, review: data.review, response });
+    if (data.questionsLeft != null) $("check-cost").textContent = `${data.questionsLeft} teacher questions left today.`;
+    result.replaceChildren(el("p", `check-verdict v-${data.verdict}`, data.verdict === "got_it" ? "You've got it" : data.verdict === "partly" ? "Partly there" : "Not yet"), el("p", "check-feedback", data.feedback));
+    result.hidden = false;
+    $("check-submit").hidden = true; $("check-skip").hidden = true;
+    $("lesson-caption").textContent = data.feedback;
+    if (data.verdict === "got_it") { fx.play("good"); }
+    // Not there yet: the teacher explains it another way, right after this step.
+    const extra = (data.steps || []).map((s) => ({ ...s, answer: true, recap: true }));
+    $("check-card").dataset.extra = extra.length ? "yes" : "no";
+    if (extra.length) lesson.data.steps.splice(i + 1, 0, ...extra);
+    $("check-go").textContent = extra.length ? "Show me another way" : "Keep going";
+    $("check-go").hidden = false;
+    const token = ++lesson.token;
+    setTeacher("turn");
+    if (lesson.voiceOn) sayAloud(data.feedback, token, null, { keepState: true });
+    $("check-go").focus({ preventScroll: true });
+  } catch (err) {
+    if (checkAt !== i) return;
+    setTeacher("turn");
+    $("lesson-caption").textContent = step.check.question;
+    setStatus(err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection, then try again or skip." : err.message, true);
+    $("check-submit").disabled = false;
+    $("check-answer").disabled = false;
+  }
+});
+
+// ----- The end of the lesson: what was covered, what to review, and a quick quiz -----
+function lessonReview() {
+  const items = [];
+  for (const r of lesson.results.values()) {
+    if (r.verdict === "partly" || r.verdict === "not_yet") items.push(r.review || r.question);
+  }
+  for (const q of lesson.quizWrong) items.push(q);
+  return [...new Set(items)];
+}
+function renderReview(box) {
+  const review = lessonReview();
+  const checks = [...lesson.results.values()];
+  const graded = checks.filter((r) => ["got_it", "partly", "not_yet"].includes(r.verdict));
+  box.replaceChildren(el("h3", "end-h", "Worth reviewing"));
+  if (review.length) {
+    const ul = el("ul", "end-list review-list");
+    review.forEach((t) => ul.append(el("li", "", t)));
+    box.append(ul);
+  } else if (graded.length || lesson.quizDone) {
+    box.append(el("p", "end-p", "Nothing flagged. Everything you answered was right."));
+  } else {
+    box.append(el("p", "end-p", "Answer the quiz below and anything you miss shows up here."));
+  }
+}
 function showLessonCheck() {
+  closeCheck();
   setPlaying(false);
   lesson.finished = true;
+  rememberPlace();
+  setTeacher("done");
   $("lesson-next").disabled = true;
   $("lesson-play-label").textContent = "Watch again";
-  const quiz = lesson.data.quiz || [];
-  $("lesson-progress").textContent = "Check your understanding";
-  $("lesson-caption").textContent = quiz.length ? "Let's see what stuck. Pick the right answer for each question." : "That's the lesson! Save it as a study set to practise it.";
+  renderOutline();
+  const d = lesson.data;
+  const quiz = d.quiz || [];
+  lesson.quizWrong = [];
+  lesson.quizDone = !quiz.length;
+  $("lesson-caption").textContent = quiz.length ? "That's the lesson. Here's what we covered. Try the quiz to lock it in." : "That's the lesson. Here's what we covered.";
   board.replaceChildren();
-  const wrap = el("div", "lesson-check");
-  let right = 0, answered = 0;
-  quiz.forEach((q, qi) => {
-    const box = el("div", "check-q");
-    box.append(el("p", "check-text", `${qi + 1}. ${q.question}`));
-    const opts = el("div", "check-options");
-    q.options.forEach((opt, oi) => {
-      const b = el("button", "btn check-opt", opt);
-      b.type = "button";
-      b.addEventListener("click", () => {
-        opts.querySelectorAll("button").forEach((x, xi) => { x.disabled = true; if (xi === q.answer) x.classList.add("right"); });
-        answered++;
-        if (oi === q.answer) { right++; fx.play("good"); } else { b.classList.add("wrong"); fx.play("bad"); }
-        box.append(el("p", "check-why", q.explanation || ""));
-        logStudy();
-        if (answered === quiz.length) finishCheck();
+  const wrap = el("div", "lesson-end");
+  wrap.append(el("p", "end-kicker", "Lesson complete"), el("h2", "end-title", d.title));
+  const grid = el("div", "end-grid");
+  const covered = el("section", "end-box");
+  covered.append(el("h3", "end-h", "What you covered"));
+  const ul = el("ul", "end-list");
+  lessonSections().forEach((sec) => ul.append(el("li", "", sec.title)));
+  covered.append(ul);
+  grid.append(covered);
+  if (d.takeaways?.length) {
+    const take = el("section", "end-box");
+    take.append(el("h3", "end-h", "Remember"));
+    const tl = el("ul", "end-list takeaways");
+    d.takeaways.forEach((t) => tl.append(el("li", "", t)));
+    take.append(tl);
+    grid.append(take);
+  }
+  const checks = [...lesson.results.values()];
+  if (checks.length) {
+    const box = el("section", "end-box");
+    box.append(el("h3", "end-h", "Your answers"));
+    const cl = el("ul", "end-list check-list");
+    checks.forEach((r) => { const li = el("li", ""); li.append(el("span", `end-chip v-${r.verdict}`, CHECK_WORDS[r.verdict]), el("span", "", r.question)); cl.append(li); });
+    box.append(cl);
+    grid.append(box);
+  }
+  const reviewBox = el("section", "end-box end-review");
+  renderReview(reviewBox);
+  grid.append(reviewBox);
+  wrap.append(grid);
+
+  if (quiz.length) {
+    const qwrap = el("section", "lesson-check");
+    qwrap.append(el("h3", "end-h", "Quick quiz"));
+    let right = 0, answered = 0;
+    quiz.forEach((q, qi) => {
+      const box = el("div", "check-q");
+      box.append(el("p", "check-text", `${qi + 1}. ${q.question}`));
+      const opts = el("div", "check-options");
+      q.options.forEach((opt, oi) => {
+        const b = el("button", "btn check-opt", opt);
+        b.type = "button";
+        b.addEventListener("click", () => {
+          opts.querySelectorAll("button").forEach((x, xi) => { x.disabled = true; if (xi === q.answer) x.classList.add("right"); });
+          answered++;
+          if (oi === q.answer) { right++; fx.play("good"); } else { b.classList.add("wrong"); fx.play("bad"); lesson.quizWrong.push(q.question); }
+          box.append(el("p", "check-why", q.explanation || ""));
+          logStudy();
+          if (answered === quiz.length) { lesson.quizDone = true; finishCheck(); }
+          renderReview(reviewBox);
+        });
+        opts.append(b);
       });
-      opts.append(b);
+      box.append(opts);
+      qwrap.append(box);
     });
-    box.append(opts);
-    wrap.append(box);
-  });
+    wrap.append(qwrap);
+    function finishCheck() {
+      const won = award(10 + right * 10, `Lesson check: ${right} of ${quiz.length} right`, "lesson", { win: right === quiz.length });
+      $("lesson-caption").textContent = right === quiz.length
+        ? `Perfect, ${right} out of ${quiz.length}! You earned ${won} tickets.`
+        : `${right} out of ${quiz.length}. ${won ? `You earned ${won} tickets. ` : ""}Check what's worth reviewing, then try the boss battle to lock it in.`;
+      if (right === quiz.length) confetti(70);
+    }
+  }
+
   const actions = el("div", "check-actions");
+  const ask = el("button", "btn", "Ask a follow-up");
+  ask.type = "button";
+  ask.addEventListener("click", () => $("lesson-question").focus());
   const play = el("button", "btn btn-primary", "Play it as a boss battle");
   play.type = "button";
-  play.addEventListener("click", () => {
-    lessonEl.close();
-    $("tab-boss").click();
-    goStudy();
-  });
+  play.addEventListener("click", () => { lessonEl.close(); $("tab-boss").click(); goStudy(); });
   const cards = el("button", "btn", "Practise the flashcards");
   cards.type = "button";
-  cards.addEventListener("click", () => {
-    lessonEl.close();
-    $("tab-cards").click();
-    goStudy();
-  });
-  actions.append(play, cards);
+  cards.addEventListener("click", () => { lessonEl.close(); $("tab-cards").click(); goStudy(); });
+  actions.append(play, cards, ask);
   wrap.append(actions);
   board.append(wrap);
   board.scrollTop = 0;
-  function finishCheck() {
-    const won = award(10 + right * 10, `Lesson check: ${right} of ${quiz.length} right`, "lesson", { win: right === quiz.length });
-    $("lesson-caption").textContent = right === quiz.length
-      ? `Perfect, ${right} out of ${quiz.length}! You earned ${won} tickets.`
-      : `${right} out of ${quiz.length}. ${won ? `You earned ${won} tickets. ` : ""}Read the explanations, then try the boss battle to lock it in.`;
-    if (right === quiz.length) confetti(70);
-  }
-  if (!quiz.length) finishCheck();
+  if (!quiz.length) award(10, "Finished a lesson", "lesson");
 }
 
 // ----- Controls -----
 $("lesson-play").addEventListener("click", () => {
   if (!lesson.data) return;
   unlockAudio();
-    if (lesson.finished) { setPlaying(true); goToStep(0); return; }
+  if (checkAt >= 0) { $("check-answer").focus(); return; }
+  if (lesson.finished) { setStatus(""); setPlaying(true); goToStep(0); return; }
   if (lesson.playing) { setPlaying(false); return; }
+  setStatus("");
   setPlaying(true);
   goToStep(lesson.i < 0 ? 0 : lesson.i);
 });
-$("lesson-prev").addEventListener("click", () => { if (lesson.data) { const was = lesson.playing; lesson.token++; stopVoice(); lesson.playing = was; goToStep(Math.max(0, (lesson.finished ? lesson.data.steps.length : lesson.i) - 1)); } });
-$("lesson-next").addEventListener("click", () => { if (lesson.data && !lesson.finished) { lesson.token++; stopVoice(); goToStep(lesson.i + 1); } });
+$("lesson-prev").addEventListener("click", () => {
+  if (!lesson.data) return;
+  closeCheck();
+  const was = lesson.playing;
+  lesson.token++; stopVoice();
+  lesson.playing = was;
+  goToStep(Math.max(0, (lesson.finished ? lesson.data.steps.length : lesson.i) - 1));
+});
+$("lesson-next").addEventListener("click", () => {
+  if (!lesson.data || lesson.finished) return;
+  if (checkAt >= 0) { recordCheck(checkAt, { verdict: "skipped" }); continueAfterCheck(); return; }
+  lesson.token++; stopVoice();
+  goToStep(lesson.i + 1);
+});
+$("lesson-back").addEventListener("click", () => {
+  const steps = lesson.data.steps;
+  let k = lesson.i;
+  while (k < steps.length && isAside(steps[k])) k++;
+  lesson.token++; stopVoice();
+  setPlaying(true);
+  goToStep(k);
+});
 function renderVoiceToggle() {
   const b = $("lesson-voice");
-  b.setAttribute("aria-pressed", String(lesson.voiceOn));
-  b.textContent = lesson.voiceOn ? "Voice on" : "Voice off";
-
+  b.setAttribute("aria-pressed", String(!lesson.voiceOn));
+  b.setAttribute("aria-label", lesson.voiceOn ? "Mute the teacher" : "Unmute the teacher");
+  b.title = lesson.voiceOn ? "Mute" : "Unmute";
 }
 $("lesson-voice").addEventListener("click", () => {
   lesson.voiceOn = !lesson.voiceOn;
   safeSet("cram-lesson-voice", lesson.voiceOn ? "on" : "off");
   renderVoiceToggle();
-  if (!lesson.voiceOn) stopVoice();
+  unlockAudio();
+  if (!lesson.voiceOn) { stopVoice(); if (lesson.playing) setTeacher("reading"); }
+  else if (lesson.playing && lesson.data && !lesson.finished) { lesson.token++; stopVoice(); goToStep(lesson.i); }
 });
 renderVoiceToggle();
 lessonEl.querySelector("[data-close]").addEventListener("click", () => lessonEl.close());
-lessonEl.addEventListener("close", () => { setPlaying(false); });
+lessonEl.addEventListener("close", () => { setPlaying(false); closeCheck(); $("voice-menu").open = false; });
+document.addEventListener("click", (e) => { const m = $("voice-menu"); if (m.open && !m.contains(e.target)) m.open = false; });
 lessonEl.addEventListener("keydown", (e) => {
-  if (e.target.matches("input, textarea")) return;
+  if (e.target.matches("input, textarea, select")) return;
   if (e.key === " " || e.key === "k") { e.preventDefault(); $("lesson-play").click(); }
   if (e.key === "ArrowRight") $("lesson-next").click();
   if (e.key === "ArrowLeft") $("lesson-prev").click();
 });
 
 // ----- Asking a question (typed or spoken) -----
+// The whole lesson so far, ending with where the student is now, so the answer can build on it.
 function lessonContext() {
   const d = lesson.data;
   const lines = [`Lesson: ${d.title}`];
-  for (const s of d.steps) {
+  const upTo = lesson.finished ? d.steps.length - 1 : Math.max(0, lesson.i);
+  d.steps.forEach((s, k) => {
     const board = s.board.map((b) => b.text || (b.items || []).join("; ") || (b.nodes || []).map((n) => n.label).join(" -> ") || (b.left ? `${b.left.title} vs ${b.right.title}` : "")).filter(Boolean).join(" | ");
-    lines.push(`- Said: ${s.say}${board ? ` [Board: ${board}]` : ""}`);
-  }
-  return lines.join("\n").slice(-5800);
+    if (s.asked) lines.push(`Student asked: ${s.asked}`);
+    lines.push(`- ${isAside(s) ? "Answered" : "Said"}: ${s.say}${board ? ` [Board: ${board}]` : ""}${k > upTo ? " (not taught yet)" : ""}`);
+  });
+  const now = d.steps[upTo];
+  const where = lesson.finished ? "The lesson is finished; the student is reviewing." : `The student is at: "${now?.say || ""}"`;
+  return (lines.join("\n").slice(-(5800 - where.length - 20))) + `\nWHERE THEY ARE NOW: ${where}`;
 }
+$("lesson-question").addEventListener("keydown", (e) => {
+  // Enter sends (the form does that), Escape clears.
+  if (e.key === "Escape" && e.target.value) { e.preventDefault(); e.stopPropagation(); e.target.value = ""; }
+});
+let asking = false;
 $("lesson-ask").addEventListener("submit", async (e) => {
   e.preventDefault();
   const input = $("lesson-question");
   const question = input.value.trim();
-  const status = $("lesson-status");
-  status.className = "status";
-  if (!question || !lesson.data) return;
+  if (!lesson.data || asking) return;
+  if (!question) { setStatus("Type or say your question first.", true); input.focus(); return; }
+  asking = true;
   setPlaying(false);
+  setStatus("");
   const askBtn = e.target.querySelector("button[type=submit]");
   askBtn.disabled = true;
-  status.textContent = "The teacher is thinking…";
+  input.readOnly = true;
+  setTeacher("thinking");
+  const was = $("lesson-caption").textContent;
+  $("lesson-caption").textContent = `You asked: “${question}”`;
   try {
     const res = await fetch(API + "/api/lesson", {
       method: "POST", headers: aiHeaders(true),
@@ -5944,94 +6338,156 @@ $("lesson-ask").addEventListener("submit", async (e) => {
     if (!res.ok) throw new Error(data.error || "The teacher couldn't answer. Try again.");
     // The answer goes right after the current step, then the lesson carries on.
     const at = lesson.finished ? lesson.data.steps.length : lesson.i + 1;
-    lesson.data.steps.splice(at, 0, ...data.steps.map((s) => ({ ...s, answer: true })));
+    lesson.data.steps.splice(at, 0, ...data.steps.map((s, k) => ({ ...s, answer: true, ...(k === 0 ? { asked: question } : {}) })));
     input.value = "";
-    status.textContent = data.questionsLeft != null ? `${data.questionsLeft} questions left today.` : "";
+    setStatus(data.questionsLeft != null ? `${data.questionsLeft} questions left today.` : "");
     setPlaying(true);
     goToStep(at);
   } catch (err) {
-    status.classList.add("error");
-    status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection." : err.message;
+    $("lesson-caption").textContent = was;
+    setTeacher(lesson.finished ? "done" : "paused");
+    setStatus(err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection and ask again." : err.message, true);
   } finally {
+    asking = false;
     askBtn.disabled = false;
+    input.readOnly = false;
   }
 });
-// Asking by voice: one sentence, then it's sent.
-if (SpeechRec || (NATIVE && PHONE.SpeechRecognition)) {
-  const mic = $("lesson-mic");
-  mic.hidden = false;
-  mic.addEventListener("click", async () => {
-    const input = $("lesson-question");
-    setPlaying(false);
+// Speaking instead of typing (questions and check answers): one sentence, then it's sent.
+function listenInto(input, mic, form) {
+  return async () => {
+    const wasState = $("teacher-bar").dataset.state;
+    lesson.token++; stopVoice();
+    if (lesson.playing) setPlaying(false);
     if (NATIVE && PHONE.SpeechRecognition) {
       try {
         const SR = PHONE.SpeechRecognition;
         await SR.requestPermissions();
-        const { matches } = await SR.start({ language: navigator.language || "en-US", maxResults: 1, prompt: "Ask your question", partialResults: false, popup: true });
-        if (matches && matches[0]) { input.value = matches[0]; $("lesson-ask").requestSubmit(); }
-      } catch { $("lesson-status").textContent = "Voice didn't work. Type your question instead."; }
+        setTeacher("listening");
+        const { matches } = await SR.start({ language: navigator.language || "en-US", maxResults: 1, prompt: "Go ahead", partialResults: false, popup: true });
+        setTeacher(wasState === "turn" ? "turn" : "paused");
+        if (matches && matches[0]) { input.value = matches[0]; form.requestSubmit(); }
+      } catch { setTeacher(wasState === "turn" ? "turn" : "paused"); setStatus("Voice didn't work. Type it instead.", true); }
       return;
     }
     const rec = new SpeechRec();
     rec.lang = navigator.language || "en-US";
     rec.interimResults = true;
     mic.setAttribute("aria-pressed", "true");
-    $("lesson-status").className = "status";
-    $("lesson-status").textContent = "Listening… ask your question.";
+    setStatus("Listening… speak now.");
+    setTeacher("listening");
+    let failed = false;
     rec.onresult = (ev) => { input.value = [...ev.results].map((r) => r[0].transcript).join(""); };
-    rec.onerror = () => { $("lesson-status").textContent = "Allow the microphone to ask by voice, or type your question."; };
+    rec.onerror = (ev) => { failed = true; setStatus(ev.error === "no-speech" ? "Didn't hear anything. Try again, or type it." : "Allow the microphone to talk to the teacher, or type instead.", true); };
     rec.onend = () => {
       mic.setAttribute("aria-pressed", "false");
-      if (input.value.trim()) $("lesson-ask").requestSubmit(); else $("lesson-status").textContent = "";
+      setTeacher(wasState === "turn" ? "turn" : "paused");
+      if (input.value.trim()) { setStatus(""); form.requestSubmit(); } else if (!failed) setStatus("");
     };
     rec.start();
-  });
+  };
+}
+if (SpeechRec || (NATIVE && PHONE.SpeechRecognition)) {
+  $("lesson-mic").hidden = false;
+  $("lesson-mic").addEventListener("click", listenInto($("lesson-question"), $("lesson-mic"), $("lesson-ask")));
+  $("check-mic").hidden = false;
+  $("check-mic").addEventListener("click", listenInto($("check-answer"), $("check-mic"), $("check-card")));
 }
 
-// ----- Starting a lesson from the maker -----
+// ----- Starting a lesson: topic, material, preferences -----
+const TOPIC_IDEAS = ["How electric motors work", "The parts of a cell", "Solving quadratic equations", "Supply and demand", "Causes of World War I", "How vaccines work"];
+$("topic-ideas").append(...TOPIC_IDEAS.map((t) => {
+  const b = el("button", "chip idea", t);
+  b.type = "button";
+  b.addEventListener("click", () => { $("learn-topic").value = t; $("learn-topic").focus(); clearLearnError(); });
+  return b;
+}));
+const PREFS_KEY = "cram-lesson-prefs";
+const lessonPrefs = (() => { try { const p = JSON.parse(safeGet(PREFS_KEY) || "{}"); return { level: p.level || "", style: Array.isArray(p.style) ? p.style : [] }; } catch { return { level: "", style: [] }; } })();
+const PREF_NAMES = { basics: "Just the basics", intermediate: "Intermediate", advanced: "Advanced", examples: "Simple examples", exam: "Exam prep", steps: "Step by step" };
+function renderPrefs() {
+  document.querySelectorAll("#learn-prefs [data-level]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.level === lessonPrefs.level)));
+  document.querySelectorAll("#learn-prefs [data-style]").forEach((b) => b.setAttribute("aria-pressed", String(lessonPrefs.style.includes(b.dataset.style))));
+  const picked = [lessonPrefs.level, ...lessonPrefs.style].filter(Boolean).map((x) => PREF_NAMES[x]);
+  $("prefs-sum").textContent = picked.length ? picked.join(", ") : "";
+  safeSet(PREFS_KEY, JSON.stringify(lessonPrefs));
+}
+document.querySelectorAll("#learn-prefs [data-level]").forEach((b) => b.addEventListener("click", () => { lessonPrefs.level = lessonPrefs.level === b.dataset.level ? "" : b.dataset.level; renderPrefs(); }));
+document.querySelectorAll("#learn-prefs [data-style]").forEach((b) => b.addEventListener("click", () => {
+  const s = b.dataset.style;
+  lessonPrefs.style = lessonPrefs.style.includes(s) ? lessonPrefs.style.filter((x) => x !== s) : [...lessonPrefs.style, s];
+  renderPrefs();
+}));
+renderPrefs();
+function clearLearnError() { const st = $("status"); if (st.classList.contains("error")) { st.className = "status"; st.textContent = ""; } $("learn-topic").removeAttribute("aria-invalid"); }
+$("learn-topic").addEventListener("input", clearLearnError);
+$("learn-topic").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("teach-btn").click(); } });
+
+let making = null;
+$("making-cancel").addEventListener("click", () => making?.abort());
 $("teach-btn").addEventListener("click", async () => {
+  if (making) return;
   unlockAudio();
   if (voice.rec) voice.rec.stop();
-  const text = source.value.trim();
+  const onLearn = currentPage === "learn";
+  const topic = onLearn ? $("learn-topic").value.trim() : "";
+  const notes = source.value.trim();
+  const text = topic && notes ? `Topic: ${topic}\n\nMy notes:\n${notes}`.slice(0, 8000) : topic || notes;
   const status = $("status");
   status.className = "status";
   if (!text && !ai.files.length) {
     status.classList.add("error");
-    status.textContent = "Type or say what you want to learn, paste notes or attach a file first.";
+    status.textContent = onLearn ? "Type what you want to learn, or add notes or a file." : "Type or say what you want to learn, paste notes or attach a file first.";
+    if (onLearn) { $("learn-topic").setAttribute("aria-invalid", "true"); $("learn-topic").focus(); }
     return;
   }
   if (ai.left <= 0) return;
   const btn = $("teach-btn");
   btn.disabled = true;
   $("make-btn").disabled = true;
-  status.textContent = ai.files.length
-    ? "Your teacher is reading your file and planning the lesson. This can take up to a minute."
-    : "Your teacher is planning the lesson. This takes about 15 seconds.";
+  status.textContent = "";
+  const panel = $("lesson-making");
+  panel.hidden = false;
+  panel.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" });
+  $("making-title").textContent = `Planning your lesson${topic ? ` on ${topic}` : ""}`;
+  const t0 = Date.now();
+  const tick = () => {
+    const sec = Math.round((Date.now() - t0) / 1000);
+    $("making-sub").textContent = `${ai.files.length ? "Reading your file and planning. " : ""}Usually 15 to 40 seconds. ${sec} s so far.`;
+  };
+  tick();
+  const timer = setInterval(tick, 1000);
+  making = new AbortController();
   // Unlock speech and audio on this click, so the teacher can talk once the lesson arrives.
   if (synth && lesson.voiceOn) { try { synth.speak(new SpeechSynthesisUtterance("")); } catch { /* ignore */ } }
-    try {
+  try {
     const res = await fetch(API + "/api/lesson", {
-      method: "POST", headers: aiHeaders(true),
-      body: JSON.stringify({ action: "start", text, device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+      method: "POST", headers: aiHeaders(true), signal: making.signal,
+      body: JSON.stringify({ action: "start", text, prefs: lessonPrefs, device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
     });
     const data = await res.json().catch(() => ({}));
     setAiLimit(data);
     if (!res.ok) throw new Error(data.error || (res.status === 413 ? "Those files are too big. Try fewer pages." : "Something went wrong. Try again."));
     // Save it as a study set (flashcards + check questions) that remembers its lesson.
     const set = { title: data.title, cards: data.cards, quiz: data.quiz };
-    const lessonCopy = { title: data.title, steps: data.steps, quiz: data.quiz };
+    const lessonCopy = { title: data.title, steps: data.steps, quiz: data.quiz, takeaways: data.takeaways || [] };
     saveSet(set, "lesson", { lesson: lessonCopy });
     linkNewSet(data.title);
     loadSet({ ...set, lesson: lessonCopy }, "lesson");
     ai.files = [];
     renderFiles();
+    if (onLearn) $("learn-topic").value = "";
     status.textContent = `Your lesson on ${data.title} is ready.${data.setsUsed > 1 ? ` This was a big file, so it used ${data.setsUsed} of your AI sets.` : ""}`;
     openLesson(lessonCopy);
   } catch (err) {
     status.classList.add("error");
-    status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection." : err.message;
+    status.textContent = err.name === "AbortError" ? "Stopped. If the lesson was already being written, it may still count toward today's limit." : err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection." : err.message;
   } finally {
+    clearInterval(timer);
+    making = null;
+    panel.hidden = true;
     btn.disabled = false;
+    $("make-btn").disabled = false;
     renderAiLimit();
   }
 });
