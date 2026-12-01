@@ -64,6 +64,14 @@ const SOUNDS = {
   enrage: [[220, 0.12, "sawtooth"], [233, 0.12, "sawtooth", 0.13], [247, 0.3, "sawtooth", 0.26]],
   win:    [[523, 0.1], [659, 0.1, "square", 0.1], [784, 0.1, "square", 0.2], [1047, 0.35, "square", 0.3]],
   lose:   [[392, 0.18, "triangle"], [330, 0.18, "triangle", 0.2], [262, 0.4, "triangle", 0.4]],
+  // Boss battle moves
+  jab:    [[520, 0.04, "square"], [260, 0.06, "square", 0.03]],
+  slam:   [[160, 0.08, "sawtooth"], [90, 0.22, "sawtooth", 0.07], [60, 0.3, "triangle", 0.12]],
+  blast:  [[300, 0.09, "sawtooth"], [500, 0.09, "sawtooth", 0.08], [800, 0.09, "square", 0.16], [1300, 0.1, "square", 0.24], [120, 0.45, "sawtooth", 0.32]],
+  chop:   [[700, 0.04, "square"], [240, 0.1, "sawtooth", 0.04]],
+  guard:  [[1100, 0.04, "triangle"], [760, 0.1, "triangle", 0.04]],
+  charge: [[620, 0.05, "triangle"], [930, 0.09, "triangle", 0.05]],
+  phase:  [[110, 0.3, "sawtooth"], [165, 0.3, "sawtooth", 0.1], [220, 0.4, "sawtooth", 0.22]],
 };
 const fx = {
   on: safeGet("cram-sound") !== "off",
@@ -3463,52 +3471,164 @@ $("match-restart").addEventListener("click", newMatchRound);
      double damage for 3 hits. One wrong answer and the shield is back.
    - The Homework Hydra: each right answer chops a head off, each wrong one grows a new one.
    Missed questions come back a few turns later, so every fight is also practice. */
+// Every boss is drawn with the same parts, so the fight can animate them the same way:
+// .b-aura (glow behind), .b-arm (swings on attack), .brows, .eye/.pupil (blink, glow in the
+// last phase), and three mouths (.m-idle, .m-roar when attacking or enraged, .m-hurt when hit).
 const BOSS_ART = {
   exam: `
-<svg viewBox="0 0 120 140" aria-hidden="true">
-  <path class="paper" d="M14 8 H86 L106 28 V128 H14 Z"/>
-  <path class="ink-line" d="M86 8 V28 H106"/>
-  <circle class="grade-ring" cx="34" cy="26" r="11"/>
-  <text class="grade" x="34" y="31" text-anchor="middle">F</text>
-  <path class="brow" d="M30 46 L50 54 M90 46 L70 54"/>
-  <circle class="eye" cx="42" cy="63" r="6"/>
-  <circle class="eye" cx="78" cy="63" r="6"/>
-  <path class="mouth" d="M34 84 H86 L79 100 H41 Z"/>
-  <path class="teeth" d="M43 84 L47 92 L51 84 Z M58 84 L62 92 L66 84 Z M72 84 L76 92 L80 84 Z"/>
-  <path class="rule" d="M26 112 H94 M26 120 H70"/>
+<svg viewBox="0 0 200 220" aria-hidden="true">
+  <circle class="b-aura" cx="100" cy="112" r="96"/>
+  <g class="b-arm b-arm-l"><path class="limb" d="M42 112 C18 108 10 128 20 146"/><g transform="rotate(-20 18 166)"><rect class="pen" x="11" y="140" width="14" height="44" rx="4"/><path class="pen-tip" d="M11 184 h14 l-7 14 z"/><rect class="pen-cap" x="11" y="140" width="14" height="10" rx="3"/></g></g>
+  <g class="b-arm b-arm-r"><path class="limb" d="M158 112 C182 108 190 128 180 146"/><rect class="stamp-h" x="172" y="140" width="14" height="22" rx="4"/><rect class="stamp-b" x="162" y="160" width="34" height="14" rx="3"/></g>
+  <g class="b-body">
+    <path class="paper" d="M40 20 H138 L164 46 V188 L150 200 L136 188 L122 200 L108 188 L94 200 L80 188 L66 200 L52 188 L40 200 Z"/>
+    <path class="fold" d="M138 20 V46 H164 Z"/>
+    <g transform="rotate(-14 68 54)"><circle class="grade-ring" cx="68" cy="54" r="18"/><text class="grade" x="68" y="63" text-anchor="middle">F</text></g>
+    <path class="rule" d="M98 44 H128 M98 56 H120"/>
+    <g class="brows"><path class="brow brow-l" d="M56 86 L90 98"/><path class="brow brow-r" d="M144 86 L110 98"/></g>
+    <ellipse class="eye" cx="76" cy="112" rx="11" ry="12"/><ellipse class="eye" cx="124" cy="112" rx="11" ry="12"/>
+    <circle class="pupil" cx="79" cy="114" r="4.5"/><circle class="pupil" cx="121" cy="114" r="4.5"/>
+    <g class="mouth m-idle"><path class="maw" d="M66 144 H134 L124 166 H76 Z"/><path class="teeth" d="M74 144 l5 9 l5 -9 z M95 144 l5 9 l5 -9 z M116 144 l5 9 l5 -9 z"/></g>
+    <g class="mouth m-roar"><path class="maw" d="M60 138 H140 L130 180 H70 Z"/><path class="teeth" d="M68 138 l6 12 l6 -12 z M94 138 l6 12 l6 -12 z M120 138 l6 12 l6 -12 z M82 180 l6 -10 l6 10 z M106 180 l6 -10 l6 10 z"/></g>
+    <g class="mouth m-hurt"><ellipse class="maw" cx="100" cy="156" rx="15" ry="11"/></g>
+  </g>
 </svg>`,
   clock: `
-<svg viewBox="0 0 120 140" aria-hidden="true">
-  <circle class="bell" cx="26" cy="24" r="14"/><circle class="bell" cx="94" cy="24" r="14"/>
-  <path class="ink-line" d="M60 6 V16 M48 6 H72"/>
-  <circle class="paper" cx="60" cy="74" r="50"/>
-  <path class="rule" d="M60 30 V38 M60 110 V118 M16 74 H24 M96 74 H104"/>
-  <path class="brow" d="M36 54 L54 62 M84 54 L66 62"/>
-  <circle class="eye" cx="46" cy="70" r="6"/><circle class="eye" cx="74" cy="70" r="6"/>
-  <path class="hand" d="M60 74 L60 46 M60 74 L80 86"/>
-  <path class="mouth" d="M42 98 Q60 88 78 98 L74 104 Q60 96 46 104 Z"/>
-  <path class="ink-line" d="M28 122 L20 134 M92 122 L100 134"/>
+<svg viewBox="0 0 200 220" aria-hidden="true">
+  <circle class="b-aura" cx="100" cy="122" r="98"/>
+  <path class="limb" d="M62 190 L46 212 M138 190 L154 212"/>
+  <g class="b-arm b-arm-l"><circle class="bell" cx="52" cy="42" r="24"/><path class="bell-shine" d="M38 34 a16 16 0 0 1 12 -10"/></g>
+  <g class="b-arm b-arm-r"><circle class="bell" cx="148" cy="42" r="24"/><path class="bell-shine" d="M134 34 a16 16 0 0 1 12 -10"/></g>
+  <g class="hammer"><path class="limb" d="M100 46 V20"/><circle class="bell" cx="100" cy="16" r="8"/></g>
+  <g class="b-body">
+    <circle class="rim" cx="100" cy="122" r="82"/>
+    <circle class="paper" cx="100" cy="122" r="70"/>
+    <path class="rule" d="M100 58 V68 M100 176 V186 M36 122 H46 M154 122 H164 M55 77 l7 7 M145 77 l-7 7 M55 167 l7 -7 M145 167 l-7 -7"/>
+    <g class="hands"><path class="hand hand-min" d="M100 122 V72"/><path class="hand hand-hr" d="M100 122 L128 138"/><circle class="hand-pin" cx="100" cy="122" r="5"/></g>
+    <g class="brows"><path class="brow brow-l" d="M58 90 L88 100"/><path class="brow brow-r" d="M142 90 L112 100"/></g>
+    <ellipse class="eye" cx="76" cy="112" rx="10" ry="11"/><ellipse class="eye" cx="124" cy="112" rx="10" ry="11"/>
+    <circle class="pupil" cx="78" cy="114" r="4.5"/><circle class="pupil" cx="122" cy="114" r="4.5"/>
+    <g class="mouth m-idle"><path class="maw" d="M74 158 Q100 144 126 158 L120 166 Q100 156 80 166 Z"/></g>
+    <g class="mouth m-roar"><path class="maw" d="M70 150 Q100 140 130 150 L122 176 Q100 184 78 176 Z"/><path class="teeth" d="M78 151 l6 10 l6 -10 z M95 148 l5 10 l5 -10 z M110 151 l6 10 l6 -10 z"/></g>
+    <g class="mouth m-hurt"><ellipse class="maw" cx="100" cy="160" rx="13" ry="10"/></g>
+  </g>
 </svg>`,
   shield: `
-<svg viewBox="0 0 120 140" aria-hidden="true">
-  <path class="plume" d="M60 4 C76 8 84 18 82 30 C74 22 66 20 60 22 Z"/>
-  <path class="metal" d="M24 50 C24 24 96 24 96 50 V96 C96 110 24 110 24 96 Z"/>
-  <rect class="visor" x="34" y="56" width="52" height="14" rx="6"/>
-  <circle class="glow" cx="48" cy="63" r="4"/><circle class="glow" cx="72" cy="63" r="4"/>
-  <path class="rule" d="M60 30 V54 M36 82 H84 M40 92 H80"/>
-  <path class="shield-art" d="M70 84 H112 V108 C112 124 92 134 91 136 C90 134 70 124 70 108 Z"/>
-  <text class="grade" x="91" y="112" text-anchor="middle">A+</text>
-</svg>`,
-  hydra: `
-<svg viewBox="0 0 120 140" aria-hidden="true">
-  <path class="scales" d="M30 136 C26 112 34 96 60 96 C86 96 94 112 90 136 Z"/>
-  <path class="neck" d="M44 100 C30 80 18 66 22 44"/><path class="neck" d="M60 98 C60 76 60 60 60 34"/><path class="neck" d="M76 100 C90 80 102 66 98 44"/>
-  <g class="head"><ellipse class="scales" cx="22" cy="38" rx="15" ry="11"/><circle class="eye" cx="18" cy="35" r="3"/><circle class="eye" cx="27" cy="35" r="3"/><path class="teeth" d="M14 44 L18 48 L22 44 L26 48 L30 44 Z"/></g>
-  <g class="head"><ellipse class="scales" cx="60" cy="26" rx="16" ry="12"/><circle class="eye" cx="55" cy="23" r="3.4"/><circle class="eye" cx="65" cy="23" r="3.4"/><path class="teeth" d="M50 33 L54 37 L58 33 L62 37 L66 33 L70 37 Z"/></g>
-  <g class="head"><ellipse class="scales" cx="98" cy="38" rx="15" ry="11"/><circle class="eye" cx="93" cy="35" r="3"/><circle class="eye" cx="102" cy="35" r="3"/><path class="teeth" d="M90 44 L94 48 L98 44 L102 48 L106 44 Z"/></g>
-  <path class="rule" d="M44 116 H76 M48 126 H72"/>
+<svg viewBox="0 0 200 220" aria-hidden="true">
+  <circle class="b-aura" cx="100" cy="118" r="96"/>
+  <path class="plume" d="M100 6 C132 10 150 30 144 56 C130 40 114 34 100 38 Z"/>
+  <g class="b-arm b-arm-r"><path class="limb" d="M150 132 C176 128 184 110 180 92"/><rect class="ruler" x="172" y="24" width="14" height="78" rx="2"/><path class="ruler-marks" d="M172 36 h6 M172 48 h9 M172 60 h6 M172 72 h9 M172 84 h6"/><rect class="hilt" x="164" y="100" width="30" height="8" rx="3"/></g>
+  <g class="b-body">
+    <path class="metal" d="M34 150 C34 128 60 122 100 122 C140 122 166 128 166 150 V206 H34 Z"/>
+    <path class="metal-dark" d="M70 150 H130 L122 206 H78 Z"/>
+    <path class="metal" d="M46 84 C46 34 154 34 154 84 V122 C154 140 46 140 46 122 Z"/>
+    <path class="rule" d="M100 44 V72"/>
+    <rect class="visor" x="60" y="78" width="80" height="24" rx="10"/>
+    <g class="brows"><path class="brow brow-l" d="M62 74 L90 80"/><path class="brow brow-r" d="M138 74 L110 80"/></g>
+    <circle class="eye" cx="82" cy="90" r="6"/><circle class="eye" cx="118" cy="90" r="6"/>
+    <circle class="pupil" cx="82" cy="90" r="2.4"/><circle class="pupil" cx="118" cy="90" r="2.4"/>
+    <g class="mouth m-idle"><path class="grille" d="M78 112 V128 M89 112 V130 M100 112 V131 M111 112 V130 M122 112 V128"/></g>
+    <g class="mouth m-roar"><path class="maw" d="M72 110 H128 L122 134 H78 Z"/><path class="teeth" d="M78 110 l5 9 l5 -9 z M95 110 l5 9 l5 -9 z M112 110 l5 9 l5 -9 z"/></g>
+    <g class="mouth m-hurt"><path class="grille" d="M78 114 l5 12 M89 112 l-3 16 M100 112 l4 16 M111 112 l-4 16 M122 114 l-5 12"/></g>
+  </g>
+  <g class="b-arm b-arm-l"><path class="shield-art" d="M14 110 H90 V158 C90 190 54 208 52 210 C50 208 14 190 14 158 Z"/><path class="shield-trim" d="M24 120 H80 V158 C80 182 54 196 52 198 C50 196 24 182 24 158 Z"/><text class="grade" x="52" y="166" text-anchor="middle">A+</text></g>
 </svg>`,
 };
+
+// The Homework Hydra is drawn from its head count, so heads really come off and grow back.
+// Nine fixed places, filled from the middle outwards: a chopped head leaves its own place.
+const HYDRA_SLOTS = [[0, 96], [-24, 90], [24, 90], [-46, 82], [46, 82], [-66, 70], [66, 70], [-82, 56], [82, 56]];
+function hydraHead(slot) {
+  const [deg, len] = HYDRA_SLOTS[slot];
+  const a = (deg * Math.PI) / 180;
+  const bx = 100 + deg * 0.22, by = 168;
+  const hx = bx + Math.sin(a) * len, hy = by - Math.cos(a) * len;
+  const cx = (bx + hx) / 2 - Math.cos(a) * 16 * (slot % 2 ? -1 : 1), cy = (by + hy) / 2 - Math.sin(a) * 10;
+  const r = (n) => n.toFixed(1);
+  return `<g class="hy-head" data-slot="${slot}" style="--hx:${r(hx)}px;--hy:${r(hy)}px">
+    <path class="neck-out" d="M${r(bx)} ${by} Q${r(cx)} ${r(cy)} ${r(hx)} ${r(hy)}"/><path class="neck" d="M${r(bx)} ${by} Q${r(cx)} ${r(cy)} ${r(hx)} ${r(hy)}"/>
+    <g transform="translate(${r(hx)} ${r(hy)}) rotate(${r(deg * 0.55)}) scale(1.22)">
+      <ellipse class="scales" cx="0" cy="-4" rx="17" ry="13"/>
+      <path class="brow" d="M-12 -12 L-3 -8 M12 -12 L3 -8"/>
+      <circle class="eye" cx="-6" cy="-5" r="3.6"/><circle class="eye" cx="6" cy="-5" r="3.6"/>
+      <path class="teeth" d="M-9 5 l3 5 l3 -5 l3 5 l3 -5 l3 5 l3 -5 z"/>
+    </g></g>`;
+}
+function hydraArt(heads) {
+  return `<svg viewBox="0 0 200 220" aria-hidden="true">
+  <circle class="b-aura" cx="100" cy="130" r="98"/>
+  <g class="hy-heads">${Array.from({ length: heads }, (_, i) => hydraHead(i)).join("")}</g>
+  <g class="b-body"><path class="scales" d="M44 214 C36 176 56 152 100 152 C144 152 164 176 156 214 Z"/><path class="belly" d="M74 214 C72 190 82 176 100 176 C118 176 128 190 126 214 Z"/><path class="rule" d="M82 190 H118 M80 202 H120"/></g>
+</svg>`;
+}
+const bossArt = (type, heads = 3) => (type === "hydra" ? hydraArt(heads) : BOSS_ART[type]);
+
+// The player's fighter: a student with a pencil for a sword.
+const HERO_ART = `
+<svg viewBox="0 0 120 150" aria-hidden="true">
+  <g class="h-sword"><rect class="pencil" x="78" y="20" width="11" height="62" rx="2"/><path class="pencil-tip" d="M78 20 h11 l-5.5 -15 z"/><path class="pencil-lead" d="M81.6 10 h3.8 l-1.9 -5 z"/><rect class="pencil-end" x="78" y="76" width="11" height="9" rx="2"/></g>
+  <rect class="h-pack" x="22" y="70" width="22" height="36" rx="8"/>
+  <path class="h-leg" d="M48 114 V138 M68 114 V138"/><path class="h-shoe" d="M40 138 h14 v8 h-18 z M62 138 h14 l4 8 h-18 z"/>
+  <path class="h-body" d="M36 76 C36 66 46 62 58 62 C70 62 80 66 80 76 V112 C80 118 36 118 36 112 Z"/>
+  <path class="h-arm" d="M74 82 C84 84 88 86 86 92"/>
+  <circle class="h-head" cx="58" cy="40" r="24"/>
+  <path class="h-hair" d="M34 38 C32 16 56 10 70 16 C82 20 86 32 82 40 C74 30 60 26 46 30 C40 32 36 36 34 38 Z"/>
+  <path class="h-band" d="M35 34 C48 26 68 26 81 34 L80 40 C68 33 48 33 36 40 Z"/>
+  <circle class="h-eye" cx="62" cy="44" r="3.4"/><circle class="h-eye" cx="74" cy="44" r="3.4"/>
+  <path class="h-mouth" d="M62 54 Q68 58 74 54"/>
+</svg>`;
+
+// Where each fight happens. Layers from far to near: sky, backdrop, things that move, floor.
+const BOSS_SCENES = {
+  exam: `
+<svg class="scene-art" viewBox="0 0 800 360" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <rect class="s-wall" width="800" height="360"/>
+  <g class="s-windows"><path d="M90 250 V110 a50 50 0 0 1 100 0 V250 Z M350 250 V96 a50 50 0 0 1 100 0 V250 Z M610 250 V110 a50 50 0 0 1 100 0 V250 Z"/></g>
+  <g class="s-beams"><path d="M90 250 L190 250 L330 360 L130 360 Z M350 250 L450 250 L500 360 L300 360 Z M610 250 L710 250 L670 360 L470 360 Z"/></g>
+  <g class="s-bars"><path d="M140 60 V250 M90 160 H190 M400 46 V250 M350 150 H450 M660 60 V250 M610 160 H710"/></g>
+  <g class="s-desks"><path d="M30 300 h90 v8 h-8 v40 h-8 v-40 h-58 v40 h-8 v-40 h-8 z M250 296 h90 v8 h-8 v44 h-8 v-44 h-58 v44 h-8 v-44 h-8 z M470 296 h90 v8 h-8 v44 h-8 v-44 h-58 v44 h-8 v-44 h-8 z M690 300 h90 v8 h-8 v40 h-8 v-40 h-58 v40 h-8 v-40 h-8 z"/></g>
+</svg>`,
+  clock: `
+<svg class="scene-art" viewBox="0 0 800 360" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <rect class="s-wall" width="800" height="360"/>
+  <circle class="s-dial" cx="560" cy="150" r="170"/><circle class="s-dial-in" cx="560" cy="150" r="130"/>
+  <g class="s-gear g1"><circle cx="150" cy="120" r="78"/><circle class="s-hub" cx="150" cy="120" r="26"/></g>
+  <g class="s-gear g2"><circle cx="286" cy="214" r="50"/><circle class="s-hub" cx="286" cy="214" r="16"/></g>
+  <g class="s-gear g3"><circle cx="706" cy="300" r="64"/><circle class="s-hub" cx="706" cy="300" r="20"/></g>
+  <g class="s-pendulum"><path d="M400 -10 V210"/><circle cx="400" cy="226" r="24"/></g>
+</svg>`,
+  shield: `
+<svg class="scene-art" viewBox="0 0 800 360" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <defs><pattern id="bricks" width="64" height="32" patternUnits="userSpaceOnUse"><path class="s-mortar" d="M0 0 H64 M0 16 H64 M0 0 V16 M32 16 V32"/></pattern></defs>
+  <rect class="s-wall" width="800" height="360"/><rect fill="url(#bricks)" width="800" height="360"/>
+  <g class="s-pillars"><rect x="40" y="0" width="56" height="360"/><rect x="704" y="0" width="56" height="360"/><rect x="30" y="0" width="76" height="22"/><rect x="694" y="0" width="76" height="22"/></g>
+  <g class="s-banner"><path d="M190 0 V190 L225 160 L260 190 V0 Z M540 0 V190 L575 160 L610 190 V0 Z"/></g>
+  <g class="s-banner-mark"><text x="225" y="104" text-anchor="middle">A+</text><text x="575" y="104" text-anchor="middle">A+</text></g>
+  <g class="s-torch"><rect x="62" y="150" width="12" height="46" rx="3"/><rect x="726" y="150" width="12" height="46" rx="3"/></g>
+  <g class="s-flame"><path d="M68 150 c-14 -18 4 -26 0 -44 c16 14 16 30 0 44 z M732 150 c-14 -18 4 -26 0 -44 c16 14 16 30 0 44 z"/></g>
+</svg>`,
+  hydra: `
+<svg class="scene-art" viewBox="0 0 800 360" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+  <rect class="s-wall" width="800" height="360"/>
+  <circle class="s-moon" cx="610" cy="80" r="46"/>
+  <g class="s-trees"><path d="M60 360 C70 240 50 150 80 0 H130 C112 140 124 250 120 360 Z M690 360 C700 250 676 150 706 0 H760 C740 140 752 250 748 360 Z M300 360 C306 300 296 240 312 170 H334 C326 240 332 300 330 360 Z"/></g>
+  <g class="s-vines"><path d="M0 0 C60 70 120 80 190 30 M190 0 C260 90 330 96 420 20 M420 0 C500 80 570 80 640 26 M640 0 C700 60 760 66 800 30"/></g>
+  <g class="s-books"><path d="M20 316 h120 v16 h-120 z M32 300 h100 v16 h-100 z M44 284 h80 v16 h-80 z M650 320 h120 v16 h-120 z M664 304 h96 v16 h-96 z"/></g>
+</svg>`,
+};
+// A few drifting things per scene (papers, dust, embers, fireflies). Placed by index so they
+// look scattered without any randomness to re-run.
+function sceneMotes(type, count = 10) {
+  let html = "";
+  for (let i = 0; i < count; i++) {
+    const x = (i * 37 + 11) % 100, delay = -((i * 1.7) % 9).toFixed(1), dur = 7 + (i % 5) * 1.6, size = 0.7 + ((i * 3) % 5) * 0.15;
+    html += `<i class="mote" style="--x:${x}%;--d:${delay}s;--t:${dur}s;--s:${size}"></i>`;
+  }
+  return `<div class="motes motes-${type}" aria-hidden="true">${html}</div>`;
+}
+function sceneMarkup(type) {
+  return `<div class="scene" aria-hidden="true">${BOSS_SCENES[type]}${sceneMotes(type)}<div class="scene-floor"></div><div class="scene-vignette"></div></div>`;
+}
 
 const BOSS = { baseDamage: 100, hpPerQuestion: 140, maxQuestionsForHp: 12, hearts: 3,
                calmMs: 10000, enragedMs: 7000, critAbove: 0.65 };
@@ -3595,17 +3715,39 @@ function stopBoss() {
   boss.active = false;
 }
 
+// ----- The fight's presentation: who stands where, and what each boss says -----
+const BOSS_FLAVOR = {
+  exam: { place: "The Exam Hall", intro: "Pencils down? No. Pencils up.", taunts: ["Minus one.", "See me after class.", "Red ink for you."], phase2: "Now I'm marking hard.", phase3: "This WILL be on the test!", hurt: ["Hey!", "That was a trick question!"] },
+  clock: { place: "The Clock Tower", intro: "Tick. Tock.", taunts: ["Late!", "Time's wasting.", "Tick tock."], phase2: "You're cutting it close.", phase3: "No. Not on time!", hurt: ["My gears!", "Ow, my springs!"] },
+  shield: { place: "The Iron Keep", intro: "No talking. Eyes on your own paper.", taunts: ["Denied.", "Shield up.", "Not on my watch."], phase2: "Impossible. Recheck that.", phase3: "My armour!", hurt: ["A dent?!", "Unacceptable."] },
+  hydra: { place: "The Overdue Swamp", intro: "So... much... homework.", taunts: ["Extra assignment!", "Two more pages.", "Due tomorrow."], phase2: "Stop chopping!", phase3: "Not the last one!", hurt: ["Hss!", "My head!"] },
+};
+const HEART_SVG = '<svg viewBox="0 0 24 22" aria-hidden="true"><path d="M12 21 C4 14.5 1 11 1 6.8 A5.8 5.8 0 0 1 12 4.2 A5.8 5.8 0 0 1 23 6.8 C23 11 20 14.5 12 21 Z"/></svg>';
+const ATTACK_ICONS = {
+  jab: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M5 20 L20 9 L26 15 L11 26 Z"/><path d="M20 9 L25 4 L30 10 L26 15"/><path d="M2 12 h7 M2 7 h10 M4 17 h4" class="ic-line"/></svg>',
+  slam: '<svg viewBox="0 0 32 32" aria-hidden="true"><rect x="9" y="3" width="14" height="13" rx="3"/><path d="M14 16 h4 v8 h-4 z"/><path d="M3 28 h26 M7 24 l-3 -3 M25 24 l3 -3 M16 24 v0" class="ic-line"/></svg>',
+  blast: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 6 C10 4 6 8 7 13 C4 15 5 21 9 22 C11 26 15 26 16 24 C17 26 21 26 23 22 C27 21 28 15 25 13 C26 8 22 4 16 6 Z"/><path d="M16 6 V24 M11 12 h5 M16 17 h5" class="ic-line"/><path d="M16 1 v3 M3 5 l2 2 M29 5 l-2 2" class="ic-line"/></svg>',
+};
+
 function renderBossIntro(type) {
   stopBoss();
   boss.next = type || boss.next || pickBoss(safeGet("cram-last-boss"));
-  const t = BOSS_TYPES[boss.next];
+  const t = BOSS_TYPES[boss.next], flavor = BOSS_FLAVOR[boss.next];
   const body = $("boss-body");
   const best = Number(safeGet(bossKey(boss.next)));
-  // A face-off: the boss on the left, who it is and your record on the right, then the rules.
+  // A versus card set in the boss's own arena, then how to beat it.
   body.innerHTML = `
-    <div class="quiz-card boss-intro boss-${boss.next}">
-      <div class="boss-faceoff">
-        <div class="boss-stage"><div class="boss-sprite idle entering">${BOSS_ART[boss.next]}</div></div>
+    <div class="boss-intro boss-${boss.next}" data-phase="1">
+      <div class="battle intro-battle">
+        ${sceneMarkup(boss.next)}
+        <p class="place-tag"></p>
+        <div class="fighters">
+          <div class="fighter idle" id="hero">${HERO_ART}<span class="ground-shadow"></span></div>
+          <p class="versus" aria-hidden="true">VS</p>
+          <div class="boss-stage"><div class="boss-sprite idle entering" id="boss-sprite">${bossArt(boss.next)}</div><span class="ground-shadow"></span><p class="boss-say" id="boss-say" aria-hidden="true"></p></div>
+        </div>
+      </div>
+      <div class="console intro-console">
         <div class="boss-who">
           <p class="boss-kicker">Boss battle</p>
           <h3 class="boss-title"></h3>
@@ -3613,17 +3755,19 @@ function renderBossIntro(type) {
           <p class="boss-record">${best ? `Your best: <strong>${best.toFixed(1)} s</strong>` : "Not beaten yet"}</p>
           <p class="muted small boss-source">Questions from ${state.set.title.length > 40 ? "this set" : "<span class='set-ref'></span>"}</p>
         </div>
-      </div>
-      <div class="boss-rules">
-        <p class="label">How to beat it</p>
-        <ul class="rules">${t.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
-        <p class="muted small">On a keyboard, press 1–4 to answer${boss.next === "clock" ? " and Q, W, E to attack" : ""}.</p>
+        <div class="boss-rules">
+          <p class="label">How to beat it</p>
+          <ul class="rules">${t.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
+          <p class="muted small">On a keyboard, press 1–4 to answer${boss.next === "clock" ? " and Q, W, E to attack" : ""}.</p>
+        </div>
       </div>
     </div>`;
   const ref = body.querySelector(".set-ref");
   if (ref) ref.textContent = state.set.title;
   body.querySelector(".boss-title").textContent = bossName(boss.next);
   body.querySelector(".boss-tagline").textContent = t.tagline;
+  body.querySelector(".place-tag").textContent = flavor.place;
+  setTimeout(() => bossSay(flavor.intro, 2600), 650);
   const row = el("div", "card-controls");
   const start = el("button", "btn btn-primary btn-fight", "Start the fight");
   start.type = "button";
@@ -3633,7 +3777,7 @@ function renderBossIntro(type) {
   other.type = "button";
   other.addEventListener("click", () => { fx.play("flip"); renderBossIntro(pickBoss(boss.next)); });
   row.append(start, other);
-  body.firstElementChild.append(row);
+  body.querySelector(".intro-console").append(row);
 }
 
 function startBoss(type = boss.next || "exam") {
@@ -3661,36 +3805,85 @@ function startBoss(type = boss.next || "exam") {
     shield: SHIELD.layers, stagger: 0,
     // The Homework Hydra
     headsMax: max + 3,
+    // For the show only (never changes the rules): damage so far, the phase, and what's drawn.
+    dealt: 0, chops: 0, max0: max, phase: 1, phaseSeen: 1, round: 0, shownHeads: type === "hydra" ? max : 0, shownShield: SHIELD.layers,
   });
+  const clock = type === "clock";
+  const timer = `<div class="timer${clock ? " clock-timer" : ""}" id="timer"><span id="timer-fill"></span>${clock ? '<b id="clock-text"></b>' : ""}</div>`;
   body.innerHTML = `
-    <div class="arena boss-${type}" id="arena">
-      <div class="hp-block">
-        <div class="hp-label"><strong class="boss-name"></strong><span class="mono" id="boss-hp-text"></span></div>
-        <div class="hp-bar" role="progressbar" aria-label="${type === "hydra" ? "Heads left" : "Boss health"}" aria-valuemin="0" aria-valuemax="${max}"><span class="hp-chip" id="boss-chip"></span><span class="hp-fill" id="boss-hp"></span></div>
-      </div>
-      <div class="boss-stage">
-        <div class="boss-sprite idle entering" id="boss-sprite">${BOSS_ART[type]}</div>
-        <div class="dmg-layer" id="dmg-layer"></div>
+    <div class="arena boss-${type}" id="arena" data-phase="1">
+      <div class="battle" id="battle">
+        ${sceneMarkup(type)}
+        <div class="bhud">
+          <div class="hud-side hud-you">
+            <span class="portrait" aria-hidden="true">${HERO_ART}</span>
+            <div class="hud-info">
+              <span class="hud-name" id="hud-you-name"></span>
+              ${clock ? '<span class="hud-sub">Time is your life</span>' : '<span class="hearts" id="hearts"></span>'}
+            </div>
+          </div>
+          <div class="hud-mid">
+            ${clock ? timer : ""}
+            <span class="round" id="boss-round"></span>
+            <span class="combo mono" id="combo"></span>
+          </div>
+          <div class="hud-side hud-boss">
+            <div class="hp-label"><strong class="boss-name"></strong><span class="phase-pips" id="boss-phase" aria-hidden="true"><i></i><i></i><i></i></span></div>
+            <div class="hp-bar" role="progressbar" aria-label="${type === "hydra" ? "Heads left" : "Boss health"}" aria-valuemin="0" aria-valuemax="${max}"><span class="hp-chip" id="boss-chip"></span><span class="hp-fill" id="boss-hp"></span></div>
+            <div class="hp-under"><span class="boss-status" id="boss-status"></span><span class="mono" id="boss-hp-text"></span></div>
+          </div>
+        </div>
+        ${clock ? '<span id="hearts" hidden></span>' : ""}
+        <div class="fighters">
+          <div class="fighter idle" id="hero">${HERO_ART}<span class="ground-shadow"></span></div>
+          <div class="boss-stage">
+            <div class="boss-sprite idle entering" id="boss-sprite">${bossArt(type, max)}</div>
+            ${type === "shield" ? '<div class="barrier" id="barrier" aria-hidden="true"><i></i><i></i><i></i></div>' : ""}
+            <span class="ground-shadow"></span>
+            <p class="boss-say" id="boss-say" aria-hidden="true"></p>
+            <div class="dmg-layer" id="dmg-layer"></div>
+          </div>
+        </div>
+        <div class="fx-layer" id="fx-layer" aria-hidden="true"></div>
         <p class="phase-banner" id="phase-banner" hidden></p>
+        <p class="fight-call" id="fight-call" aria-hidden="true">Fight!</p>
       </div>
-      <div class="mech" id="boss-mech"></div>
-      <div class="status-row">
-        <span class="hearts" id="hearts"></span>
-        <span class="combo mono" id="combo"></span>
+      <div class="console">
+        ${clock ? "" : timer}
+        <div class="mech" id="boss-mech"></div>
+        <div class="q-panel">
+          <p class="eyebrow" id="boss-kind"></p>
+          <p class="quiz-q" id="boss-q"></p>
+        </div>
+        <div class="options" id="boss-options"></div>
+        <div class="console-foot">
+          <p class="feedback" id="boss-log" aria-live="polite"></p>
+          <div class="powers" id="boss-powers"></div>
+        </div>
       </div>
-      <div class="timer${type === "clock" ? " clock-timer" : ""}" id="timer"><span id="timer-fill"></span>${type === "clock" ? '<b id="clock-text"></b>' : ""}</div>
-      <div class="powers" id="boss-powers"></div>
-      <p class="eyebrow" id="boss-kind"></p>
-      <p class="quiz-q" id="boss-q"></p>
-      <div class="options" id="boss-options"></div>
-      <p class="feedback" id="boss-log" aria-live="polite"></p>
     </div>`;
   body.querySelector(".boss-name").textContent = bossName(type);
+  $("hud-you-name").textContent = player.name || "You";
+  // The Start button sits below the arena, so bring the fight itself into view.
+  bringIntoView($("arena"));
   setTimeout(() => $("boss-sprite")?.classList.remove("entering"), 700);
+  setTimeout(() => $("fight-call")?.remove(), 1100);
+  setTimeout(() => bossSay(BOSS_FLAVOR[type].intro), 500);
   fx.play("enrage");
   updateBossHud();
   if (type === "clock") runClock();
   nextBossQuestion();
+}
+
+// Scrolls so the top of the fight sits just under the site's header, once the new screen has
+// been laid out (measured in page coordinates, so nothing mid-animation throws it off).
+function bringIntoView(node) {
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!node.isConnected) return;
+    const header = document.querySelector(".topbar, header")?.getBoundingClientRect().height || 60;
+    const top = node.getBoundingClientRect().top + scrollY - header - 10;
+    if (Math.abs(top - scrollY) > 8) scrollTo({ top: Math.max(0, top) });
+  }));
 }
 
 function banner(text) {
@@ -3700,7 +3893,52 @@ function banner(text) {
   b.hidden = false;
   replay(b, "pop", 500);
   clearTimeout(boss.bannerTimer);
-  boss.bannerTimer = setTimeout(() => { if ($("phase-banner") === b && boss.type !== "exam") b.hidden = true; }, 1600);
+  boss.bannerTimer = setTimeout(() => { if ($("phase-banner") === b) b.hidden = true; }, 1700);
+}
+// A short line from the boss, in a speech bubble (decoration: the log below carries the facts).
+function bossSay(text, ms = 1700) {
+  const b = $("boss-say");
+  if (!b || !text) return;
+  b.textContent = text;
+  b.classList.add("show");
+  clearTimeout(boss.sayTimer);
+  boss.sayTimer = setTimeout(() => { if ($("boss-say") === b) b.classList.remove("show"); }, ms);
+}
+const pickLine = (lines) => lines[Math.floor(Math.random() * lines.length)];
+// The boss's face follows the fight: hurt for a moment when hit, roaring while it attacks.
+function bossMood(mood, ms = 520) {
+  const sprite = $("boss-sprite");
+  if (!sprite) return;
+  sprite.dataset.mood = mood;
+  clearTimeout(boss.moodTimer);
+  boss.moodTimer = setTimeout(() => { if ($("boss-sprite") === sprite) delete sprite.dataset.mood; }, ms);
+}
+// Phases are for show: how hurt the boss is changes its look, the lighting and what it says.
+// (The Final Exam's own rule, the faster timer at half health, is its phase 2.)
+function bossPhaseNow() {
+  const f = boss.hp / boss.max0;
+  if (boss.type === "exam") return boss.enraged ? (f <= 0.2 ? 3 : 2) : 1;
+  if (boss.type === "hydra") return boss.hp <= 1 ? 3 : boss.hp <= Math.ceil(boss.max0 / 2) ? 2 : 1;
+  return f <= 0.25 ? 3 : f <= 0.6 ? 2 : 1;
+}
+function updatePhase() {
+  const arena = $("arena");
+  if (!arena || boss.hp <= 0) return;
+  const phase = bossPhaseNow();
+  boss.phase = phase;
+  arena.dataset.phase = String(phase);
+  [...$("boss-phase").children].forEach((pip, i) => pip.classList.toggle("on", i < phase));
+  if (phase > boss.phaseSeen) {
+    boss.phaseSeen = phase;
+    const flavor = BOSS_FLAVOR[boss.type];
+    setTimeout(() => {
+      if (!boss.active) return;
+      banner(boss.type === "exam" && phase === 2 ? "Enraged! The timer is faster" : phase === 3 ? "Final phase" : "Phase 2");
+      bossSay(phase === 3 ? flavor.phase3 : flavor.phase2, 2200);
+      replay($("battle"), "cam-heavy", 500);
+      if (boss.type !== "exam" || phase === 3) fx.play("phase");
+    }, 380);
+  }
 }
 
 function updateBossHud() {
@@ -3710,17 +3948,27 @@ function updateBossHud() {
   $("boss-hp-text").textContent = boss.type === "hydra" ? `${boss.hp} ${boss.hp === 1 ? "head" : "heads"}` : `${boss.hp} / ${boss.max}`;
   $("boss-hp").parentElement.setAttribute("aria-valuenow", boss.hp);
   const hearts = $("hearts");
-  while (hearts.children.length < boss.maxHearts) hearts.append(el("span", "heart", "♥"));
+  while (hearts.children.length < boss.maxHearts) { const h = el("span", "heart"); h.innerHTML = HEART_SVG; hearts.append(h); }
   [...hearts.children].forEach((h, i) => {
     const alive = i < boss.hearts;
-    if (alive && h.classList.contains("lost")) { h.classList.remove("lost"); h.textContent = "♥"; replay(h, "pop", 500); }
-    if (!alive && !h.classList.contains("lost")) { h.classList.add("lost"); h.textContent = "♡"; }
+    if (alive && h.classList.contains("lost")) { h.classList.remove("lost"); replay(h, "pop", 500); }
+    if (!alive && !h.classList.contains("lost")) h.classList.add("lost");
   });
   hearts.setAttribute("aria-label", `${boss.hearts} hearts left`);
   const combo = $("combo");
   const text = boss.combo >= 2 ? `Combo x${boss.combo}` : "";
   if (text && text !== combo.textContent) replay(combo, "bump", 300);
   combo.textContent = text;
+  $("boss-round").textContent = boss.round ? `Question ${boss.round}` : "";
+  // What state the boss is in, in words.
+  const status = $("boss-status");
+  const word = boss.type === "exam" ? (boss.enraged ? "Enraged: faster timer" : "")
+    : boss.type === "shield" ? (boss.shield > 0 ? `Shield: ${boss.shield} of ${SHIELD.layers}` : `Exposed: double damage, ${boss.stagger} ${boss.stagger === 1 ? "hit" : "hits"} left`)
+    : boss.type === "clock" ? (boss.dealt ? `${boss.dealt} damage dealt` : "")
+    : "";
+  status.textContent = word;
+  status.classList.toggle("hot", (boss.type === "exam" && boss.enraged) || (boss.type === "shield" && boss.shield === 0));
+  updatePhase();
   renderMech();
 }
 
@@ -3738,13 +3986,20 @@ function renderMech() {
       meter.append(el("span", "energy-label", "Energy"));
       const cells = el("span", "energy-cells");
       for (let i = 0; i < CLOCK.maxEnergy; i++) cells.append(el("i"));
-      meter.append(cells);
+      meter.append(cells, el("span", "energy-num mono"));
       const atk = el("div", "attacks");
       for (const a of ATTACKS) {
         const b = el("button", `attack attack-${a.id}`);
         b.type = "button";
         b.dataset.attack = a.id;
-        b.append(el("strong", "", a.name), el("span", "", `${a.cost} energy · ${a.dmg} dmg`), el("kbd", "", a.key));
+        const icon = el("span", "attack-icon");
+        icon.innerHTML = ATTACK_ICONS[a.id];
+        const cost = el("span", "attack-cost");
+        cost.setAttribute("aria-hidden", "true");
+        for (let i = 0; i < a.cost; i++) cost.append(el("i"));
+        const words = el("span", "attack-words");
+        words.append(el("strong", "", a.name), el("span", "attack-stat", `${a.cost} energy · ${a.dmg} dmg`));
+        b.append(icon, words, cost, el("kbd", "", a.key));
         b.addEventListener("click", () => useAttack(a.id));
         atk.append(b);
       }
@@ -3752,7 +4007,13 @@ function renderMech() {
     }
     const meter = box.querySelector(".energy");
     meter.setAttribute("aria-valuenow", String(boss.energy));
-    [...box.querySelectorAll(".energy-cells i")].forEach((c, i) => c.classList.toggle("on", i < boss.energy));
+    meter.classList.toggle("full", boss.energy >= CLOCK.maxEnergy);
+    box.querySelector(".energy-num").textContent = `${boss.energy} / ${CLOCK.maxEnergy}`;
+    [...box.querySelectorAll(".energy-cells i")].forEach((c, i) => {
+      const on = i < boss.energy;
+      if (on && !c.classList.contains("on")) replay(c, "charge", 450);
+      c.classList.toggle("on", on);
+    });
     box.querySelectorAll(".attack").forEach((b) => {
       const a = ATTACKS.find((x) => x.id === b.dataset.attack);
       const was = b.disabled;
@@ -3760,20 +4021,34 @@ function renderMech() {
       if (was && !b.disabled) replay(b, "pop", 400); // just became affordable
     });
   } else if (boss.type === "shield") {
-    box.innerHTML = "";
-    const row = el("div", "shield-row");
-    row.append(el("span", "mech-label", boss.shield > 0 ? "Shield" : "Shield broken!"));
-    for (let i = 0; i < SHIELD.layers; i++) row.append(el("span", i < boss.shield ? "pip up" : "pip down", "⛨"));
-    if (boss.stagger > 0) row.append(el("span", "mech-hot", `Double damage: ${boss.stagger} ${boss.stagger === 1 ? "hit" : "hits"} left`));
-    box.append(row);
+    // The barrier in front of the Proctor: one ring per layer, cracking off as they break.
+    const rings = $("barrier") ? [...$("barrier").children] : [];
+    rings.forEach((ring, i) => {
+      const up = i < boss.shield;
+      if (!up && !ring.classList.contains("down")) replay(ring, "crack", 500);
+      if (up && ring.classList.contains("down")) replay(ring, "raise", 500);
+      ring.classList.toggle("down", !up);
+    });
+    $("boss-sprite").classList.toggle("exposed", boss.shield === 0 && boss.hp > 0);
+    boss.shownShield = boss.shield;
   } else if (boss.type === "hydra") {
-    box.innerHTML = "";
-    const row = el("div", "heads-row");
-    row.setAttribute("aria-hidden", "true");
-    for (let i = 0; i < boss.hp; i++) row.append(el("span", "head-icon", "🐍"));
-    box.append(row);
-  } else {
-    box.innerHTML = "";
+    // Heads really come off and grow back: the drawing follows the count.
+    const group = $("boss-sprite").querySelector(".hy-heads");
+    if (group && boss.hp !== boss.shownHeads) {
+      const have = boss.shownHeads;
+      for (let slot = have - 1; slot >= boss.hp; slot--) {
+        const head = group.querySelector(`[data-slot="${slot}"]:not(.chopped)`);
+        if (!head) continue;
+        head.classList.add("chopped");
+        setTimeout(() => head.remove(), 650);
+      }
+      for (let slot = have; slot < Math.min(boss.hp, HYDRA_SLOTS.length); slot++) {
+        group.querySelector(`[data-slot="${slot}"]`)?.remove(); // one still flying off this place
+        group.insertAdjacentHTML("beforeend", hydraHead(slot));
+        group.lastElementChild.classList.add("grown");
+      }
+      boss.shownHeads = boss.hp;
+    }
   }
 }
 
@@ -3792,12 +4067,14 @@ function runClock() {
     const frac = boss.clockLeft / CLOCK.ms;
     fill.style.width = `${Math.min(1, frac) * 100}%`;
     timer.classList.toggle("low", frac < 0.25);
-    label.textContent = `${Math.ceil(boss.clockLeft / 1000)}s`;
+    const secs = Math.ceil(boss.clockLeft / 1000);
+    label.textContent = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
     if (boss.clockLeft <= 0) {
       boss.locked = true;
       $("boss-options")?.querySelectorAll(".option").forEach((b) => { b.disabled = true; });
       $("boss-log").textContent = "Time's up!";
       fx.play("hurt");
+      bossStrike();
       boss.active = false;
       boss.wait = setTimeout(() => endBoss(false), 1200);
       return;
@@ -3808,6 +4085,65 @@ function runClock() {
   boss.clockRaf = requestAnimationFrame(tick);
 }
 
+// ----- What a hit looks like -----
+// The player's move: the fighter lunges (or leaps, or casts), an effect lands on the boss,
+// the boss flinches and the camera kicks. `kind` picks the look; none of it changes damage.
+const STRIKES = {
+  slash: { hero: "strike", fx: "fx-slash", cam: "cam-hit", ms: 420 },
+  crit: { hero: "strike", fx: "fx-crit", cam: "cam-heavy", ms: 520 },
+  chop: { hero: "strike", fx: "fx-chop", cam: "cam-hit", ms: 420 },
+  guard: { hero: "strike", fx: "fx-guard", cam: "cam-hit", ms: 420 },
+  jab: { hero: "strike quick", fx: "fx-jab", cam: "cam-hit", ms: 300 },
+  slam: { hero: "leap", fx: "fx-slam", cam: "cam-heavy", ms: 620 },
+  blast: { hero: "cast", fx: "fx-blast", cam: "cam-blast", ms: 800 },
+};
+// Where something is inside the battle scene (its centre, in pixels).
+function spot(node) {
+  const b = $("battle").getBoundingClientRect(), r = node.getBoundingClientRect();
+  return { x: r.left - b.left + r.width / 2, y: r.top - b.top + r.height / 2, w: r.width, h: r.height };
+}
+function heroStrike(kind) {
+  const s = STRIKES[kind], hero = $("hero"), layer = $("fx-layer");
+  if (!s || !hero || !layer) return;
+  const at = spot($("boss-sprite").parentElement), from = spot(hero);
+  hero.classList.remove("strike", "quick", "leap", "cast", "hurt");
+  void hero.offsetWidth;
+  hero.classList.add(...s.hero.split(" "));
+  setTimeout(() => hero.classList.remove(...s.hero.split(" ")), s.ms + 80);
+  const mark = el("span", `fx ${s.fx}`);
+  mark.style.setProperty("--sz", `${Math.round(at.w)}px`);
+  if (kind === "blast") {
+    // A beam from the fighter to the boss.
+    mark.style.left = `${from.x + from.w * 0.3}px`;
+    mark.style.top = `${from.y - from.h * 0.1}px`;
+    mark.style.width = `${Math.max(40, at.x - from.x - from.w * 0.3)}px`;
+  } else {
+    mark.style.left = `${at.x}px`;
+    mark.style.top = `${kind === "slam" ? at.y + at.h * 0.42 : at.y}px`;
+  }
+  layer.append(mark);
+  setTimeout(() => mark.remove(), 900);
+  replay($("battle"), s.cam, 520);
+  bossMood("hurt");
+}
+// The boss's move, when the player gets one wrong or runs out of time.
+function bossStrike() {
+  const hero = $("hero"), layer = $("fx-layer"), sprite = $("boss-sprite");
+  if (!hero || !layer || !sprite) return;
+  bossMood("roar", 700);
+  replay(sprite, "lunging", 420);
+  const at = spot(sprite.parentElement), to = spot(hero);
+  const shot = el("span", `fx fx-shot shot-${boss.type}`);
+  shot.style.left = `${at.x - at.w * 0.3}px`;
+  shot.style.top = `${at.y}px`;
+  shot.style.setProperty("--dx", `${Math.round(to.x - (at.x - at.w * 0.3))}px`);
+  shot.style.setProperty("--dy", `${Math.round(to.y - at.y)}px`);
+  layer.append(shot);
+  setTimeout(() => shot.remove(), 700);
+  setTimeout(() => { if ($("hero") === hero) replay(hero, "hurt", 520); }, 260);
+  replay($("battle"), "hurt-flash", 620);
+}
+
 function useAttack(id) {
   if (!boss.active || boss.type !== "clock") return;
   const a = ATTACKS.find((x) => x.id === id);
@@ -3815,21 +4151,41 @@ function useAttack(id) {
   boss.energy -= a.cost;
   boss.attacks++;
   boss.hp = Math.max(0, boss.hp - a.dmg);
+  boss.dealt += a.dmg;
   const sprite = $("boss-sprite");
-  showDamage(a.dmg, a.cost >= 5);
-  replay(sprite, "hit", 320);
-  sparks($("dmg-layer"), 6 + a.cost * 3, a.cost >= 5 ? cssVar("--bad") : cssVar("--accent"));
-  if (a.cost >= 5) replay($("arena"), "crit-flash", 300);
-  fx.play(a.cost >= 3 ? "crit" : "hit");
+  const button = $("boss-mech").querySelector(`[data-attack="${id}"]`);
+  if (button) replay(button, "fired", 350);
+  heroStrike(id);
+  // The number and the flinch land when the effect does (a beat later for the big ones).
+  const land = id === "blast" ? 330 : id === "slam" ? 300 : 110;
+  setTimeout(() => {
+    if (!$("dmg-layer")) return;
+    showDamage(a.dmg, a.cost >= 5);
+    replay(sprite, "hit", 320);
+    sparks($("dmg-layer"), 6 + a.cost * 3, a.cost >= 5 ? cssVar("--bad") : cssVar("--accent"));
+  }, land);
+  fx.play(id);
+  if (boss.hp > 0 && a.cost >= 3) setTimeout(() => { if (boss.active) bossSay(pickLine(BOSS_FLAVOR.clock.hurt)); }, land + 150);
   updateBossHud();
   if (boss.hp === 0) {
-    sprite.classList.add("defeated");
-    pixelBreak(sprite);
     boss.active = false;
     cancelAnimationFrame(boss.raf);
     $("boss-options")?.querySelectorAll(".option").forEach((b) => { b.disabled = true; });
-    boss.wait = setTimeout(() => endBoss(true), 1000);
+    $("boss-mech").querySelectorAll(".attack").forEach((b) => { b.disabled = true; });
+    setTimeout(() => bossDefeated(sprite), land);
+    boss.wait = setTimeout(() => endBoss(true), 1000 + land);
   }
+}
+// The boss goes down: a last flinch, then it breaks apart.
+function bossDefeated(sprite) {
+  if (!sprite) return;
+  sprite.dataset.mood = "hurt";
+  clearTimeout(boss.moodTimer);
+  sprite.classList.add("defeated");
+  pixelBreak(sprite);
+  $("hero")?.classList.add("cheer");
+  $("arena")?.classList.add("won");
+  replay($("battle"), "cam-heavy", 500);
 }
 
 function nextBossQuestion() {
@@ -3841,9 +4197,11 @@ function nextBossQuestion() {
   boss.locked = false;
   boss.frozen = false;
   boss.fiftyUsed = false;
+  boss.round++;
   if (boss.type !== "clock") $("timer").classList.remove("frozen");
   $("boss-kind").textContent = q.kind === "card" ? "Which answer matches this?" : "Question";
   $("boss-q").textContent = q.prompt;
+  $("boss-round").textContent = `Question ${boss.round}`;
   $("boss-log").textContent = boss.type === "clock" && boss.energy === 0 && boss.right === 0 ? "Answer to charge energy, then pick an attack." : "";
   const opts = $("boss-options");
   opts.innerHTML = "";
@@ -3852,9 +4210,11 @@ function nextBossQuestion() {
     b.type = "button";
     b.innerHTML = `<span class="letter">${n + 1}</span><span></span>`;
     b.lastChild.textContent = text;
+    b.style.setProperty("--i", n);
     b.addEventListener("click", () => bossAnswer(n));
     opts.append(b);
   });
+  replay(opts.parentElement.querySelector(".q-panel"), "q-in", 320);
   boss.qStart = performance.now();
   renderPowers();
   if (boss.type === "clock") return; // The Deadline uses one clock for the whole fight
@@ -3970,11 +4330,11 @@ function bossAnswer(choice) {
     log.lastChild.textContent = rest;
   };
   const win = () => {
-    sprite.classList.add("defeated");
-    pixelBreak(sprite);
+    bossDefeated(sprite);
     boss.active = false;
     boss.wait = setTimeout(() => endBoss(true), 1000);
   };
+  if (choice >= 0) $("boss-options").children[choice]?.classList.add("picked");
 
   if (choice === q.answer) {
     boss.right++;
@@ -3986,7 +4346,8 @@ function bossAnswer(choice) {
       const quick = left > 0;
       const gain = Math.min(quick ? 2 : 1, CLOCK.maxEnergy - boss.energy);
       boss.energy += gain;
-      fx.play("good");
+      fx.play(gain ? "charge" : "good");
+      if (gain) replay($("hero"), "power-up", 450);
       say(true, gain ? `+${gain} energy${quick ? " (quick!)" : ""}` : "Energy full! Use an attack.", "");
       updateBossHud();
       boss.wait = setTimeout(nextBossQuestion, 450);
@@ -3996,10 +4357,12 @@ function bossAnswer(choice) {
     if (boss.type === "hydra") {
       const chops = boss.combo % 3 === 0 ? 2 : 1;
       boss.hp = Math.max(0, boss.hp - chops);
+      boss.chops += chops;
+      heroStrike(chops > 1 ? "crit" : "chop");
       showDamage(chops, chops > 1, chops > 1 ? "DOUBLE CHOP" : "CHOP");
       replay(sprite, "hit", 320);
       sparks($("dmg-layer"), chops > 1 ? 16 : 9, cssVar("--accent"));
-      fx.play(chops > 1 ? "crit" : "hit");
+      fx.play(chops > 1 ? "crit" : "chop");
       say(true, chops > 1 ? "Two heads off!" : "Head chopped off!", comboText);
       updateBossHud();
       if (boss.hp === 0) return win();
@@ -4009,8 +4372,9 @@ function bossAnswer(choice) {
 
     if (boss.type === "shield" && boss.shield > 0) {
       boss.shield--;
+      heroStrike("guard");
       replay(sprite, "hit", 320);
-      fx.play("flip");
+      fx.play("guard");
       if (boss.shield === 0) {
         boss.stagger = SHIELD.staggerHits;
         banner("Shield broken! Double damage now");
@@ -4032,12 +4396,13 @@ function bossAnswer(choice) {
     const mult = boss.type === "shield" ? SHIELD.damage : (crit ? 1.5 : 1);
     const dmg = Math.round(BOSS.baseDamage * speedBonus * comboBonus * mult);
     boss.hp = Math.max(0, boss.hp - dmg);
+    boss.dealt += dmg;
+    heroStrike(crit || boss.type === "shield" ? "crit" : "slash");
     showDamage(dmg, crit || boss.type === "shield");
     replay(sprite, "hit", 320);
     sparks($("dmg-layer"), crit ? 16 : 9, crit ? cssVar("--bad") : cssVar("--accent"));
-    if (crit) replay($("arena"), "crit-flash", 300);
     fx.play(crit ? "crit" : "hit");
-    say(true, boss.type === "shield" ? "Direct hit!" : crit ? "Critical hit!" : "Hit!", comboText);
+    say(true, boss.type === "shield" ? "Direct hit!" : crit ? "Critical hit!" : "Hit!", `${dmg} damage. ${comboText}`.trim());
     if (boss.type === "shield") {
       boss.stagger--;
       if (boss.stagger === 0 && boss.hp > 0) {
@@ -4050,9 +4415,8 @@ function bossAnswer(choice) {
     if (boss.type === "exam" && !boss.enraged && boss.hp <= boss.max / 2) {
       boss.enraged = true;
       sprite.classList.add("enraged");
-      $("phase-banner").textContent = "Enraged! The timer is faster";
-      $("phase-banner").hidden = false;
       setTimeout(() => fx.play("enrage"), 250);
+      updateBossHud();
     }
     boss.wait = setTimeout(nextBossQuestion, 850);
     return;
@@ -4062,8 +4426,8 @@ function bossAnswer(choice) {
   boss.combo = 0;
   boss.missed.set(q.prompt, q);
   boss.pool.splice(Math.min(boss.qi + 3, boss.pool.length), 0, q); // it comes back soon
-  replay(sprite, "attack", 420);
-  replay($("arena"), "hurt", 420);
+  bossStrike();
+  if (Math.random() < 0.6) bossSay(pickLine(BOSS_FLAVOR[boss.type].taunts));
   fx.play("hurt");
   const answerText = `Answer: ${q.options[q.answer]}. ${q.explain}`;
   if (boss.type === "clock") {
@@ -4119,7 +4483,20 @@ function endBoss(won) {
   reportToClass({ kind: "boss", won, accuracy, secs, missed: [...boss.missed.keys()], asked: [...boss.asked] });
 
   if (won) { confetti(120); fx.play("win"); } else fx.play("lose");
-  const card = el("div", `quiz-card boss-end boss-${type}`);
+  // The result, back in the arena: the winner stands, the loser doesn't.
+  const wrap = el("div", `boss-end boss-${type} ${won ? "won" : "lost"}`);
+  wrap.dataset.phase = won ? "1" : "3";
+  const scene = el("div", "battle end-battle");
+  const heads = type === "hydra" ? Math.min(boss.hp, HYDRA_SLOTS.length) : 3;
+  scene.innerHTML = `${sceneMarkup(type)}
+    <div class="fighters">
+      <div class="fighter ${won ? "cheer" : "down"}">${HERO_ART}<span class="ground-shadow"></span></div>
+      <div class="boss-stage"><div class="boss-sprite ${won ? "ko" : "idle gloat"}" data-mood="${won ? "hurt" : "roar"}">${bossArt(type, heads)}</div><span class="ground-shadow"></span></div>
+    </div>
+    <p class="end-word" aria-hidden="true">${won ? "Victory" : "Defeated"}</p>`;
+  wrap.append(scene);
+  const card = el("div", "console end-console");
+  wrap.append(card);
   card.append(el("p", "eyebrow", won ? `${bossName(type)} defeated` : `${bossName(type)} won this time`));
   if (won) {
     // Kinetic type: "Rank" drops in letter by letter, then the rank letter slams down.
@@ -4131,17 +4508,16 @@ function endBoss(won) {
     big.append(letter);
     card.append(big);
   } else {
-    // Retro VHS: the loss screen glitches in like a worn-out tape, then settles.
-    card.classList.add("vhs");
-    const big = el("p", "score-big vhs-text", "Try again");
-    big.dataset.text = "Try again";
-    card.append(big);
+    // How far the fight got, in real numbers, so the rematch has a target.
+    const left = type === "hydra" ? `${boss.hp} ${boss.hp === 1 ? "head" : "heads"} left on it` : boss.hp >= boss.max ? "It's still at full health" : `You took it down to ${Math.ceil((boss.hp / boss.max) * 100)}% health`;
+    card.append(el("p", "score-big end-lost", "Try again"), el("p", "end-progress", `${left}. ${boss.right} right ${boss.right === 1 ? "answer" : "answers"} so far.`));
   }
   const stats = el("div", "stats");
   const last = type === "clock"
     ? [`${Math.ceil(boss.clockLeft / 1000)}s`, "Time left"]
     : [String(Math.max(0, boss.hearts)), "Hearts left"];
-  [[`${secs.toFixed(1)}s`, "Time"], [`${accuracy}%`, "Accuracy"], [`x${boss.maxCombo}`, "Best combo"], last]
+  const dealt = type === "hydra" ? [String(boss.chops), "Heads chopped"] : [String(boss.dealt), "Damage dealt"];
+  [[`${secs.toFixed(1)}s`, "Time"], [`${accuracy}%`, "Accuracy"], [`${boss.right} of ${boss.answered}`, "Right answers"], dealt, [`x${boss.maxCombo}`, "Best combo"], last]
     .forEach(([value, label]) => {
       const box = el("div");
       box.append(el("strong", "", value), el("span", "", label));
@@ -4181,11 +4557,13 @@ function endBoss(won) {
   study.type = "button";
   study.addEventListener("click", () => showView("cards"));
   row.append(again, next, study);
-  card.append(row);
+  // The buttons come before the review list, so the rematch is never a scroll away.
+  card.insertBefore(row, card.querySelector(".label"));
   const body = $("boss-body");
   body.innerHTML = "";
-  body.append(card);
-  again.focus();
+  body.append(wrap);
+  bringIntoView(wrap);
+  again.focus({ preventScroll: true });
 }
 
 document.addEventListener("keydown", (e) => {

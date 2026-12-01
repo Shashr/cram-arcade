@@ -264,6 +264,69 @@ await step("boss battle: Play button opens it and the boss can be beaten", async
   check(/defeated/i.test(text), "boss wasn't defeated: " + text.slice(0, 80));
 });
 
+await step("boss arena: all four bosses fight, react, change phase and can be won or lost", async () => {
+  const results = [];
+  for (const type of ["exam", "clock", "shield", "hydra"]) {
+    await p.evaluate((t) => renderBossIntro(t), type);
+    check(await p.isVisible(".intro-battle .fighter") && await p.isVisible(".intro-battle .boss-sprite svg"), `${type}: the intro has no fighters`);
+    await p.click("#boss-start");
+    check(await p.isVisible("#battle .scene-art") && await p.isVisible("#hero") && await p.isVisible("#boss-hp"), `${type}: the arena is missing its scene, fighter or health bar`);
+    check((await p.textContent("#boss-round")) === "Question 1", `${type}: no question counter`);
+    const startHp = await p.evaluate(() => boss.hp);
+    // A wrong answer: the boss attacks and the rules apply as before.
+    const before = await p.evaluate(() => ({ hearts: boss.hearts, clock: boss.clockLeft }));
+    await p.evaluate(() => bossAnswer((boss.q.answer + 1) % 4));
+    check(await p.evaluate(() => document.querySelector("#fx-layer .fx-shot") !== null), `${type}: the boss didn't attack on a wrong answer`);
+    const after = await p.evaluate(() => ({ hearts: boss.hearts, clock: boss.clockLeft, hp: boss.hp, shield: boss.shield }));
+    if (type === "clock") check(before.clock - after.clock >= 5000, "clock: a wrong answer didn't cost 5 seconds");
+    else check(after.hearts === before.hearts - 1, `${type}: a wrong answer didn't cost a heart`);
+    if (type === "hydra") check(after.hp === startHp + 1 && await p.evaluate(() => document.querySelectorAll(".hy-head:not(.chopped)").length === boss.hp), "hydra: a new head wasn't drawn");
+    // Play it out with right answers (and attacks for the Deadline).
+    let sawPhase = 1;
+    for (let i = 0; i < 80; i++) {
+      if (await p.$(".boss-end")) break;
+      const st = await p.evaluate(() => {
+        if (!boss.active) return null;
+        if (boss.type === "clock" && boss.energy >= 5) useAttack("blast");
+        else if (boss.type === "clock" && boss.energy >= 1 && boss.hp <= 60 * boss.energy) useAttack("jab");
+        else if (!boss.locked && boss.q) bossAnswer(boss.q.answer);
+        return { phase: boss.phase, shield: boss.shield, rings: document.querySelectorAll("#barrier i:not(.down)").length, heads: document.querySelectorAll(".hy-head:not(.chopped)").length, hp: boss.hp, attr: document.getElementById("arena")?.dataset.phase };
+      });
+      if (st) {
+        sawPhase = Math.max(sawPhase, st.phase);
+        if (type === "shield") check(st.rings === st.shield, `shield: ${st.rings} rings drawn for ${st.shield} layers`);
+        if (type === "hydra") check(st.heads === st.hp, `hydra: ${st.heads} heads drawn for ${st.hp}`);
+        check(String(st.phase) === st.attr, `${type}: the arena's phase is out of step`);
+      }
+      await p.waitForTimeout(200);
+    }
+    await p.waitForSelector(".boss-end.won", { timeout: 8000 });
+    check(sawPhase === 3, `${type}: never reached the final phase (got ${sawPhase})`);
+    const end = await p.textContent(".boss-end");
+    check(/defeated/i.test(end) && end.includes(type === "hydra" ? "Heads chopped" : "Damage dealt") && end.includes("Right answers"), `${type}: the victory screen is missing stats`);
+    check(await p.isVisible(".end-battle .boss-sprite.ko"), `${type}: no beaten boss on the victory screen`);
+    results.push(type);
+  }
+  // Losing: three wrong answers, then a defeat screen with a rematch.
+  await p.evaluate(() => startBoss("exam"));
+  for (let i = 0; i < 8 && !(await p.$(".boss-end")); i++) {
+    await p.evaluate(() => { if (boss.active && !boss.locked) bossAnswer((boss.q.answer + 1) % 4); });
+    await p.waitForTimeout(1200);
+  }
+  await p.waitForSelector(".boss-end.lost", { timeout: 9000 });
+  check((await p.textContent(".boss-end")).includes("Rematch") && await p.isVisible(".end-battle .fighter.down"), "the defeat screen is missing the rematch or the fallen fighter");
+  // The Deadline's abilities keep their costs and damage.
+  await p.evaluate(() => { startBoss("clock"); boss.energy = 8; updateBossHud(); });
+  const hp0 = await p.evaluate(() => boss.hp);
+  await p.click('[data-attack="slam"]');
+  check(await p.evaluate((h) => boss.hp === h - 220 && boss.energy === 5, hp0), "Slam should cost 3 energy and deal 220");
+  await p.keyboard.press("e");
+  check(await p.evaluate((h) => boss.hp === h - 670 && boss.energy === 0, hp0), "Brain Blast (E) should cost 5 energy and deal 450");
+  check(await p.isDisabled('[data-attack="jab"]'), "abilities should lock with no energy");
+  await p.evaluate(() => renderBossIntro("exam"));
+  return results.join(", ");
+});
+
 await step("crew: start a crew and a friend joins it", async () => {
   await p.evaluate(() => goPage("home"));
   await p.click("#open-crew"); await p.waitForTimeout(200);
