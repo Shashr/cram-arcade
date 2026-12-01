@@ -1,0 +1,327 @@
+// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Serverless function for Practice and Assess.
+//   build: writes a batch of questions from a study set, in several formats, each tagged
+//          with what kind of thinking it needs (category), how hard it is, and its topic.
+//   mark:  marks a session's written answers in one go, against each question's marking
+//          points, and says when it isn't sure.
+// Auto-marked formats (multiple choice, true/false, fill in the blank, short answer,
+// numbers, ordering) are checked in the browser and never come here.
+import { cors } from "./_cors.js";
+import { readSession } from "./_session.js";
+import { LIMITS, AI_ENABLED, PRACTICE, costMicro, originAllowed, clientIp, whoIs, practiceWho, usageFor, reserve, settle } from "./_aiguard.js";
+
+const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+const API = process.env.ANTHROPIC_API_URL || "https://api.anthropic.com";
+const MAX_MATERIAL = 9000; // characters of the study set we send
+const MAX_COUNT = 20;
+const BUILD_OUTPUT_TOKENS = 6500;
+const MARK_OUTPUT_TOKENS = 1800;
+const MAX_MARK_ITEMS = 8;
+const MAX_RESPONSE = 1200; // characters of one written answer
+const ATTEMPTS = 2;
+
+export const CATEGORIES = ["knowledge", "thinking", "application", "communication"];
+export const LEVELS = ["easy", "medium", "hard"];
+export const FORMATS = ["mc", "tf", "blank", "short", "number", "order", "written"];
+
+const str = (v, max) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+const list = (v, maxItems, maxLen) => (Array.isArray(v) ? v : []).map((x) => str(x, maxLen)).filter(Boolean).slice(0, maxItems);
+
+const BANK_TOOL = {
+  name: "question_bank",
+  description: "Save the finished questions.",
+  input_schema: {
+    type: "object",
+    properties: {
+      questions: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            category: { type: "string", enum: CATEGORIES },
+            level: { type: "string", enum: LEVELS },
+            topic: { type: "string", description: "The idea it tests, 1-4 words, reused across questions on the same idea (e.g. 'Ohm's law')." },
+            format: { type: "string", enum: FORMATS },
+            prompt: { type: "string", description: "The question. For 'blank', put ____ where the missing word goes. For 'tf', a statement that is clearly true or false." },
+            options: { type: "array", items: { type: "string" }, description: "mc only: exactly 4 options, wrong ones plausible." },
+            correct: { type: "integer", description: "mc only: index (0-3) of the right option." },
+            truth: { type: "boolean", description: "tf only: whether the statement is true." },
+            accept: { type: "array", items: { type: "string" }, description: "blank and short only: every wording that counts as right (1-4 words each)." },
+            value: { type: "number", description: "number only: the right answer." },
+            tolerance: { type: "number", description: "number only: how far off still counts (0 for exact)." },
+            unit: { type: "string", description: "number only: the unit, if any (e.g. 'N', 'm/s')." },
+            items: { type: "array", items: { type: "string" }, description: "order only: 3-6 steps IN THE CORRECT ORDER." },
+            criteria: { type: "array", items: { type: "string" }, description: "written only: 2-4 marking points, each one thing a good answer says." },
+            model: { type: "string", description: "written only: a short model answer (2-4 sentences)." },
+            explanation: { type: "string", description: "Why the answer is right, in 1-2 sentences, for the student to read afterwards." },
+          },
+          required: ["category", "level", "topic", "format", "prompt", "explanation"],
+        },
+      },
+    },
+    required: ["questions"],
+  },
+};
+
+const MARK_TOOL = {
+  name: "marks",
+  description: "Save the marks for each written answer, in the same order.",
+  input_schema: {
+    type: "object",
+    properties: {
+      results: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: {
+            met: { type: "array", items: { type: "string", enum: ["yes", "partly", "no"] }, description: "One entry per marking point, in order." },
+            feedback: { type: "string", description: "1-2 sentences to the student: what they showed, and the one thing to add or fix." },
+            sure: { type: "boolean", description: "False if the answer is ambiguous, off the marking points but possibly valid, or you could reasonably have marked it differently." },
+          },
+          required: ["met", "feedback", "sure"],
+        },
+      },
+    },
+    required: ["results"],
+  },
+};
+
+const LEVEL_GUIDE = {
+  easy: "EASY: foundational. Recognise or recall a definition, term or fact. One step, plain wording.",
+  medium: "MEDIUM: understand and connect ideas. Explain why, compare, or apply a rule in a familiar situation. Two steps at most.",
+  hard: "HARD: deeper thinking. Several steps, an unfamiliar situation, or combining ideas. Harder because of the thinking needed, never because of longer or trickier wording.",
+};
+const CATEGORY_GUIDE = `Categories (what the question asks the student to do):
+- knowledge: remember it. Definitions, key terms, facts. Formats: mc, tf, blank, short.
+- thinking: reason about it. Why something happens, relationships, comparing, ordering steps. Formats: order, written, mc.
+- application: use it somewhere new. A real-world scenario, a calculation, a case. Formats: number, mc (built on a scenario), written.
+- communication: explain it clearly in their own words, or defend an answer. Format: written.`;
+
+function buildPrompt({ title, material, level, counts }) {
+  const want = CATEGORIES.filter((c) => counts[c]).map((c) => `${counts[c]} ${c}`).join(", ");
+  return `You write practice questions for a high-school student. They are studying "${title}".
+Use only what is in their study material below (for a calculation you may choose your own numbers).
+
+"""
+${material}
+"""
+
+Write exactly these questions: ${want}. All at this level:
+${LEVEL_GUIDE[level]}
+
+${CATEGORY_GUIDE}
+
+Rules:
+- Use a mix of formats; don't make everything multiple choice.
+- 'short' and 'blank' answers must be 1-4 words with one clearly right answer; list every wording that should count in "accept".
+- 'number' questions need a single numeric answer; give the unit and a sensible tolerance.
+- 'order' items go in the correct order (they are shuffled for the student).
+- 'written' questions need 2-4 marking points that a marker can check one by one, and a short model answer.
+- Give every question a topic, reusing the same topic name for questions on the same idea.
+- Don't repeat a question, and don't give an answer away in another question.
+Save them with the question_bank tool.`;
+}
+
+// Keeps only well-formed questions, in the shape the app uses.
+export function cleanQuestion(q, fallbackLevel) {
+  const format = FORMATS.includes(q?.format) ? q.format : null;
+  const category = CATEGORIES.includes(q?.category) ? q.category : null;
+  const prompt = str(q?.prompt, 600);
+  if (!format || !category || !prompt) return null;
+  const out = {
+    cat: category,
+    level: LEVELS.includes(q.level) ? q.level : fallbackLevel,
+    topic: str(q.topic, 40) || "General",
+    format, prompt,
+    explanation: str(q.explanation, 400),
+    marks: 1,
+  };
+  if (format === "mc") {
+    const options = list(q.options, 4, 200);
+    if (options.length !== 4 || new Set(options).size !== 4 || !Number.isInteger(q.correct) || q.correct < 0 || q.correct > 3) return null;
+    out.options = options; out.answer = q.correct;
+  } else if (format === "tf") {
+    if (typeof q.truth !== "boolean") return null;
+    out.answer = q.truth;
+  } else if (format === "blank" || format === "short") {
+    const accept = list(q.accept, 6, 60);
+    if (!accept.length) return null;
+    if (format === "blank" && !prompt.includes("__")) return null;
+    out.accept = accept;
+  } else if (format === "number") {
+    const value = Number(q.value);
+    if (!Number.isFinite(value)) return null;
+    out.answer = value;
+    out.tolerance = Number.isFinite(Number(q.tolerance)) ? Math.abs(Number(q.tolerance)) : 0;
+    out.unit = str(q.unit, 16);
+  } else if (format === "order") {
+    const items = list(q.items, 6, 140);
+    if (items.length < 3 || new Set(items).size !== items.length) return null;
+    out.items = items;
+  } else if (format === "written") {
+    const criteria = list(q.criteria, 4, 200);
+    if (criteria.length < 2) return null;
+    out.criteria = criteria; out.model = str(q.model, 600);
+    out.marks = criteria.length;
+  }
+  return out;
+}
+
+function markPrompt(title, items) {
+  return `You are marking a high-school student's written answers on "${title}". Mark each one against its marking points only.
+
+How to mark:
+- For each marking point decide: yes (clearly there), partly (on the right track but incomplete or imprecise), or no.
+- Judge the idea, not the wording, spelling or length. A short answer that hits the points gets the marks; a long one that doesn't, doesn't.
+- An empty answer, "I don't know" or something off-topic gets "no" for every point.
+- If the answer says something correct that the marking points don't cover, or you could reasonably have marked it differently, set sure to false.
+- Feedback speaks to the student: what they showed, then the one most useful thing to add or fix. Never just "Good job".
+
+${items.map((it, i) => `--- Answer ${i + 1} ---
+Question: ${it.prompt}
+Marking points:
+${it.criteria.map((c, k) => `${k + 1}. ${c}`).join("\n")}
+Student's answer:
+"""
+${it.response || "(left blank)"}
+"""`).join("\n\n")}
+
+Save the marks with the marks tool: one result per answer, in order.`;
+}
+
+async function askClaude(headers, body, toolName, parse) {
+  let spent = 0;
+  for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
+    const response = await fetch(`${API}/v1/messages`, {
+      method: "POST", headers,
+      body: JSON.stringify({ model: MODEL, ...body, tool_choice: { type: "tool", name: toolName } }),
+    }).catch((err) => { console.error("Anthropic request failed", err.message); return null; });
+    if (!response) break;
+    if (!response.ok) {
+      console.error("Anthropic API error", response.status, (await response.text()).slice(0, 300));
+      if (response.status < 500) break;
+      continue;
+    }
+    const data = await response.json();
+    spent += costMicro(data.usage?.input_tokens || 0, data.usage?.output_tokens || 0);
+    try {
+      const tool = (data.content || []).find((b) => b.type === "tool_use" && b.name === toolName);
+      if (!tool) throw new Error("No tool call");
+      return { result: parse(tool.input), spent };
+    } catch (err) {
+      console.error(`Practice attempt ${attempt}: unusable reply (stop: ${data.stop_reason})`, err.message);
+    }
+  }
+  return { result: null, spent };
+}
+
+const LIMIT_MESSAGES = {
+  person: (who) => `You've used today's ${who.limit} AI practice builds and markings. They come back at midnight${who.signedIn ? "" : `, or sign in for ${LIMITS.practicePerAccount} a day`}. Questions you've already built still work.`,
+  minute: () => "Lots of practice is being built from your network right now. Wait a minute and try again.",
+  network: () => "Your network has used a lot of AI practice today. Try again tomorrow.",
+  site: () => "Cram Arcade has built a lot of practice today. Try again tomorrow.",
+  budget: () => "Cram Arcade has built a lot of practice today. Try again tomorrow.",
+};
+
+export default async function handler(req, res) {
+  if (cors(req, res)) return;
+  const session = readSession(req);
+  const who = practiceWho(whoIs(session, req.body?.device || req.query?.device));
+  if (req.method === "GET") {
+    const u = await usageFor(who).catch(() => ({ limit: who.limit, used: 0, left: who.limit, signedIn: who.signedIn }));
+    return res.status(200).json(u);
+  }
+  if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
+  if (!originAllowed(req)) return res.status(403).json({ error: "Practice can only be built from Cram Arcade." });
+  if (!AI_ENABLED) return res.status(503).json({ error: "AI practice is paused right now. Knowledge questions from your set still work.", unavailable: true });
+  if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: "The server is missing its API key." });
+
+  const action = req.body?.action;
+  const ip = clientIp(req);
+  const headers = { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" };
+  const title = str(req.body?.title, 120) || "this topic";
+  const refuse = async (reason) => {
+    const u = await usageFor(who).catch(() => null);
+    return res.status(429).json({ error: LIMIT_MESSAGES[reason](who), outOfPractice: true, ...(u || {}) });
+  };
+
+  // ---- Build questions ----
+  if (action === "build") {
+    const material = String(req.body?.material || "").trim().slice(0, MAX_MATERIAL);
+    const level = LEVELS.includes(req.body?.level) ? req.body.level : "medium";
+    if (material.length < 40) return res.status(400).json({ error: "This set doesn't have enough in it to build questions from." });
+    const counts = {};
+    let total = 0;
+    for (const c of CATEGORIES) {
+      const n = Math.max(0, Math.min(MAX_COUNT, Math.floor(Number(req.body?.counts?.[c]) || 0)));
+      counts[c] = Math.min(n, MAX_COUNT - total);
+      total += counts[c];
+    }
+    if (!total) return res.status(400).json({ error: "Ask for at least one question." });
+    const worst = costMicro((Math.ceil(material.length / 3) + 1200) * ATTEMPTS, BUILD_OUTPUT_TOKENS * ATTEMPTS);
+    const r = await reserve(who, ip, worst, PRACTICE).catch((err) => { console.error(err); return { reason: "site" }; });
+    if (!r.ticket) return refuse(r.reason);
+    let out = { result: null, spent: 0 };
+    try {
+      out = await askClaude(headers, {
+        max_tokens: Math.min(BUILD_OUTPUT_TOKENS, 500 + total * 330),
+        messages: [{ role: "user", content: buildPrompt({ title, material, level, counts }) }],
+        tools: [BANK_TOOL],
+      }, "question_bank", (input) => {
+        const questions = (Array.isArray(input?.questions) ? input.questions : []).map((q) => cleanQuestion(q, level)).filter(Boolean).slice(0, MAX_COUNT);
+        if (questions.length < Math.min(3, total)) throw new Error("Too few usable questions");
+        return questions;
+      });
+    } catch (err) { console.error(err); }
+    await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
+    const u = await usageFor(who).catch(() => null);
+    console.log("AI practice build", { ok: Boolean(out.result), asked: total, got: out.result?.length, level, cost_usd: out.spent / 1_000_000 });
+    if (!out.result) return res.status(502).json({ error: "Couldn't build questions from that set. Try again. (It didn't count.)", ...(u || {}) });
+    return res.status(200).json({ questions: out.result, ...(u || {}) });
+  }
+
+  // ---- Mark written answers ----
+  if (action === "mark") {
+    const items = (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, MAX_MARK_ITEMS).map((it) => ({
+      prompt: str(it?.prompt, 600),
+      criteria: list(it?.criteria, 4, 200),
+      response: String(it?.response || "").trim().slice(0, MAX_RESPONSE),
+    })).filter((it) => it.prompt && it.criteria.length >= 2);
+    if (!items.length) return res.status(400).json({ error: "There are no written answers to mark." });
+    const chars = items.reduce((n, it) => n + it.prompt.length + it.response.length + it.criteria.join("").length, 0);
+    const worst = costMicro((Math.ceil(chars / 3) + 700) * ATTEMPTS, MARK_OUTPUT_TOKENS * ATTEMPTS);
+    const r = await reserve(who, ip, worst, PRACTICE).catch((err) => { console.error(err); return { reason: "site" }; });
+    if (!r.ticket) return refuse(r.reason);
+    const score = { yes: 1, partly: 0.5, no: 0 };
+    let out = { result: null, spent: 0 };
+    try {
+      out = await askClaude(headers, {
+        max_tokens: MARK_OUTPUT_TOKENS,
+        messages: [{ role: "user", content: markPrompt(title, items) }],
+        tools: [MARK_TOOL],
+      }, "marks", (input) => {
+        const results = Array.isArray(input?.results) ? input.results : [];
+        if (results.length !== items.length) throw new Error("Wrong number of marks");
+        return results.map((res2, i) => {
+          const n = items[i].criteria.length;
+          const met = Array.from({ length: n }, (_, k) => (["yes", "partly", "no"].includes(res2?.met?.[k]) ? res2.met[k] : "no"));
+          // A blank answer earns nothing, whatever came back.
+          const blank = !items[i].response;
+          return {
+            met: blank ? met.map(() => "no") : met,
+            earned: blank ? 0 : met.reduce((sum, m) => sum + score[m], 0),
+            marks: n,
+            feedback: blank ? "You left this one blank." : str(res2?.feedback, 400),
+            sure: blank ? true : res2?.sure !== false,
+          };
+        });
+      });
+    } catch (err) { console.error(err); }
+    await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
+    const u = await usageFor(who).catch(() => null);
+    if (!out.result) return res.status(502).json({ error: "Couldn't mark those answers. Try again. (It didn't count.)", ...(u || {}) });
+    return res.status(200).json({ results: out.result, ...(u || {}) });
+  }
+
+  return res.status(400).json({ error: "Unknown action." });
+}

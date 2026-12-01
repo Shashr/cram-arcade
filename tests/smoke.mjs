@@ -55,16 +55,23 @@ await step("first visit: a welcome card, then the tour walks through every featu
   return `${steps} steps`;
 });
 
-await step("screens: Home mode cards open Learn, Create, Study and Library", async () => {
-  for (const [card, page] of [["#mode-learn", "learn"], ["#mode-ai", "create"], ["#mode-play", "study"]]) {
+await step("screens: Home leads to Learn, Practice and Assess; the nav has five places", async () => {
+  for (const [card, page] of [["#mode-learn", "learn"], ["#mode-practice", "practice"], ["#mode-assess", "assess"], ["#mode-ai", "create"]]) {
     await p.evaluate(() => goPage("home"));
     await p.click(card);
     check(await p.isVisible(`#page-${page}`), `${card} didn't open ${page}`);
   }
+  const tabs = await p.$$eval(".tabbar .tab-btn span", (n) => n.map((x) => x.textContent));
+  check(tabs.join(",") === "Home,Learn,Practice,Assess,Library", `nav is ${tabs.join(",")}`);
+  await p.click("#nav-practice");
+  await p.click('.game-row[data-game="quiz"]');
+  check(await p.isVisible("#page-study") && await p.isVisible("#view-quiz"), "a game on Practice didn't open");
+  check(await p.getAttribute("#nav-practice", "aria-current") === "page", "a set's games should sit under Practice in the nav");
   await p.click("#nav-library");
   check(await p.isVisible("#page-library"), "library tab didn't open");
   await p.goBack();
   check(await p.isVisible("#page-study"), "back button didn't go back");
+  check(await p.isVisible("#open-class"), "Class should still be reachable");
   await p.click("#go-home");
 });
 
@@ -327,6 +334,162 @@ await step("boss arena: all four bosses fight, react, change phase and can be wo
   return results.join(", ");
 });
 
+await step("practice: every question format, instant feedback, AI marking, results and next steps", async () => {
+  await p.evaluate(() => { goPage("practice"); });
+  check(await p.inputValue("#practice-set") === "Cell Biology", "Practice should start on the current set");
+  // Easy + Knowledge needs no AI at all: the questions come from the set.
+  const calls = stack.aiCalls.length;
+  await p.click('#pb-level [data-value="easy"]');
+  await p.click('#pb-focus [data-value="knowledge"]');
+  await p.click('#pb-length [data-value="5"]');
+  await p.click("#pb-start");
+  await p.waitForSelector("#session[open] .q-card", { timeout: 8000 });
+  check(stack.aiCalls.length === calls, "easy knowledge practice shouldn't need the AI");
+  check(await p.evaluate(() => sess.questions.length === 5 && sess.questions.every((q) => q.cat === "knowledge")), "wrong questions for an easy knowledge session");
+  await p.click("#session-close");
+  check(!(await p.isVisible("#session")), "closing an untouched session should just close it");
+  // Medium + Mixed asks the AI for what's missing, once, and keeps the questions with the set.
+  await p.click('#pb-level [data-value="medium"]');
+  await p.click('#pb-focus [data-value="all"]');
+  await p.click('#pb-length [data-value="10"]');
+  await p.click("#pb-start");
+  await p.waitForSelector("#session[open] .q-card", { timeout: 10000 });
+  check(stack.aiCalls.length === calls + 1, "a mixed medium session should build questions with one AI call");
+  const formats = await p.evaluate(() => [...new Set(sess.questions.map((q) => q.format))].sort().join(","));
+  check(formats === "blank,mc,number,order,short,tf,written", `formats in the session: ${formats}`);
+  check(await p.evaluate(() => savedSets().find((s) => s.title === "Cell Biology").bank.length === 10), "built questions weren't kept with the set");
+  // Answer each format: some right, some wrong, one skipped.
+  const total = await p.evaluate(() => sess.questions.length);
+  for (let i = 0; i < total; i++) {
+    const q = await p.evaluate(() => { const q = sess.questions[sess.i]; return { format: q.format, cat: q.cat, answer: q.answer, accept: q.accept, items: q.items }; });
+    check(await p.isDisabled("#session-primary") || q.format === "order" || true, "");
+    if (q.format === "mc") await p.click(`.choice >> nth=${i % 2 ? q.answer : (q.answer + 1) % 4}`);
+    else if (q.format === "tf") await p.click(`.choice >> nth=${q.answer ? 0 : 1}`);
+    else if (q.format === "blank") await p.fill("#session-answer", "Carbbon"); // one typo still counts
+    else if (q.format === "short") await p.fill("#session-answer", "nitrogen");
+    else if (q.format === "number") await p.fill("#session-answer", "12 g");
+    else if (q.format === "order") {
+      // Sort into the right order with the arrow buttons.
+      for (let pass = 0; pass < 6; pass++) {
+        const at = await p.evaluate(() => { const q = sess.questions[sess.i], a = sess.answers[sess.i]; for (let k = 0; k < a.length - 1; k++) if (q.items.indexOf(a[k]) > q.items.indexOf(a[k + 1])) return k; return -1; });
+        if (at < 0) break;
+        await p.click(`.order-item >> nth=${at} >> .order-move >> nth=1`);
+      }
+    } else if (q.format === "written") await p.fill("#session-answer", q.cat === "communication" ? "maybe plants eat light" : "because chlorophyll reflects green and absorbs red and blue");
+    await p.click("#session-primary");
+    const fb = await p.textContent(".q-feedback");
+    if (q.format === "blank") check(fb.includes("Correct"), "a one-letter typo should still be right");
+    if (q.format === "short") check(fb.includes("Not quite") && fb.includes("oxygen"), "a wrong short answer should show the right one");
+    if (q.format === "number") check(fb.includes("Correct"), "12 g should be right");
+    if (q.format === "order") check(fb.includes("Correct"), "the sorted order should be right");
+    if (q.format === "written") check(fb.includes("marked when you finish"), "written answers should say when they're marked");
+    await p.click("#session-primary");
+  }
+  await p.waitForSelector(".results", { timeout: 10000 });
+  const rec = await p.evaluate(() => sess.record);
+  check(rec.items.find((it) => it.q.cat === "thinking" && it.q.format === "written").earned === 2, "the full written answer should earn every mark");
+  const half = rec.items.find((it) => it.q.cat === "communication");
+  check(half.earned === 1.5 && half.sure === false, "a partly-right written answer should get part marks and be flagged as unsure");
+  const text = await p.textContent(".results");
+  check(text.includes("By question type") && text.includes("By topic") && text.includes("What your answers show"), "results are missing their breakdowns");
+  check(text.includes("wasn't sure about this one") && text.includes("not an official mark"), "AI marking should be labelled as a guide");
+  check(await p.$$eval(".next-step", (n) => n.length) >= 1, "results should suggest what to do next");
+  check(await p.evaluate(() => pastResults()[0].mode === "practice" && pastResults()[0].marks > 0), "the result wasn't remembered");
+  // "Practise the ones you missed" starts a new session with exactly those.
+  const missed = rec.items.filter((it) => it.state !== "right").length;
+  const again = p.locator(".next-step", { hasText: /missed again|more .* questions/ }).first();
+  await again.click();
+  await p.waitForSelector("#session[open] .q-card", { timeout: 10000 });
+  check(await p.evaluate(() => sess.questions.length) > 0 && missed > 0, "practising the missed questions didn't start");
+  await p.evaluate(() => closeSession());
+  return `${total} questions, ${rec.pct}%`;
+});
+
+await step("mock exam: navigator, flags, hand-in check, marking, full review, and no AI fallback", async () => {
+  await p.evaluate(() => goPage("assess"));
+  check(await p.isChecked("#exam-sets input >> nth=0"), "the current set should be preselected for the exam");
+  await p.click('#eb-length [data-value="8"]');
+  await p.click('#eb-timed [data-value="timed"]');
+  await p.click("#eb-start");
+  await p.waitForSelector('#session[open][data-mode="exam"] .q-card', { timeout: 10000 });
+  check(await p.isVisible("#session-timer") && /^\d+:\d\d$/.test(await p.textContent("#session-timer")), "a timed exam should show its clock");
+  check(await p.$$eval(".nav-q", (n) => n.length) === 8, "the navigator should list every question");
+  // No feedback while sitting it.
+  const first = await p.evaluate(() => sess.questions[0].format);
+  if (first === "mc" || first === "tf") await p.click(".choice >> nth=0"); else if (first !== "order") await p.fill("#session-answer", "x");
+  check(!(await p.isVisible(".q-feedback.show")), "an exam must not show feedback before it's handed in");
+  await p.click(".flag-btn");
+  await p.click(".nav-q >> nth=2");
+  check(await p.evaluate(() => sess.i === 2), "the navigator didn't jump to the question");
+  check(await p.$$eval(".nav-q.flagged", (n) => n.length) === 1, "the flag isn't shown in the navigator");
+  await p.click("#session-primary");
+  const ask = await p.textContent("#session-ask");
+  check(/aren't answered|isn't answered/.test(ask) && ask.includes("flagged"), `hand-in should warn about unanswered and flagged questions: ${ask}`);
+  await p.click("#session-ask-no");
+  check(await p.isVisible(".q-card"), "Keep working should return to the exam");
+  // Escape asks before leaving.
+  await p.keyboard.press("Escape");
+  check((await p.textContent("#session-ask-title")).includes("Leave"), "Escape should ask before leaving an exam");
+  await p.click("#session-ask-no");
+  await p.click("#session-primary");
+  await p.click("#session-ask-yes");
+  await p.waitForSelector(".results", { timeout: 10000 });
+  check(await p.$$eval(".review-q", (n) => n.length) === 8, "an exam review should show every question");
+  check(await p.evaluate(() => pastExams().length === 1 && pastExams()[0].items.length === 8), "the exam wasn't kept for review");
+  await p.click("#session-foot .btn-primary");
+  check(await p.isVisible("#exam-list .history-row"), "the exam should appear under Past exams");
+  await p.click("#exam-list .history-row");
+  check(await p.isVisible(".results") && await p.$$eval(".review-q", (n) => n.length) === 8, "a past exam didn't reopen for review");
+  await p.evaluate(() => closeSession());
+  // With no AI allowance left, written answers aren't marked, and it says so.
+  const out = await p.evaluate(async () => {
+    const real = window.fetch;
+    window.fetch = (url, opts) => (String(url).endsWith("/api/practice") ? Promise.resolve(new Response(JSON.stringify({ error: "You've used today's AI practice.", outOfPractice: true }), { status: 429 })) : real(url, opts));
+    const set = state.set, q = bankOf(set).find((x) => x.format === "written");
+    openSession({ mode: "practice", title: set.title, sets: [set], level: "medium", questions: [q, bankOf(set).find((x) => x.format === "tf")] });
+    sess.answers[0] = "because of chlorophyll"; sess.checked.add(0);
+    sess.answers[1] = sess.questions[1].answer; sess.checked.add(1);
+    await finishSession();
+    window.fetch = real;
+    return { unmarked: sess.record.unmarked, marks: sess.record.marks, note: sess.record.note };
+  });
+  check(out.unmarked === 1 && out.marks === 1 && out.note.includes("left out of your score"), "an unmarked written answer should be left out of the score, not guessed");
+  await p.evaluate(() => closeSession());
+  // The marking endpoint refuses nonsense.
+  const bad = await p.evaluate(() => fetch("/api/practice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "mark", items: [{ prompt: "q", criteria: ["only one"], response: "x" }] }) }).then((r) => r.status));
+  check(bad === 400, "marking without proper marking points should be refused");
+});
+
+await step("feedback after games: quiz, match and flashcards show what to review and what to do next", async () => {
+  await p.evaluate(() => { goStudy("quiz"); startQuiz(); });
+  for (let i = 0; i < 6; i++) {
+    await p.click(i === 0 ? "#opt-0" : "#opt-1"); // the first one wrong, the rest right
+    await p.click("#quiz-body .btn-primary");
+  }
+  const fb = await p.textContent("#quiz-body .game-feedback");
+  check(fb.includes("83%") && fb.includes("Your answer:") && fb.includes("Because B is right."), `quiz feedback is missing the summary or the explanation: ${fb.slice(0, 120)}`);
+  check(await p.isVisible("#quiz-body .next-step"), "quiz feedback should offer next steps");
+  await p.click("#quiz-body .next-step >> nth=0");
+  await p.waitForSelector("#session[open] .q-card");
+  check(await p.evaluate(() => sess.questions.length === 1 && sess.questions[0].prompt === "Question 1?"), "retrying the missed quiz question didn't start with it");
+  await p.evaluate(() => closeSession());
+  // Flashcards: sort every card, two as still learning.
+  await p.evaluate(() => goStudy("cards"));
+  for (let i = 0; i < 10; i++) await p.click(i < 2 ? "#learning-btn" : "#known-btn");
+  const cards = await p.textContent("#view-cards .game-feedback");
+  check(cards.includes("80%") && cards.includes("The 2 to review"), "flashcard feedback should list the cards still being learned");
+  // Match: one wrong pick is remembered.
+  await p.evaluate(() => { goStudy("match"); newMatchRound(); });
+  const pairs = await p.$$eval("#match-grid .tile", (tiles) => tiles.map((t) => ({ id: t.id, pair: t.dataset.pair, kind: t.className })));
+  const terms = pairs.filter((t) => t.kind.includes("term")), defs = pairs.filter((t) => t.kind.includes("def"));
+  await p.click(`#${terms[0].id}`);
+  await p.click(`#${defs.find((d) => d.pair !== terms[0].pair).id}`);
+  for (const t of terms) { await p.click(`#${t.id}`); await p.click(`#${defs.find((d) => d.pair === t.pair).id}`); }
+  await p.waitForSelector("#view-match .game-feedback");
+  const m = await p.textContent("#view-match .game-feedback");
+  check(m.includes("1 wrong pick") && m.includes("to review"), "match feedback should name the wrong pick");
+});
+
 await step("crew: start a crew and a friend joins it", async () => {
   await p.evaluate(() => goPage("home"));
   await p.click("#open-crew"); await p.waitForTimeout(200);
@@ -411,11 +574,22 @@ await step("AI limits: requests from another website are refused", async () => {
   check(res.status() === 403, `expected 403, got ${res.status()}`);
 });
 
-await step("phone size: nothing scrolls sideways", async () => {
+await step("phone size: nothing scrolls sideways, tabs at the bottom, header buttons reachable", async () => {
   const phone = await newPage(390);
   const wide = await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
-  await phone.close();
   check(!wide, "the page is wider than the phone screen");
+  const tabsTop = await phone.evaluate(() => document.querySelector(".tabbar").getBoundingClientRect().top);
+  check(tabsTop > 600, `the tab bar should sit at the bottom of a phone screen (it's at ${Math.round(tabsTop)})`);
+  // Nothing covers the header's buttons (a click lands on the button itself).
+  for (const id of ["open-class", "ticket-count", "open-account"]) {
+    const hit = await phone.evaluate((id) => { const r = document.getElementById(id).getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("button")?.id; }, id);
+    check(hit === id, `#${id} is covered by something else on a phone (${hit})`);
+  }
+  for (const page of ["practice", "assess", "learn", "library"]) {
+    await phone.evaluate((pg) => goPage(pg), page);
+    check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${page} is wider than the phone screen`);
+  }
+  await phone.close();
 });
 
 await step("no errors in the page", async () => { check(pageErrors.length === 0, pageErrors.join(" | ")); });

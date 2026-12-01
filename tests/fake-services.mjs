@@ -46,6 +46,36 @@ export function startFakeClaude(port) {
     if (request.tool_choice?.name === "lesson") {
       return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "lesson", input: FAKE_LESSON }], stop_reason: "tool_use", usage: { input_tokens: 1500, output_tokens: 2500 } }));
     }
+    if (request.tool_choice?.name === "question_bank") {
+      // One of every format, at whatever level was asked for, so tests can try each kind.
+      const prompt = request.messages[0].content;
+      const level = /\nHARD:/.test(prompt) ? "hard" : /\nEASY:/.test(prompt) ? "easy" : "medium";
+      const base = [
+        { category: "knowledge", topic: "Chloroplasts", format: "mc", prompt: "Where does photosynthesis happen?", options: ["Nucleus", "Chloroplast", "Ribosome", "Cell wall"], correct: 1, explanation: "Chloroplasts hold the chlorophyll." },
+        { category: "knowledge", topic: "Chloroplasts", format: "tf", prompt: "Chlorophyll is found in the chloroplasts.", truth: true, explanation: "That is where the pigment sits." },
+        { category: "knowledge", topic: "Inputs", format: "blank", prompt: "Plants take in ____ dioxide.", accept: ["carbon"], explanation: "Carbon dioxide comes in through the stomata." },
+        { category: "knowledge", topic: "Inputs", format: "short", prompt: "What gas do plants release?", accept: ["oxygen", "O2"], explanation: "Oxygen is released." },
+        { category: "thinking", topic: "Energy flow", format: "order", prompt: "Put the steps in order.", items: ["Light hits the leaf", "Water is split", "Glucose is made"], explanation: "Light first, sugar last." },
+        { category: "thinking", topic: "Energy flow", format: "written", prompt: "Why are leaves green?", criteria: ["Chlorophyll reflects green light", "It absorbs red and blue light"], model: "Chlorophyll reflects green and absorbs red and blue.", explanation: "Green is the light that bounces back." },
+        { category: "application", topic: "Rates", format: "number", prompt: "A leaf makes 3 g of glucose an hour. How much in 4 hours?", value: 12, tolerance: 0, unit: "g", explanation: "3 x 4 = 12 g." },
+        { category: "application", topic: "Rates", format: "mc", prompt: "A plant is moved to a dark cupboard. What happens first?", options: ["It makes more sugar", "Photosynthesis stops", "It grows faster", "Nothing"], correct: 1, explanation: "No light, no light reactions." },
+        { category: "communication", topic: "Energy flow", format: "written", prompt: "Explain photosynthesis to a younger student.", criteria: ["Says plants use light", "Says they make food (glucose)", "Mentions water or carbon dioxide"], model: "Plants use sunlight, water and carbon dioxide to make their own food.", explanation: "A clear answer names the inputs and the product." },
+      ];
+      const want = Number((prompt.match(/Write exactly these questions: (.*)\./) || [])[1]?.match(/\d+/g)?.reduce((a, b) => a + Number(b), 0)) || base.length;
+      const questions = Array.from({ length: want }, (_, i) => ({ ...base[i % base.length], level, ...(i >= base.length ? { prompt: `${base[i % base.length].prompt} (${Math.floor(i / base.length) + 1})` } : {}) }));
+      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "question_bank", input: { questions } }], stop_reason: "tool_use", usage: { input_tokens: 1500, output_tokens: 2500 } }));
+    }
+    if (request.tool_choice?.name === "marks") {
+      // Marks by keyword: "because" earns every point, "maybe" earns half and is unsure.
+      const parts = String(request.messages[0].content).split(/--- Answer \d+ ---/).slice(1);
+      const results = parts.map((part) => {
+        const points = (part.match(/^\d+\. /gm) || []).length;
+        const answer = (part.split('"""')[1] || "").toLowerCase();
+        const mark = answer.includes("because") ? "yes" : answer.includes("maybe") ? "partly" : "no";
+        return { met: Array.from({ length: points }, () => mark), feedback: mark === "yes" ? "You covered every point." : "Add the reason it happens.", sure: !answer.includes("maybe") };
+      });
+      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "marks", input: { results } }], stop_reason: "tool_use", usage: { input_tokens: 900, output_tokens: 300 } }));
+    }
     if (request.tool_choice?.name === "grade") {
       // Grades by a keyword, so tests can get both outcomes.
       const prompt = JSON.stringify(request.messages);

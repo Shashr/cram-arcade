@@ -9,6 +9,7 @@ on:
     paths:
       - index.html
       - app.js
+      - practice.js
       - style.css
       - manifest.webmanifest
       - capacitor.config.json

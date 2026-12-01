@@ -1,0 +1,78 @@
+# Learn, Practice, Assess: how Cram Arcade is organised (Dec 1, 2026)
+
+## Before
+
+Five places in the navigation: Home, Learn, Create, Library, Class. Games were only reachable
+by opening a set. Every question in the app was multiple choice (or a flashcard). Nothing
+after a game said what to do next, and there was no exam.
+
+## Now
+
+| Place | What it's for | What's in it |
+| --- | --- | --- |
+| **Home** | What to do next | Your current set, the three sections, upcoming tests |
+| **Learn** | Understand it | AI teacher lessons, understanding checks, follow-up questions, your past lessons |
+| **Practice** | Strengthen it | Practice sessions (level, focus, length), and the four games: flashcards, quiz, match, boss battle |
+| **Assess** | Check it | Mock exams (sets, level, length, timed or not), past exams to review |
+| **Library** | Your material | Saved sets and lessons, "New study set" |
+
+Class (teachers and students) moved from the navigation to a button at the top right.
+Create a study set is reached from Home, Practice and the Library.
+
+## One question model
+
+`practice.js` runs practice sessions and exams from one question shape:
+
+- **Category** (what it asks you to do): knowledge, thinking, application, communication
+- **Level**: easy, medium, hard
+- **Topic**: named by the AI and reused across questions on the same idea
+- **Format**: multiple choice, true or false, fill in the blank, short answer, calculation,
+  put in order, written answer
+- Expected answer, explanation, and for written answers 2-4 marking points and a model answer
+
+Six formats are marked in the browser. Written answers are marked by Claude against the
+marking points, in one request per session, and every AI mark is labelled as a guide. When
+the AI says it wasn't sure, the student is told. If marking isn't available, written answers
+are left out of the score and shown with their marking points, never guessed.
+
+Easy knowledge questions are made from the set itself with no AI. Everything else is written
+by Claude from the set's terms, facts and lesson, and kept with the set on that device, so
+the next session at that level usually needs no AI.
+
+## Feedback
+
+Every practice session, exam, quiz, match round, flashcard pass and boss battle ends with:
+what happened (score, accuracy, right and wrong, time), what to review (the questions missed,
+the right answer and why), and what to do next.
+
+Strengths and weaknesses are only stated for a topic or question type the student attempted
+at least twice. Blank answers are not counted as evidence. The level suggestion on the
+Practice page needs two sessions at that level, not one.
+
+## The cycle
+
+- A lesson ends with "Start a practice session".
+- Practice results point to Learn (a weak topic, filled in for the AI teacher), to more
+  Practice (missed questions, a weak question type, the next level up or down), and to Assess.
+- Exam results point back to Learn and Practice, then to a retake.
+- Game feedback offers the missed questions again, the AI teacher, or a mock exam.
+
+## Limits to know about
+
+- **AI allowance.** Building questions and marking written answers each count as one
+  "AI practice" use: 6 a day for guests, 12 signed in (set with `AI_DAILY_PRACTICE_*`),
+  inside the same dollar budget as everything else. A typical exam uses 2 (write it, mark it).
+- **Results stay on the device.** Practice and exam results are not synced to the account
+  and are not sent to teachers. Class reports still cover the quiz, flashcards and boss battle
+  only.
+- **Built questions stay on the device** too, so a second device builds its own.
+- **Exams reuse questions** already built for a set at that level before writing new ones
+  (least recently seen first), so a student who has practised a lot at one level may meet a
+  familiar question.
+- **Marking by AI can be wrong.** It is labelled, shows which marking points it counted, and
+  shows a model answer so a student or teacher can check it.
+
+## Not built yet (kept out of the interface)
+
+Adaptive practice that changes level mid-session, more interactive formats (diagrams to
+label, drag to match), exam results in class reports, and syncing results across devices.

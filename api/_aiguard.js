@@ -37,6 +37,13 @@ export const LIMITS = {
   questionsPerNetworkDay: num("AI_DAILY_QUESTIONS_PER_NETWORK", 200),
   questionsPerNetworkMinute: num("AI_QUESTIONS_PER_MINUTE_PER_NETWORK", 30),
   questionsPerDay: num("AI_DAILY_QUESTIONS_TOTAL", 1000),
+  // Practice and mock exams: building a batch of questions, or marking a session's written
+  // answers, each count as one. (Still inside the same dollar budget.)
+  practicePerAccount: num("AI_DAILY_PRACTICE_PER_ACCOUNT", 12),
+  practicePerGuest: num("AI_DAILY_PRACTICE_PER_GUEST", 6),
+  practicePerNetworkDay: num("AI_DAILY_PRACTICE_PER_NETWORK", 150),
+  practicePerNetworkMinute: num("AI_PRACTICE_PER_MINUTE_PER_NETWORK", 20),
+  practicePerDay: num("AI_DAILY_PRACTICE_TOTAL", 600),
   // Lines read aloud by the natural voice. A lesson is about 12-22 lines.
   voicePerPerson: num("AI_DAILY_VOICE_PER_PERSON", 200),
   voicePerNetworkDay: num("AI_DAILY_VOICE_PER_NETWORK", 1500),
@@ -46,6 +53,7 @@ export const LIMITS = {
 // Which set of counters a request uses: AI sets and lessons, or lesson questions.
 const SETS = { prefix: "", minute: () => LIMITS.perNetworkMinute, ipDay: () => LIMITS.perNetworkDay, all: () => LIMITS.perDay };
 export const QUESTIONS = { prefix: "q:", minute: () => LIMITS.questionsPerNetworkMinute, ipDay: () => LIMITS.questionsPerNetworkDay, all: () => LIMITS.questionsPerDay };
+export const PRACTICE = { prefix: "p:", minute: () => LIMITS.practicePerNetworkMinute, ipDay: () => LIMITS.practicePerNetworkDay, all: () => LIMITS.practicePerDay };
 export const VOICE = { prefix: "v:", minute: () => LIMITS.voicePerNetworkMinute, ipDay: () => LIMITS.voicePerNetworkDay, all: () => LIMITS.voicePerDay };
 export const AI_ENABLED = process.env.AI_ENABLED !== "false"; // emergency off switch
 
@@ -100,6 +108,10 @@ export function whoIs(session, deviceId) {
 // The same person, counted against the read-aloud allowance.
 export function voiceWho(who) {
   return { ...who, limit: LIMITS.voicePerPerson, counters: who.counters.map(([key]) => [`v:${key}`, LIMITS.voicePerPerson]) };
+}
+export function practiceWho(who) {
+  const limit = who.signedIn ? LIMITS.practicePerAccount : LIMITS.practicePerGuest;
+  return { ...who, limit, counters: who.counters.map(([key]) => [`p:${key}`, limit]) };
 }
 export function questionsWho(who) {
   const limit = who.signedIn ? LIMITS.questionsPerAccount : LIMITS.questionsPerGuest;

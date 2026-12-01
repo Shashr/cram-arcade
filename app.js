@@ -240,7 +240,7 @@ function cardQuestions(cards) {
    Library (everything you've saved). The address bar shows which one (#learn, #library …),
    so the browser's back button works. The notes box is shared: it moves between Learn
    and Create, so anything typed or attached stays when you switch. */
-const PAGES = ["home", "learn", "create", "study", "library"];
+const PAGES = ["home", "learn", "practice", "assess", "create", "study", "library"];
 let currentPage = "home";
 const makeForm = $("make-form");
 const createHome = { parent: makeForm.parentElement, before: makeForm.nextElementSibling };
@@ -266,6 +266,9 @@ function goPage(name, { fromHash = false } = {}) {
   source.placeholder = name === "learn" ? "Optional. Paste a page of class notes, a study guide or a textbook section." : "Ohm's law and series vs parallel circuits, or paste a page of class notes";
   if (name === "learn") renderLessonsList();
   if (name === "library") renderSaved();
+  // Practice and Assess live in practice.js (loaded after this file).
+  if (name === "practice" && typeof renderPractice === "function") renderPractice();
+  if (name === "assess" && typeof renderAssess === "function") renderAssess();
   if (!fromHash && location.hash.slice(1) !== name) history.pushState(null, "", `#${name}`);
   markTab(null);
   if (changed) scrollTo({ top: 0 });
@@ -313,23 +316,21 @@ function renderHome() {
   if (isNew) {
     $("continue-label").textContent = "Welcome to Cram Arcade";
     $("continue-title").textContent = "What are you studying?";
-    $("continue-meta").textContent = "Learn a topic with the AI teacher, or turn your notes into flashcards, a quiz and a boss battle. Or try the example set first.";
-    $("continue-go-label").textContent = "Learn with the AI teacher";
+    $("continue-meta").textContent = "Learn a topic with the AI teacher, practise it with questions and games at your level, then check yourself with a mock exam.";
+    $("continue-go-label").textContent = "Start with a lesson";
   } else {
     $("continue-label").textContent = "Keep studying";
     $("continue-title").textContent = state.set.title;
     $("continue-meta").textContent = $("set-kind").textContent;
-    $("continue-go-label").textContent = `Continue: ${GAME_NAMES[lastGame()]}`;
+    $("continue-go-label").textContent = "Practise this set";
   }
   $("continue-lesson").hidden = isNew || !state.set.lesson;
   $("recent").hidden = !recent.length;
   $("recent-list").replaceChildren(...recent.map(setCard));
 }
-document.querySelectorAll(".quick-game").forEach((b) => b.addEventListener("click", () => { goStudy(b.dataset.game); fx.play("click"); }));
 $("continue-go").addEventListener("click", () => {
   fx.play("click");
-  if ($("continue").classList.contains("is-welcome")) goPage("learn");
-  else goStudy(lastGame());
+  goPage($("continue").classList.contains("is-welcome") ? "learn" : "practice");
 });
 $("continue-lesson").addEventListener("click", () => { if (state.set?.lesson) { unlockAudio(); openLesson(state.set.lesson); } });
 
@@ -360,7 +361,9 @@ function savedSets() {
 }
 function saveSet(set, kind, extra = {}) {
   const list = savedSets().filter((s) => s.title !== set.title);
-  list.unshift({ title: set.title, cards: set.cards, quiz: set.quiz, kind, ...extra, savedAt: Date.now() });
+  // Practice questions already built for this set (see practice.js) stay with it.
+  const bank = savedSets().find((s) => s.title === set.title)?.bank;
+  list.unshift({ title: set.title, cards: set.cards, quiz: set.quiz, kind, ...(bank ? { bank } : {}), ...extra, savedAt: Date.now() });
   safeSet(SAVED_KEY, JSON.stringify(list.slice(0, 30)));
   renderSaved();
   if (currentPage === "learn") renderLessonsList();
@@ -1025,7 +1028,8 @@ function bestTimes() {
   return out;
 }
 function localData() {
-  return { player: { ...player }, sets: savedSets(), bests: bestTimes() };
+  // Built practice questions stay on this device (they can be rebuilt, and would crowd the account's storage).
+  return { player: { ...player }, sets: savedSets().map(({ bank, ...s }) => s), bests: bestTimes() };
 }
 
 // Combine this device's progress with the account's. The side that has earned more
@@ -1045,6 +1049,9 @@ function mergeData(local, cloud) {
   }
   const sets = [...(cloud.sets || [])];
   for (const s of local.sets || []) if (!sets.some((x) => x.title === s.title)) sets.push(s);
+  // Keep this device's built practice questions for sets that came back from the account.
+  const banks = new Map(savedSets().filter((x) => x.bank).map((x) => [x.title, x.bank]));
+  for (const x of sets) if (!x.bank && banks.has(x.title)) x.bank = banks.get(x.title);
   const bests = { ...(cloud.bests || {}) };
   for (const [k, v] of Object.entries(local.bests || {})) if (!bests[k] || (v && v < bests[k])) bests[k] = v;
   return {
@@ -3173,7 +3180,9 @@ function markTab(sheetId) {
   const tabs = [...document.querySelectorAll(".tabbar .tab-btn")];
   if (sheetId && !tabs.some((b) => b.dataset.sheet === sheetId)) sheetId = null;
   tabs.forEach((b) => {
-    const on = sheetId ? b.dataset.sheet === sheetId : b.dataset.go === currentPage;
+    // A set's games belong to Practice; making a set belongs to the Library.
+    const page = { study: "practice", create: "library" }[currentPage] || currentPage;
+    const on = sheetId ? b.dataset.sheet === sheetId : b.dataset.go === page;
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
 }
@@ -3195,6 +3204,8 @@ function loadSet(set, kind) {
   state.known.clear();
   state.learning.clear();
   state.deckAwarded = false;
+  state.cardsFed = false;
+  $("view-cards").querySelector(".game-feedback")?.remove();
   state.classCode = set.classCode || null; // results from class sets go to the teacher
   state.kind = kind;
   $("set-title").textContent = set.title;
@@ -3261,6 +3272,19 @@ function markCard(known) {
     fx.play("win");
     award(20, "for knowing every card", "cards");
   }
+  // Every card sorted once: say what's left to learn and what to do next (practice.js).
+  if (state.known.size + state.learning.size === state.order.length && !state.cardsFed && typeof gameFeedback === "function") {
+    state.cardsFed = true;
+    const questions = cardQuestions(state.set.cards);
+    gameFeedback($("view-cards"), {
+      game: "cards", right: state.known.size, total: state.order.length,
+      extra: state.learning.size ? "These are the cards you marked as still learning." : "",
+      missed: [...state.learning].map((i) => state.set.cards[i]).filter(Boolean).map((c) => {
+        const q = questions.find((x) => x.question === c.front);
+        return { prompt: c.front, answer: c.back, q: q ? fromQuiz(q) : null };
+      }),
+    });
+  }
   moveCard(1);
 }
 $("flashcard").addEventListener("click", flipCard);
@@ -3283,7 +3307,7 @@ document.addEventListener("keydown", (e) => {
 
 /* ---------- Quiz ---------- */
 const quiz = { i: 0, score: 0 };
-function startQuiz() { quiz.i = 0; quiz.score = 0; quiz.missed = []; renderQuestion(); }
+function startQuiz() { quiz.i = 0; quiz.score = 0; quiz.missed = []; quiz.picks = []; quiz.start = 0; renderQuestion(); }
 
 function renderQuestion() {
   const body = $("quiz-body");
@@ -3329,8 +3353,9 @@ function answer(choice, card) {
     else if (n === choice) b.classList.add("wrong");
   });
   const right = choice === q.answer;
+  if (!quiz.start) quiz.start = Date.now();
   if (right) quiz.score++;
-  else quiz.missed.push(q.question);
+  else { quiz.missed.push(q.question); quiz.picks.push({ q, choice }); }
   fx.play(right ? "good" : "bad");
   if (!right) replay(card, "shake", 400);
   const fb = card.querySelector(".feedback");
@@ -3374,6 +3399,13 @@ function renderQuizResult() {
     row.append(study);
   }
   card.append(row);
+  // What went wrong, why, and what to do next (practice.js).
+  if (typeof gameFeedback === "function") {
+    gameFeedback(card, {
+      game: "quiz", right: quiz.score, total, secs: quiz.start ? (Date.now() - quiz.start) / 1000 : 0,
+      missed: quiz.picks.map(({ q, choice }) => ({ prompt: q.question, yours: q.options[choice], answer: q.options[q.answer], why: q.explanation, q: fromQuiz(q) })),
+    });
+  }
   $("quiz-body").append(card);
 }
 
@@ -3389,12 +3421,14 @@ function elapsed() { return (Date.now() - match.start) / 1000 + match.penalty; }
 
 function newMatchRound() {
   clearInterval(match.timer);
-  Object.assign(match, { timer: null, penalty: 0, selected: null, running: false });
+  Object.assign(match, { timer: null, penalty: 0, selected: null, running: false, mixed: new Set() });
+  $("view-match").querySelector(".game-feedback")?.remove();
   $("match-time").textContent = "0.0s";
   $("match-done").hidden = true;
   showBest();
 
   const pairs = shuffle(state.set.cards).slice(0, 6);
+  match.pairs = pairs;
   match.left = pairs.length;
   const tiles = shuffle(pairs.flatMap((c, i) => [
     { pair: i, text: c.front, kind: "term" },
@@ -3435,6 +3469,7 @@ function pickTile(tile) {
     if (--match.left === 0) finishMatch();
   } else {
     match.penalty += 2;
+    match.mixed.add(Number(first.dataset.pair)).add(Number(tile.dataset.pair));
     fx.play("bad");
     [first, tile].forEach((t) => {
       t.classList.add("miss");
@@ -3458,6 +3493,19 @@ function finishMatch() {
   replay(done, "pop", 500);
   if (isRecord) { confetti(); fx.play("win"); } else fx.play("good");
   award(15 + (isRecord ? 25 : 0), isRecord ? "for a new match record" : "for finishing the match", "match");
+  // Which pairs got mixed up, and what to do about them (practice.js).
+  if (typeof gameFeedback === "function") {
+    const questions = cardQuestions(state.set.cards);
+    const wrongPicks = Math.round(match.penalty / 2);
+    gameFeedback($("view-match"), {
+      game: "match", right: match.pairs.length, total: match.pairs.length + wrongPicks, secs: time,
+      extra: wrongPicks ? `${wrongPicks} wrong ${wrongPicks === 1 ? "pick" : "picks"} added ${wrongPicks * 2} seconds.` : "No wrong picks.",
+      missed: [...match.mixed].map((i) => match.pairs[i]).filter(Boolean).map((c) => {
+        const q = questions.find((x) => x.question === c.front);
+        return { prompt: c.front, answer: c.back, why: "You paired this one with the wrong tile at least once.", q: q ? fromQuiz(q) : null };
+      }),
+    });
+  }
 }
 $("match-restart").addEventListener("click", newMatchRound);
 
@@ -4534,18 +4582,7 @@ function endBoss(won) {
     card.append(prize);
   }
   if (record) card.append(el("p", "record", "New best time against this boss!"));
-  if (boss.missed.size) {
-    card.append(el("p", "label", "Review these before the rematch"));
-    const list = el("ul", "review");
-    boss.missed.forEach((q) => {
-      const li = el("li");
-      li.append(el("span", "", q.prompt), el("strong", "", q.options[q.answer]));
-      list.append(li);
-    });
-    card.append(list);
-  } else if (won) {
-    card.append(el("p", "", "Flawless: you didn't miss a single question."));
-  }
+  if (!boss.missed.size && won) card.append(el("p", "", "Flawless: you didn't miss a single question."));
   const row = el("div", "card-controls");
   const again = el("button", "btn btn-primary", won ? "Fight it again" : "Rematch");
   again.type = "button";
@@ -4557,8 +4594,15 @@ function endBoss(won) {
   study.type = "button";
   study.addEventListener("click", () => showView("cards"));
   row.append(again, next, study);
-  // The buttons come before the review list, so the rematch is never a scroll away.
-  card.insertBefore(row, card.querySelector(".label"));
+  card.append(row);
+  // What you missed, why, and what to do next (practice.js). It comes after the buttons,
+  // so the rematch is never a scroll away.
+  if (typeof gameFeedback === "function") {
+    gameFeedback(card, {
+      game: "boss", right: boss.right, total: boss.answered, secs,
+      missed: [...boss.missed.values()].map((q) => ({ prompt: q.prompt, answer: q.options[q.answer], why: q.explanation || "", q: fromQuiz(q) })),
+    });
+  }
   const body = $("boss-body");
   body.innerHTML = "";
   body.append(wrap);
@@ -6601,13 +6645,15 @@ function showLessonCheck() {
   const ask = el("button", "btn", "Ask a follow-up");
   ask.type = "button";
   ask.addEventListener("click", () => $("lesson-question").focus());
-  const play = el("button", "btn btn-primary", "Play it as a boss battle");
+  const play = el("button", "btn", "Play it as a boss battle");
   play.type = "button";
   play.addEventListener("click", () => { lessonEl.close(); $("tab-boss").click(); goStudy(); });
-  const cards = el("button", "btn", "Practise the flashcards");
+  // Learn leads to Practice: questions of different kinds on what was just taught.
+  const cards = el("button", "btn", "Start a practice session");
   cards.type = "button";
-  cards.addEventListener("click", () => { lessonEl.close(); $("tab-cards").click(); goStudy(); });
-  actions.append(play, cards, ask);
+  cards.className = "btn btn-primary";
+  cards.addEventListener("click", () => { lessonEl.close(); goPage("practice"); });
+  actions.append(cards, play, ask);
   wrap.append(actions);
   board.append(wrap);
   board.scrollTop = 0;
@@ -6994,13 +7040,13 @@ renderSaved();
    point and replayed from the account panel. */
 const TOUR_STEPS = [
   { target: "#continue", title: "Your next move", text: "This always shows what to do next: the set you're studying and the game you were on, one tap away." },
-  { target: "#mode-learn", title: "Learn with the AI teacher", text: "Type, say or upload what you need to learn. The teacher explains it out loud on a whiteboard, with drawings, and you can ask questions anytime." },
-  { target: "#mode-ai", title: "Create a study set", text: "Turn class notes, a PDF, a photo or your voice into flashcards and a quiz in seconds, or type your own." },
-  { target: "#mode-play", title: "Play a game", text: "Every set becomes flashcards, a quiz, a timed match and a boss battle. Fast right answers hit hardest." },
+  { target: "#mode-learn", title: "1. Learn", text: "Type, say or upload what you need to learn. The AI teacher explains it on a whiteboard, checks you're following, and answers your questions." },
+  { target: "#mode-practice", title: "2. Practice", text: "Practice sessions at your level with different kinds of questions, plus flashcards, a quiz, a match game and boss battles. You get feedback on every answer." },
+  { target: "#mode-assess", title: "3. Assess", text: "Sit a mock exam, timed or not. You get marks, a breakdown by topic and question type, and what to work on next." },
   { target: ".hud", title: "Your player card", text: "Every game earns tickets, and tickets level you up. Spend them at the prize counter on power-ups and nameplates." },
   { target: "#tests", title: "Upcoming tests", text: "Add your tests and Cram Arcade counts down, plans study sessions and reminds you when it's time." },
   { target: ".extras", title: "Calendar, crew and prizes", text: "See your study calendar, compete with friends on a crew leaderboard, and spend tickets on power-ups." },
-  { target: ".tabbar", title: "Getting around", text: "Home, the AI teacher, Create, your Library of saved sets, and Class for teachers and students." },
+  { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess and your Library of saved sets. Class, for teachers and students, is at the top right." },
   { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in with Google to save your tickets and sets on every device. You can replay this tour from here too." },
 ];
 const tour = { i: -1, layer: null, spot: null, card: null };
