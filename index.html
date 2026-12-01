@@ -144,40 +144,7 @@
         <div class="lesson-meter" aria-hidden="true"><span id="lesson-meter-fill"></span></div>
       </div>
       <span class="lesson-progress" id="lesson-progress" aria-live="off"></span>
-      <button class="sheet-close" type="button" data-close aria-label="Close the lesson">×</button>
-    </div>
-    <div class="lesson-body">
-      <nav class="lesson-outline" id="lesson-outline" aria-label="Lesson sections">
-        <p class="outline-head">In this lesson</p>
-        <ol class="outline-list" id="outline-list"></ol>
-      </nav>
-      <div class="board-frame">
-        <div class="board" id="board" aria-label="Whiteboard"></div>
-        <div class="board-tray" aria-hidden="true"><span class="marker m-blue"></span><span class="marker m-red"></span><span class="marker m-green"></span><span class="eraser"></span></div>
-      </div>
-    </div>
-    <div class="teacher-bar" id="teacher-bar" data-state="paused">
-      <svg class="teacher" id="teacher" viewBox="0 0 80 80" aria-hidden="true">
-        <path class="t-antenna" d="M40 6v9"/><circle class="t-bulb" cx="40" cy="6" r="4"/>
-        <rect class="t-head" x="12" y="15" width="56" height="46" rx="14"/>
-        <circle class="t-eye" cx="29" cy="36" r="5"/><circle class="t-eye" cx="51" cy="36" r="5"/>
-        <rect class="t-glasses" x="19" y="27" width="20" height="18" rx="6"/><rect class="t-glasses" x="41" y="27" width="20" height="18" rx="6"/>
-        <path class="t-glasses" d="M39 34h2"/>
-        <rect class="t-mouth" x="31" y="49" width="18" height="5" rx="2.5"/>
-        <rect class="t-body" x="22" y="63" width="36" height="14" rx="6"/>
-      </svg>
-      <div class="caption-box">
-        <p class="teacher-status"><span class="state-dot" aria-hidden="true"></span><span id="teacher-state">Paused</span><span class="teacher-where" id="teacher-where"></span></p>
-        <p class="caption" id="lesson-caption" aria-live="polite"></p>
-      </div>
-      <div class="lesson-controls">
-        <button class="btn btn-small icon-btn" id="lesson-prev" type="button" aria-label="Back one step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <button class="btn btn-small btn-primary play-btn" id="lesson-play" type="button">
-          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
-          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>
-          <span id="lesson-play-label">Pause</span>
-        </button>
-        <button class="btn btn-small icon-btn" id="lesson-next" type="button" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <div class="lesson-sound">
         <button class="btn btn-small btn-quiet icon-btn" id="lesson-voice" type="button" aria-pressed="false" aria-label="Mute the teacher">
           <svg class="i-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
           <svg class="i-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
@@ -191,6 +158,32 @@
           </div>
         </details>
       </div>
+      <button class="sheet-close" type="button" data-close aria-label="Close the lesson">×</button>
+    </div>
+    <div class="lesson-body">
+      <nav class="lesson-outline" id="lesson-outline" aria-label="Lesson sections">
+        <p class="outline-head">In this lesson</p>
+        <ol class="outline-list" id="outline-list"></ol>
+      </nav>
+      <div class="board-frame">
+        <div class="board" id="board" aria-label="Whiteboard"></div>
+      </div>
+    </div>
+    <div class="teacher-bar" id="teacher-bar" data-state="paused">
+      <svg class="teacher" id="teacher" viewBox="0 0 80 80" aria-hidden="true">
+        <path class="t-antenna" d="M40 6v9"/><circle class="t-bulb" cx="40" cy="6" r="4"/>
+        <rect class="t-head" x="12" y="15" width="56" height="46" rx="14"/>
+        <circle class="t-eye" cx="29" cy="36" r="5"/><circle class="t-eye" cx="51" cy="36" r="5"/>
+        <rect class="t-glasses" x="19" y="27" width="20" height="18" rx="6"/><rect class="t-glasses" x="41" y="27" width="20" height="18" rx="6"/>
+        <path class="t-glasses" d="M39 34h2"/>
+        <rect class="t-mouth" x="31" y="49" width="18" height="5" rx="2.5"/>
+        <rect class="t-body" x="22" y="63" width="36" height="14" rx="6"/>
+      </svg>
+      <p class="caption" id="lesson-caption" aria-live="polite"></p>
+      <p class="teacher-status"><span class="state-dot" aria-hidden="true"></span><span id="teacher-state">Paused</span><span class="teacher-where" id="teacher-where"></span></p>
+      <button class="btn btn-small back-btn" id="lesson-back" type="button" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back to the lesson
+      </button>
     </div>
     <form class="check-card" id="check-card" hidden>
       <p class="check-label">Your turn: explain it in your own words</p>
@@ -208,15 +201,23 @@
       </div>
       <p class="check-cost muted small" id="check-cost"></p>
     </form>
-    <form class="ask-row" id="lesson-ask">
-      <button class="btn btn-small back-btn" id="lesson-back" type="button" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back to the lesson
-      </button>
+    <div class="lesson-dock">
+      <div class="lesson-controls">
+        <button class="btn btn-small icon-btn" id="lesson-prev" type="button" aria-label="Back one step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+        <button class="btn btn-small btn-primary play-btn" id="lesson-play" type="button">
+          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>
+          <span id="lesson-play-label">Pause</span>
+        </button>
+        <button class="btn btn-small icon-btn" id="lesson-next" type="button" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      </div>
+      <form class="ask-row" id="lesson-ask">
       <label class="visually-hidden" for="lesson-question">Ask the teacher a question</label>
-      <input id="lesson-question" class="text-input" maxlength="500" autocomplete="off" placeholder="Ask a question, like “why does that happen?”" enterkeyhint="send">
+      <input id="lesson-question" class="text-input" maxlength="500" autocomplete="off" placeholder="Ask the teacher anything" enterkeyhint="send">
       <button class="btn btn-quiet tool-btn" id="lesson-mic" type="button" aria-pressed="false" hidden aria-label="Ask by voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
       <button class="btn ask-send" type="submit">Ask</button>
     </form>
+    </div>
     <p class="status" id="lesson-status" role="status"></p>
   </dialog>
 

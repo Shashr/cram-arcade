@@ -6388,7 +6388,7 @@ function renderOutline() {
   $("lesson-meter-fill").style.width = `${Math.round((done / Math.max(1, planned.length)) * 100)}%`;
   $("lesson-progress").textContent = lesson.finished ? "Done" : `Part ${Math.min(now + 1, sections.length)} of ${sections.length}`;
   const step = lesson.data.steps[lesson.i];
-  $("teacher-where").textContent = lesson.finished ? "" : step?.recap ? "Explaining it another way" : isAside(step) ? "Answering your question" : sections[now]?.title || "";
+  $("teacher-where").textContent = lesson.finished ? "" : step?.recap ? "Explaining it another way" : isAside(step) ? "Answering your question" : "";
   $("lesson-back").hidden = lesson.finished || !isAside(step);
 }
 function toggleOutline(open) {
