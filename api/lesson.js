@@ -782,7 +782,8 @@ export default async function handler(req, res) {
       out = await askClaude(headers, {
         max_tokens: CHECK_OUTPUT_TOKENS,
         messages: [{ role: "user", content: gradePrompt(question, expect, response, context, upcoming, allowFollowup) }],
-        tools: [GRADE_TOOL],
+        // When there's a planned next section, the teacher has to decide about it (an empty list keeps the plan).
+        tools: [{ ...GRADE_TOOL, input_schema: { ...GRADE_TOOL.input_schema, required: [...GRADE_TOOL.input_schema.required, ...(upcoming ? ["next"] : [])] } }],
       }, "grade", parseGrade);
     } catch (err) { console.error(err); }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
