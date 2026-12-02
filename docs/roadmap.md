@@ -63,4 +63,13 @@ and checked on screen. Anything only checked with the fake AI says so.
 
 ## Stage 5: polish
 
-- Performance, visual consistency, final accessibility pass.
+| Item | Status | Notes |
+| --- | --- | --- |
+| Screen-by-screen audit | Done | A script walked 22 screens and dialogs at phone and desktop size checking for controls with no name, tap targets under 32px, text under 11.5px and contrast under WCAG AA. Found and fixed: the lesson's Sections button had no name on phones; two text-link controls and two disclosure labels were 22px tall; the game tabs' labels were under 11px on phones; a calendar chip was 3.2:1. |
+| Worst-case text | Done | Long unbroken words, long names, non-Latin text and emoji no longer push any page sideways (was broken on Practice, the quiz, the editor and practice sessions). |
+| Phone feel | Done from code | Tap flash, double-tap delay, text selection on buttons, input zoom, sticky hover, scroll chaining, status bar colour. Not verified on a real phone. |
+| Library | Done | A list with thin rules instead of a grid of rounded cards. |
+| Contrast | Done | Placeholders, reminder buttons on hover, calendar chips. |
+| Performance | Measured, not changed | About 200 KB compressed for the whole app (scripts 143 KB, styles 45 KB, page 12 KB), cached by the service worker after the first visit. No build step or minifying was added. |
+| Real devices | Not done | Nothing in this project has been checked on a physical phone or tablet, with a screen reader, or with real audio. |
+| Rounded panels elsewhere | Partly | Practice, Assess and the Create form still use rounded panels. The arcade look (chunky shadows, bouncy motion) is kept on purpose. |

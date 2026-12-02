@@ -861,7 +861,7 @@ textarea:focus, .text-input:focus { border-color: var(--yellow); outline: none; 
   .games { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px; }
   .game { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 9px 4px 8px; border-radius: 12px; }
   .game-art { grid-row: auto; width: 36px; height: 27px; margin-bottom: 3px; }
-  .game-name { font-size: 0.68rem; align-self: auto; }
+  .game-name { font-size: 0.75rem; align-self: auto; }
   .game-desc { display: none; }
   .set { gap: 12px; }
   .set-head .set-kind { font-size: 0.85rem; }
@@ -2963,3 +2963,31 @@ select, .set-select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .plan-drop:hover { background: var(--panel-3); color: #ffffff; }
 .plan-note { margin: 0; }
 @media (max-width: 560px) { .plan-row { grid-template-columns: minmax(0, 1fr) auto auto; } .plan-when { grid-column: 1 / -1; } }
+
+/* ============ Stage 5: polish ============ */
+/* The Library is a list you scan, not a wall of cards: one row per set, split by thin rules. */
+.saved-list { grid-template-columns: minmax(0, 1fr); gap: 0; border-top: 1px solid var(--edge); }
+.lib-card { grid-template-columns: minmax(0, 1fr) auto; align-items: center; background: none; border: 0; border-bottom: 1px solid var(--edge); border-radius: 0; box-shadow: none; animation: none; }
+.lib-card::before { display: none; }
+.lib-card:hover { transform: none; background: rgba(255, 255, 255, 0.03); }
+.lib-card.is-pinned { background: color-mix(in srgb, var(--yellow) 5%, transparent); }
+.saved-open { min-height: 0; padding: 14px 8px 14px 4px; border-radius: 0; grid-template-columns: minmax(0, 1fr) minmax(150px, auto); grid-template-areas: "title prog" "tag prog" "meta prog"; column-gap: 24px; row-gap: 2px; align-items: center; }
+.saved-open .set-card-title { grid-area: title; font-size: 1.05rem; -webkit-line-clamp: 1; }
+.saved-open .set-card-tag { grid-area: tag; font-weight: 400; font-size: 0.84rem; color: var(--carpet-muted); letter-spacing: 0; }
+.saved-open .set-card-meta { grid-area: meta; }
+.saved-open .lib-progress { grid-area: prog; margin: 0; justify-content: flex-end; font-size: 0.86rem; }
+.saved-open:hover .set-card-title { text-decoration: underline; text-underline-offset: 3px; }
+.lib-tools { padding: 0; gap: 0; }
+.lib-pin { margin-right: 0; }
+@media (max-width: 640px) {
+  .saved-open { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "tag" "meta" "prog"; padding: 12px 0; }
+  .saved-open .lib-progress { justify-content: flex-start; margin-top: 4px; }
+  .saved-open .set-card-title { -webkit-line-clamp: 2; }
+  .lib-card { align-items: start; }
+  .lib-tools { padding-top: 8px; }
+  .lib-tool { min-width: 40px; height: 40px; }
+}
+/* Text links that act as controls get a taller hit area without moving the text. */
+.resume-open { padding: 5px 0; margin: -5px 0; }
+.plan > summary, .set-terms > summary { padding: 6px 0; }
+.cal-chip.chip-test { color: #1c1240; }
