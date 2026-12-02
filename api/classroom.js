@@ -36,7 +36,11 @@ const keys = (code) => ({
   asked: `class:${code}:asked`, // "set␟question" -> times asked (whole class)
   history: `class:${code}:history`, // student -> list of attempts over time
   studentMissed: `class:${code}:smissed`, // "student␟set␟question" -> times wrong
+  tasks: `class:${code}:tasks`, // practice sessions and mock exams the teacher assigned
 });
+const MAX_TASKS = 12;
+const TASK_LEVELS = ["easy", "medium", "hard"];
+const CATS = ["knowledge", "thinking", "application", "communication"];
 const SEP = "\u001f";
 const MAX_HISTORY = 200;
 
@@ -110,16 +114,17 @@ async function touch(code) {
 async function loadClass(code) {
   const meta = await readJson(keys(code).meta);
   if (!meta) return null;
-  const sets = (await readJson(keys(code).sets)) || [];
-  return { meta, sets };
+  const [sets, tasks] = await Promise.all([readJson(keys(code).sets), readJson(keys(code).tasks)]);
+  return { meta, sets: sets || [], tasks: Array.isArray(tasks) ? tasks : [] };
 }
 async function teacherClass(code, teacherKey) {
   const found = await loadClass(code);
   if (!found || !teacherKey || !sameHash(hashKey(teacherKey), found.meta.keyHash)) return null;
   return found;
 }
-function publicInfo(code, { meta, sets }) {
-  return { code, className: meta.name, teacher: meta.teacher, sets };
+function publicInfo(code, { meta, sets, tasks }) {
+  // An assignment whose set was removed from the class can't be done, so it isn't shown.
+  return { code, className: meta.name, teacher: meta.teacher, sets, tasks: (tasks || []).filter((t) => sets.some((s) => s.title === t.set)) };
 }
 
 async function wrongKeys(req) {
@@ -234,7 +239,29 @@ export default async function handler(req, res) {
       const found = await loadClass(code);
       const setTitle = clean(body.setTitle, 80);
       if (!found || !found.sets.some((s) => s.title === setTitle)) return res.status(400).json({ error: "That set isn't assigned in this class." });
-      if (!["quiz", "boss", "cards"].includes(body.kind)) return res.status(400).json({ error: "Unknown result." });
+      if (!["quiz", "boss", "cards", "practice", "exam"].includes(body.kind)) return res.status(400).json({ error: "Unknown result." });
+      // A practice session or mock exam: one line in the student's history. Only numbers, the
+      // level, the four fixed question kinds and (if it was assigned) the assignment it answers.
+      if (body.kind === "practice" || body.kind === "exam") {
+        const num = (v, lo, hi) => Math.max(lo, Math.min(hi, Number(v) || 0));
+        const total = num(body.total, 0, 200);
+        if (!total) return res.status(400).json({ error: "Nothing was marked." });
+        const earned = num(body.earned, 0, total);
+        const entry = { t: Date.now(), set: setTitle, kind: body.kind, pct: Math.round((earned / total) * 100), earned: Math.round(earned * 10) / 10, total };
+        if (TASK_LEVELS.includes(body.level)) entry.level = body.level;
+        const cats = {};
+        for (const c of CATS) { const t = body.cats?.[c]; if (t && Number(t.total) > 0) cats[c] = [Math.round(num(t.earned, 0, 200) * 10) / 10, num(t.total, 0, 200)]; }
+        if (Object.keys(cats).length) entry.cats = cats;
+        const task = found.tasks.find((t) => t.id === String(body.task || "") && t.set === setTitle && t.type === body.kind);
+        if (task) entry.task = task.id;
+        const raw = (await db.hgetall(k.history))[body.playerId];
+        let log = [];
+        try { log = raw ? JSON.parse(raw) : []; } catch { /* start fresh */ }
+        log.push(entry);
+        await db.hset(k.history, body.playerId, JSON.stringify(log.slice(-MAX_HISTORY)));
+        await touch(code);
+        return res.status(200).json({ ok: true });
+      }
       const all = await db.hgetall(k.progress);
       let mine = {};
       try { mine = JSON.parse(all[body.playerId] || "{}"); } catch { /* start fresh */ }
@@ -313,6 +340,28 @@ export default async function handler(req, res) {
       sets.push(set);
       await db.set(k.sets, JSON.stringify(sets));
       return res.status(200).json({ ok: true, sets });
+    }
+    if (body.action === "assign") {
+      const type = body.type === "exam" ? "exam" : body.type === "practice" ? "practice" : "";
+      const set = clean(body.setTitle, 80);
+      if (!type || !found.sets.some((s) => s.title === set)) return res.status(400).json({ error: "Pick practice or a mock exam, and one of the class's sets." });
+      if (found.tasks.length >= MAX_TASKS) return res.status(400).json({ error: `A class can have up to ${MAX_TASKS} assignments. Remove an old one first.` });
+      const due = /^\d{4}-\d{2}-\d{2}$/.test(String(body.due || "")) ? String(body.due) : "";
+      const task = {
+        id: crypto.randomBytes(5).toString("hex"), type, set,
+        level: TASK_LEVELS.includes(body.level) ? body.level : "medium",
+        count: Math.max(5, Math.min(20, Math.round(Number(body.count) || (type === "exam" ? 12 : 10)))),
+        ...(due ? { due } : {}), made: Date.now(),
+      };
+      const tasks = [...found.tasks, task];
+      await db.set(k.tasks, JSON.stringify(tasks));
+      await touch(code);
+      return res.status(200).json({ ok: true, tasks });
+    }
+    if (body.action === "unassign") {
+      const tasks = found.tasks.filter((t) => t.id !== String(body.taskId || ""));
+      await db.set(k.tasks, JSON.stringify(tasks));
+      return res.status(200).json({ ok: true, tasks });
     }
     if (body.action === "removeSet") {
       const sets = found.sets.filter((s) => s.title !== clean(body.setTitle, 80));

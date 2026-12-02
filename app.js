@@ -1852,6 +1852,7 @@ function renderTests() {
       ics.addEventListener("click", () => studyPlanFile(test));
       if (!NATIVE) line.append(ics); // the Android app sends its own phone notifications instead
       info.append(line);
+      if (typeof planDetails === "function") info.append(planDetails(test, planned));
     }
     const remove = el("button", "test-remove", "×");
     remove.type = "button";
@@ -2020,7 +2021,8 @@ function testFor(session) {
 }
 function sessionTitle(s) {
   const test = testFor(s);
-  return test ? `Study for ${test.name}` : s.title || "Study session";
+  const what = test && typeof planActivity === "function" ? PLAN_ACTIVITIES[planActivity(s)]?.short : "";
+  return test ? `Study for ${test.name}${what ? `: ${what}` : ""}` : s.title || "Study session";
 }
 function isoOf(date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -2070,7 +2072,9 @@ function ticketToastText(text) {
 function studyFor(session) {
   const test = session && testFor(session);
   const set = test && savedSets().find((x) => x.title === test.setTitle);
-  if (set) {
+  if (set && typeof startPlanned === "function") {
+    startPlanned(session, set);
+  } else if (set) {
     loadSet(set, set.kind);
     showView(test && daysUntil(test.date) <= 1 ? "boss" : "cards");
     goStudy();
@@ -2651,7 +2655,9 @@ async function renderStudent(body) {
       list.append(row);
     }
     card.append(list);
-    card.append(el("p", "muted small", "Your quiz, boss battle and flashcard results on these sets are shared with your teacher."));
+    const tasks = classTaskList(c);
+    if (tasks) card.append(tasks);
+    card.append(el("p", "muted small", "Your results on these sets (quiz, boss battle, flashcards, practice sessions and mock exams) are shared with your teacher. Your written answers are not."));
     body.append(card);
   }
 
@@ -2678,7 +2684,7 @@ async function renderStudent(body) {
       const info = await classApi({ action: "join", code, playerId: player.id, name });
       player.name ||= name;
       player.classes = player.classes.filter((x) => x.code !== info.code);
-      player.classes.push({ code: info.code, name: info.className, teacher: info.teacher, sets: info.sets.map((s) => s.title) });
+      player.classes.push({ code: info.code, name: info.className, teacher: info.teacher, sets: info.sets.map((s) => s.title), tasks: info.tasks || [] });
       storeClassSets(info);
       savePlayer();
       fx.play("win");
@@ -2699,6 +2705,7 @@ async function refreshStudentClasses() {
       const info = await classInfo(c.code);
       c.name = info.className;
       c.sets = info.sets.map((s) => s.title);
+      c.tasks = info.tasks || [];
       storeClassSets(info);
     } catch { /* offline or class gone: keep what we have */ }
   }
@@ -2763,6 +2770,16 @@ function teacherCreateForm() {
 
 function renderTeacher(body) {
   player.teaching ||= [];
+  // The key to each class lives with the teacher's progress. Signed in, it follows them to any
+  // device; signed out, it exists only in this browser, and clearing the browser loses the class.
+  if (player.teaching.length && !safeGet(SESSION_KEY)) {
+    const warn = el("p", "class-keep");
+    const b = el("button", "link-btn", "Sign in");
+    b.type = "button";
+    b.addEventListener("click", () => { $("classroom").close(); openSheet("account"); });
+    warn.append(document.createTextNode("Your access to these classes is saved in this browser only. "), b, document.createTextNode(" to open them on any device and keep them if this browser is cleared."));
+    body.append(warn);
+  }
   if (player.teaching.length) {
     const list = el("div", "class-list");
     list.append(el("h3", "sheet-sub", "Your classes"));
@@ -2949,7 +2966,7 @@ function scoreChart(attempts) {
     cross.setAttribute("visibility", "visible");
     const s = svg.getBoundingClientRect();
     const when = new Date(g.t).toLocaleDateString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-    const what = g.kind === "quiz" ? "Quiz score" : `Boss accuracy${g.won ? ", won" : ", lost"}`;
+    const what = g.kind === "quiz" ? "Quiz score" : g.kind === "practice" ? "Practice session" : g.kind === "exam" ? "Mock exam" : `Boss accuracy${g.won ? ", won" : ", lost"}`;
     showTip(wrap, (x(i) / W) * s.width, (y(g.pct) / H) * s.height, `${g.pct}%`, `${what}, game ${i + 1}, ${when}`, colorOf(g.kind));
   };
   svg.addEventListener("pointermove", (e) => {
@@ -3089,8 +3106,8 @@ function renderStudentDetail(body, r) {
     for (const a of [...r.attempts].sort((x, y) => y.t - x.t).slice(0, 8)) {
       const li = el("li");
       const when = new Date(a.t).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-      li.append(el("span", `recent-kind k-${a.kind}`, a.kind === "quiz" ? "Quiz" : "Boss"),
-        el("strong", "", a.kind === "quiz" ? `${a.pct}%` : `${a.won ? "Won" : "Lost"}, ${a.pct}% right`),
+      li.append(el("span", `recent-kind k-${a.kind}`, { quiz: "Quiz", boss: "Boss", practice: "Practice", exam: "Mock exam" }[a.kind] || a.kind),
+        el("strong", "", a.kind === "boss" ? `${a.won ? "Won" : "Lost"}, ${a.pct}% right` : a.earned != null ? `${a.pct}% (${a.earned} of ${a.total} marks${a.level ? `, ${a.level}` : ""})` : `${a.pct}%`),
         el("span", "muted small", when));
       recent.append(li);
     }
@@ -3181,7 +3198,7 @@ function renderDashboard() {
   // Tabs
   const tabs = el("div", "switch dash-tabs");
   tabs.setAttribute("role", "tablist");
-  for (const [id, label] of [["overview", "Overview"], ["students", `Students (${rows.length})`], ["questions", "Questions"]]) {
+  for (const [id, label] of [["overview", "Overview"], ["students", `Students (${rows.length})`], ["questions", "Questions"], ["tasks", `Assignments (${(d.tasks || []).length})`]]) {
     const t = el("button", "tab", label);
     t.type = "button";
     t.setAttribute("role", "tab");
@@ -3191,7 +3208,9 @@ function renderDashboard() {
   }
   body.append(tabs);
 
-  if (classUi.tab === "students") {
+  if (classUi.tab === "tasks") {
+    renderTeacherTasks(body, d, mine);
+  } else if (classUi.tab === "students") {
     renderStudentTable(body, rows, d, mine);
   } else if (classUi.tab === "questions") {
     body.append(el("p", "muted small", "Every question students have answered in the quiz and boss battle, hardest first. \"% wrong\" is out of all the times it was asked."));

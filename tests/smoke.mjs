@@ -828,6 +828,85 @@ await step("classroom: teacher makes a class, a student joins", async () => {
   check(wrongKey.status() === 403, "dashboard opened with a wrong teacher key");
 });
 
+await step("stage 4: a teacher assigns practice and a mock exam, a student does them, the teacher sees the marks; test plans say what to do", async () => {
+  const api = (data) => p.request.post(`${stack.url}/api/classroom`, { headers: { origin: stack.url }, data });
+  const cards = ["Nucleus", "Ribosome", "Vacuole", "Membrane", "Cytoplasm", "Golgi"].map((t, i) => ({ front: t, back: `Job number ${i + 1}` }));
+  const made = await (await api({ action: "create", className: "Bio 11", teacherName: "Ms. Lee", sets: [{ title: "Organelles", cards, quiz: [] }] })).json();
+  // Only the teacher can assign.
+  check((await api({ action: "assign", code: made.code, teacherKey: "nope", type: "practice", setTitle: "Organelles" })).status() === 403, "someone without the teacher key assigned work");
+  check((await api({ action: "assign", code: made.code, teacherKey: made.teacherKey, type: "practice", setTitle: "Not in class" })).status() === 400, "an assignment on a set outside the class was accepted");
+  // Teacher: open the dashboard, assign an easy practice session and a mock exam.
+  const teacher = await newPage();
+  await teacher.evaluate((m) => { player.teaching = [{ code: m.code, key: m.teacherKey, name: "Bio 11" }]; savePlayer(); classUi.role = "teacher"; $("open-class").click(); }, made);
+  check((await teacher.textContent(".class-keep")).includes("saved in this browser only"), "a signed-out teacher should be told where their class access lives");
+  await teacher.evaluate((code) => openDashboard(code), made.code);
+  await teacher.click('.dash-tabs .tab:has-text("Assignments")');
+  await teacher.selectOption('.task-form [name="level"]', "easy");
+  await teacher.selectOption('.task-form [name="count"]', "5");
+  await teacher.click('.task-form button[type="submit"]');
+  await teacher.waitForSelector(".task-card");
+  await teacher.selectOption('.task-form [name="type"]', "exam");
+  await teacher.selectOption('.task-form [name="level"]', "easy");
+  await teacher.selectOption('.task-form [name="count"]', "5");
+  await teacher.click('.task-form button[type="submit"]');
+  await teacher.waitForFunction(() => document.querySelectorAll(".task-card").length === 2);
+  check((await teacher.textContent(".task-card")).includes("No students have joined yet"), "an assignment with no students should say so");
+  // Student: join, see both assignments, do the practice one (4 of 5 right).
+  const student = await newPage();
+  await student.evaluate(() => $("open-class").click());
+  await student.fill("#class-code", made.code);
+  await student.fill("#class-me", "Maya");
+  await student.click('.class-form button[type="submit"]');
+  await student.waitForSelector(".class-task");
+  const offered = await student.$$eval(".class-task", (n) => n.map((x) => x.textContent));
+  check(offered.length === 2 && offered[0].includes("Practice: Organelles") && offered[0].includes("5 questions, Easy") && offered[1].includes("Mock exam: Organelles"), `the student doesn't see the assignments: ${offered.join(" / ")}`);
+  await student.click(".class-task:nth-child(2) button");
+  await student.waitForSelector("#session[open] .q-card", { timeout: 8000 });
+  check(await student.evaluate(() => sess.mode === "practice" && sess.questions.length === 5 && Boolean(sess.task)), "the assigned practice didn't start as assigned");
+  const sent = student.waitForRequest((r) => r.url().endsWith("/api/classroom") && r.postDataJSON()?.kind === "practice");
+  await student.evaluate(async () => {
+    sess.questions.forEach((q, i) => { const right = q.format === "mc" || q.format === "tf" ? q.answer : q.accept[0]; sess.answers[i] = i === 0 ? (q.format === "mc" ? (q.answer + 1) % 4 : q.format === "tf" ? !q.answer : "zz") : right; sess.checked.add(i); });
+    await finishSession();
+  });
+  const report = (await sent).postDataJSON();
+  check(report.earned === 4 && report.total === 5 && report.task && !JSON.stringify(report).includes("Job number"), `the report should carry marks and no answers: ${JSON.stringify(report).slice(0, 200)}`);
+  await student.waitForFunction(() => !player.classQueue?.length, null, { timeout: 5000 });
+  await student.evaluate(() => { closeSession(); $("open-class").click(); });
+  check((await student.textContent(".class-task:nth-child(2)")).includes("Done: 80%"), "the student's assignment should show as done");
+  // Teacher: refresh and see it.
+  await teacher.evaluate((code) => openDashboard(code), made.code);
+  await teacher.click('.dash-tabs .tab:has-text("Assignments")');
+  await teacher.waitForSelector(".task-card");
+  const [first, second] = await teacher.$$eval(".task-card", (n) => n.map((x) => x.textContent));
+  const practiceCard = first.includes("Practice: Organelles") ? first : second, examCard = first.includes("Mock exam") ? first : second;
+  check(practiceCard.includes("1 of 1 done") && practiceCard.includes("average best score 80%") && practiceCard.includes("Maya") && practiceCard.includes("80%"), `the teacher can't see the finished assignment: ${practiceCard.slice(0, 200)}`);
+  check(examCard.includes("0 of 1 done") && examCard.includes("Not done"), "the exam nobody has done should say so");
+  // A student who isn't in the class can't post results into it.
+  check((await api({ action: "report", code: made.code, playerId: "stranger-1234567", setTitle: "Organelles", kind: "practice", earned: 5, total: 5 })).status() === 403, "a stranger posted a result into the class");
+  await teacher.click(".task-card .btn-quiet");
+  await teacher.waitForFunction(() => document.querySelectorAll(".task-card").length === 1);
+  await teacher.close();
+  // Test plans: each session has a suggested activity that can be changed, and Start does it.
+  await student.evaluate(() => {
+    $("classroom").close();
+    const d = new Date(Date.now() + 4 * 86400000);
+    addTest({ name: "Bio unit test", date: isoOf(d), setTitle: "Organelles" });
+    planSessions(player.tests.at(-1));
+    goPage("home"); renderTests();
+  });
+  await student.click("#test-list .plan summary");
+  const plan = await student.$$eval("#test-list .plan-pick", (n) => n.map((x) => x.value));
+  check(plan.length === 4 && plan.join() === "learn,quick,exam,review", `a 4-session plan should build from learning to review: ${plan.join()}`);
+  await student.selectOption("#test-list .plan-row:nth-child(1) .plan-pick", "cards");
+  check(await student.evaluate(() => sessionsFor(player.tests.at(-1).id)[0].activity === "cards"), "changing a session's activity wasn't kept");
+  await student.click("#test-list .plan-row:nth-child(3) .btn");
+  check(await student.isVisible("#page-assess") && await student.evaluate(() => examPick.has("Organelles") && examPick.size === 1), "starting the mock-exam session should open Assess on that set");
+  await student.evaluate(() => goPage("home"));
+  await student.click("#test-list .plan-row:nth-child(4) .plan-drop");
+  check(await student.$$eval("#test-list .plan-row", (n) => n.length) === 3, "removing a session from the plan didn't work");
+  await student.close();
+});
+
 await step("sign in and delete the account (fake Google)", async () => {
   await p.evaluate(async () => { await signIn({ action: "signin", credential: "good-tester" }); });
   check((await p.textContent("#open-account")).includes("Tester"), "not signed in");

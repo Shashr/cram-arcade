@@ -237,7 +237,7 @@ function openSession({ mode, title, sets, level, focus = "all", questions, timed
   Object.assign(sess, {
     on: true, mode, title, sets, level, focus, questions, note,
     answers: new Array(questions.length).fill(null), touched: new Set(), checked: new Set(),
-    flagged: new Set(), i: 0, startedAt: Date.now(), done: false, record: null, quick: false, quickToken: 0,
+    flagged: new Set(), i: 0, startedAt: Date.now(), done: false, record: null, quick: false, quickToken: 0, task: null,
     limit: timed ? Math.ceil(questions.reduce((n, q) => n + (q.marks || 1), 0) * 90) * 1000 : 0,
   });
   markSeen(questions);
@@ -565,6 +565,7 @@ async function finishSession(message = "") {
   sess.record = record;
   saveResult(record);
   remember(items, sess.title); // wrong answers come back in later sessions (sets.js)
+  reportSessionToClass(record); // for a set a teacher assigned: the marks, never the answers
   scheduleSync();
   logStudy();
   const pts = Math.round(record.earned);

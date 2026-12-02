@@ -682,3 +682,203 @@ function learnFromSet(set, onlyMistakes = false) {
 }
 $("set-learn").addEventListener("click", () => learnFromSet(state.set));
 $("mistakes-learn").addEventListener("click", () => learnFromSet(null, true));
+
+/* ---------- Classes: results to the teacher, and assigned practice and exams ---------- */
+// A practice session or mock exam on a class set sends the teacher its marks: the total, the
+// level, and marks by kind of question. The questions and the student's answers stay here.
+function reportSessionToClass(record) {
+  if (sess.sets.length !== 1 || !record.marks) return;
+  const set = savedSets().find((s) => s.title === sess.sets[0].title);
+  if (!set?.classCode || !(player.classes || []).some((c) => c.code === set.classCode)) return;
+  const cats = {};
+  for (const [k, t] of Object.entries(record.byCat || {})) cats[k] = { earned: t.earned, total: t.marks };
+  player.classQueue ||= [];
+  player.classQueue.push({ kind: record.mode, code: set.classCode, setTitle: set.title, earned: record.earned, total: record.marks, level: record.level, cats, ...(sess.task ? { task: sess.task } : {}) });
+  player.classQueue = player.classQueue.slice(-50);
+  if (sess.task) { player.tasksDone ||= {}; player.tasksDone[sess.task] = record.pct; }
+  savePlayer();
+  flushClassQueue();
+}
+const dueText = (iso) => { const d = daysUntil(iso); return d < 0 ? `was due ${prettyDate(iso)}` : d === 0 ? "due today" : d === 1 ? "due tomorrow" : `due ${prettyDate(iso)}`; };
+const taskName = (t) => `${t.type === "exam" ? "Mock exam" : "Practice"}: ${t.set}`;
+const taskMeta = (t) => `${t.count} questions, ${LEVEL_INFO[t.level]?.name || "Medium"}${t.due ? `, ${dueText(t.due)}` : ""}`;
+async function startTask(t, classCode, button, status) {
+  if (building) return;
+  const set = savedSets().find((s) => s.title === t.set && s.classCode === classCode);
+  if (!set) { status.className = "status error"; status.textContent = "That set isn't on this device yet. Close this and open Class again to fetch it."; return; }
+  building = true;
+  button.disabled = true;
+  status.className = "status";
+  try {
+    const { questions, note } = await gatherQuestions({ sets: [set], level: t.level, count: t.count, onBuild: () => { status.textContent = t.type === "exam" ? "Writing your exam paper…" : "Writing your questions…"; } });
+    if (questions.length < 4) { status.className = "status error"; status.textContent = note || "There isn't enough in that set yet."; return; }
+    status.textContent = "";
+    loadSet(set, "class");
+    $("classroom").close();
+    openSession({ mode: t.type, title: set.title, sets: [set], level: t.level, focus: "all", questions: t.type === "exam" ? shuffleWithin(questions) : questions, timed: false, note });
+    sess.task = t.id;
+  } finally {
+    building = false;
+    button.disabled = false;
+  }
+}
+// The student's side: what the teacher has assigned in this class, and what's been done.
+function classTaskList(c) {
+  const tasks = c.tasks || [];
+  if (!tasks.length) return null;
+  const box = el("div", "class-tasks");
+  box.append(el("h4", "class-tasks-title", "Assigned by your teacher"));
+  for (const t of tasks) {
+    const row = el("div", "class-task");
+    const done = player.tasksDone?.[t.id];
+    const info = el("div", "class-task-info");
+    info.append(el("strong", "", taskName(t)), el("span", "muted small", done != null ? `Done: ${done}%. ${taskMeta(t)}` : taskMeta(t)));
+    const status = el("p", "status");
+    status.setAttribute("role", "status");
+    const go = el("button", done != null ? "btn small-btn" : "btn btn-primary small-btn", done != null ? "Do it again" : "Start");
+    go.type = "button";
+    go.addEventListener("click", () => startTask(t, c.code, go, status));
+    row.append(info, go, status);
+    box.append(row);
+  }
+  return box;
+}
+// The teacher's side: assign practice or a mock exam on one of the class's sets, and see who
+// has done each one. Scores come from each student's history, matched by assignment.
+function renderTeacherTasks(body, d, mine) {
+  const tasks = d.tasks || [];
+  body.append(el("p", "muted small", "Students see these in their Class panel. You see each student's score, level and marks by kind of question, not their answers."));
+  for (const t of tasks) {
+    const card = el("div", "task-card");
+    const head = el("div", "task-head");
+    const title = el("div", "");
+    title.append(el("h3", "task-title", taskName(t)), el("p", "muted small", taskMeta(t)));
+    const remove = el("button", "btn btn-quiet small-btn", "Remove");
+    remove.type = "button";
+    remove.addEventListener("click", async () => {
+      remove.disabled = true;
+      try { const out = await classApi({ action: "unassign", code: d.code, teacherKey: mine.key, taskId: t.id }); d.tasks = out.tasks; renderDashboard(); } catch { remove.disabled = false; }
+    });
+    head.append(title, remove);
+    card.append(head);
+    const rows = d.students.map((s) => {
+      const tries = (s.history || []).filter((h) => h.task === t.id);
+      return { name: s.name, tries, best: tries.length ? Math.max(...tries.map((h) => h.pct)) : null };
+    });
+    const done = rows.filter((r) => r.best != null);
+    card.append(el("p", "task-sum", !d.students.length ? "No students have joined yet." : `${done.length} of ${rows.length} done${done.length ? `, average best score ${Math.round(done.reduce((n, r) => n + r.best, 0) / done.length)}%` : ""}.`));
+    if (rows.length) {
+      const table = el("table", "task-table");
+      table.innerHTML = "<thead><tr><th scope='col'>Student</th><th scope='col'>Best</th><th scope='col'>Tries</th><th scope='col'>Weakest kind of question</th></tr></thead>";
+      const tb = el("tbody", "");
+      for (const r of rows.sort((a, b) => (a.best ?? 101) - (b.best ?? 101))) {
+        const tr = el("tr", "");
+        // Weakest kind on the best attempt, only if at least 2 marks were on it.
+        const top = r.tries.slice().sort((a, b) => b.pct - a.pct)[0];
+        const weak = top?.cats ? Object.entries(top.cats).filter(([, v]) => v[1] >= 2).sort((a, b) => a[1][0] / a[1][1] - b[1][0] / b[1][1])[0] : null;
+        tr.append(el("th", "", r.name), el("td", "", r.best == null ? "Not done" : `${r.best}%`), el("td", "", String(r.tries.length || "")),
+          el("td", "", weak && weak[1][0] / weak[1][1] < 0.7 ? `${CATS[weak[0]]?.name || weak[0]} (${weak[1][0]} of ${weak[1][1]})` : ""));
+        tr.firstChild.scope = "row";
+        tb.append(tr);
+      }
+      table.append(tb);
+      card.append(table);
+    }
+    body.append(card);
+  }
+  // Assign something new.
+  const form = el("form", "task-form");
+  form.innerHTML = `
+    <h3 class="sheet-sub">Assign practice or a mock exam</h3>
+    <div class="task-fields">
+      <label>Type<select class="text-input" name="type"><option value="practice">Practice session</option><option value="exam">Mock exam</option></select></label>
+      <label>Study set<select class="text-input" name="set"></select></label>
+      <label>Difficulty<select class="text-input" name="level"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></label>
+      <label>Questions<select class="text-input" name="count"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label>
+      <label>Due <span class="opt">optional</span><input class="text-input" type="date" name="due"></label>
+    </div>
+    <div class="task-go"><p class="status" role="status"></p><button class="btn btn-primary" type="submit">Assign to the class</button></div>`;
+  form.elements.set.replaceChildren(...d.sets.map((s) => new Option(s.title, s.title)));
+  form.elements.due.min = todayISO();
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const status = form.querySelector(".status"), btn = form.querySelector("button[type=submit]");
+    status.className = "status";
+    btn.disabled = true;
+    try {
+      const out = await classApi({ action: "assign", code: d.code, teacherKey: mine.key, type: form.elements.type.value, setTitle: form.elements.set.value, level: form.elements.level.value, count: Number(form.elements.count.value), due: form.elements.due.value });
+      d.tasks = out.tasks;
+      fx.play("good");
+      renderDashboard();
+    } catch (err) {
+      status.className = "status error";
+      status.textContent = err.message;
+      btn.disabled = false;
+    }
+  });
+  body.append(form);
+}
+
+/* ---------- Test plans: what to do in each study session ---------- */
+// Each planned session gets a suggested activity, building from learning to checking:
+// understand it, practise it, sit a mock exam, then clear up mistakes the day before.
+// It's a suggestion: the student can change any session's activity or remove the session.
+const PLAN_ACTIVITIES = {
+  learn: { name: "Learn it with the AI teacher", short: "learn it" },
+  cards: { name: "Flashcards", short: "flashcards" },
+  quick: { name: "Quick practice", short: "quick practice" },
+  practice: { name: "Practice: applying it", short: "practice" },
+  exam: { name: "Mock exam", short: "mock exam" },
+  review: { name: "Review mistakes", short: "review mistakes" },
+};
+const PLAN_ORDER = { 1: ["quick"], 2: ["quick", "review"], 3: ["quick", "exam", "review"], 4: ["learn", "quick", "exam", "review"] };
+function planActivity(s) {
+  if (PLAN_ACTIVITIES[s.activity]) return s.activity;
+  const all = sessionsFor(s.testId);
+  const at = Math.max(0, all.findIndex((x) => x.id === s.id));
+  const order = PLAN_ORDER[all.length] || ["learn", "quick", ...Array(Math.max(0, all.length - 4)).fill("practice"), "exam", "review"];
+  return order[Math.min(at, order.length - 1)];
+}
+function startPlanned(session, set) {
+  const what = planActivity(session);
+  loadSet(set, set.kind);
+  if (what === "learn") return learnFromSet(set);
+  if (what === "cards") return goStudy("cards");
+  if (what === "exam") { examPick.clear(); examPick.add(set.title); return goPage("assess"); }
+  if (what === "practice") { picks.focus = "application"; goPage("practice"); $("custom-practice").open = true; document.querySelectorAll("#pb-focus .seg-btn").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === picks.focus))); paintBuilder(); return; }
+  if (what === "review" && liveMistakes().some((m) => m.set === set.title)) return startMistakeSession(liveMistakes().filter((m) => m.set === set.title));
+  goPage("practice");
+  quickPractice(set, { statusEl: $("quick-status") });
+}
+function planDetails(test, planned) {
+  const box = el("details", "plan");
+  box.open = planOpen.has(test.id);
+  box.addEventListener("toggle", () => { if (box.open) planOpen.add(test.id); else planOpen.delete(test.id); });
+  box.append(el("summary", "", "See the plan"));
+  const list = el("ol", "plan-list");
+  for (const s of planned) {
+    const li = el("li", `plan-row${s.done ? " is-done" : ""}`);
+    li.append(el("span", "plan-when", `${s.done ? "Done" : sessionLabel(s)}`));
+    const pick = el("select", "test-select plan-pick");
+    pick.setAttribute("aria-label", `What to do ${sessionLabel(s)}`);
+    for (const [id, a] of Object.entries(PLAN_ACTIVITIES)) pick.append(new Option(a.name, id, false, planActivity(s) === id));
+    pick.addEventListener("change", () => { s.activity = pick.value; savePlayer(); renderReminders(); scheduleSync(); });
+    li.append(pick);
+    if (!s.done) {
+      const go = el("button", "btn btn-small", "Start");
+      go.type = "button";
+      go.addEventListener("click", () => studyFor(s));
+      const drop = el("button", "plan-drop", "×");
+      drop.type = "button";
+      drop.setAttribute("aria-label", `Remove the session ${sessionLabel(s)}`);
+      drop.addEventListener("click", () => { player.sessions = player.sessions.filter((x) => x.id !== s.id); savePlayer(); renderTests(); renderReminders(); scheduleSync(); });
+      li.append(go, drop);
+    }
+    list.append(li);
+  }
+  box.append(list, el("p", "muted small plan-note", "A suggestion, not a rule: change what any session is for, or remove one. A session counts once you've answered 15 questions that day."));
+  return box;
+}
+const planOpen = new Set();
+renderTests();
+renderReminders();

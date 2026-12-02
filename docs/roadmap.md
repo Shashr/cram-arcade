@@ -51,9 +51,15 @@ and checked on screen. Anything only checked with the fake AI says so.
 
 ## Stage 4: school readiness
 
-- To build: practice and exam results reaching the teacher dashboard, teacher-assigned
-  practice and exams, teacher access tied to sign-in (today it is a key kept in the teacher's
-  browser), what-to-do-each-day test plans.
+| Item | Status | Notes |
+| --- | --- | --- |
+| Practice and exam results reach the teacher | Done | For sets from a class: the marks, the level and marks by kind of question. Never the questions' answers or what the student wrote. Shown in each student's recent activity. |
+| Teacher assigns practice or a mock exam | Done | An Assignments tab on the class dashboard: type, set, difficulty, length, optional due date (up to 12 per class). Students see them in their Class panel with Start, and "Done: 80%" after. The teacher sees who has done each one, best score, tries, and the weakest kind of question. |
+| Permissions | Done | Only the class's teacher key can assign, remove or read results; only students who joined can post results; results are only accepted for sets in that class. Checked in `npm test`. |
+| Teacher access across devices | Done, with a condition | A signed-in teacher's class keys travel with their account. A signed-out teacher is now told their access is in this browser only, with a sign-in link. Separate teacher accounts with passwords or school single sign-on are not built. |
+| Test study plans | Done | Each planned session suggests what to do: learn it, quick practice, mock exam, review mistakes (in that order, scaled to how many sessions there are). The student can change any session's activity, start it from the plan, or remove it. |
+| Assigning to individual students, or grading written answers for the teacher | Not built | |
+| Checked with a real teacher and class | Not done | Only the automated school workflow, with the fake sign-in. |
 
 ## Stage 5: polish
 
