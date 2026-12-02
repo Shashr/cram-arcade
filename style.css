@@ -706,7 +706,7 @@ textarea, .text-input {
   padding: 10px 12px;
 }
 textarea { resize: vertical; }
-textarea::placeholder, .text-input::placeholder { color: color-mix(in srgb, var(--muted) 80%, transparent); }
+textarea::placeholder, .text-input::placeholder { color: var(--muted); }
 textarea:hover, .text-input:hover { border-color: var(--muted); }
 textarea:focus, .text-input:focus { border-color: var(--yellow); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--yellow) 25%, transparent); }
 .maker-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -2358,7 +2358,7 @@ body[data-page="learn"] #char-count { visibility: hidden; }
 .seg-btn { font: inherit; font-size: 0.93rem; padding: 8px 14px; border: 0; border-radius: 9px; background: transparent; color: var(--carpet-muted); cursor: pointer; white-space: nowrap; }
 .seg-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.07); }
 .seg-btn[aria-checked="true"] { background: var(--yellow); color: var(--ink); font-weight: 700; }
-.builder-tip { margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(61, 180, 242, 0.12); border-left: 4px solid var(--blue); font-size: 0.93rem; }
+.builder-tip { margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(61, 180, 242, 0.12); font-size: 0.93rem; }
 .builder-go { display: flex; align-items: center; justify-content: flex-end; gap: 14px; flex-wrap: wrap; }
 .builder-go .status { margin: 0; flex: 1 1 220px; }
 .games-panel { display: grid; gap: 12px; }
@@ -2414,7 +2414,7 @@ button.history-row { cursor: pointer; } button.history-row:hover { border-color:
 .foot-group { display: flex; gap: 8px; flex-wrap: wrap; }
 .session-status { margin: 0 auto 0 0; flex: 1 1 100%; }
 .session-status:empty { display: none; }
-.session-note { margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; background: rgba(255, 201, 60, 0.12); border-left: 4px solid var(--yellow); font-size: 0.93rem; }
+.session-note { margin: 0 0 16px; padding: 10px 14px; border-radius: 12px; background: rgba(255, 201, 60, 0.12); font-size: 0.93rem; }
 .flag-btn[aria-pressed="true"] { color: var(--pink); border-color: var(--pink); }
 
 /* One question */
@@ -2500,7 +2500,7 @@ textarea.answer-box { flex-basis: 100%; min-height: 8em; resize: vertical; line-
 .bar-fill.good { background: var(--good); } .bar-fill.low { background: var(--bad); } .bar-fill.mid { background: var(--yellow); }
 .bar-num { font-variant-numeric: tabular-nums; color: var(--carpet-muted); white-space: nowrap; }
 .insight-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
-.insight { padding: 9px 14px; border-radius: 10px; background: var(--panel); border-left: 4px solid var(--muted); }
+.insight { padding: 9px 14px; border-radius: 10px; background: var(--panel); }
 .insight.good { border-left-color: var(--good); } .insight.low { border-left-color: var(--bad); }
 .next-steps { display: grid; gap: 8px; }
 .next-step { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; row-gap: 2px; align-items: center; padding: 12px 16px; text-align: left; font: inherit; color: var(--text); background: var(--panel); border: 1.5px solid var(--edge); border-radius: 14px; cursor: pointer; }
@@ -2614,7 +2614,7 @@ textarea.answer-box { flex-basis: 100%; min-height: 8em; resize: vertical; line-
 .resume[hidden] { display: none; }
 .resume-list { display: grid; gap: 10px; }
 .resume-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px 20px; padding: 16px 20px; border-radius: var(--r-md); background: var(--panel); border: 1.5px solid var(--edge); }
-.resume-card.is-first { border-left: 4px solid var(--yellow); padding-left: 18px; }
+.resume-card.is-first { border-color: color-mix(in srgb, var(--yellow) 55%, var(--edge)); }
 .resume-info { display: grid; gap: 4px; min-width: 0; }
 .resume-tag { margin: 0; font-size: 0.82rem; color: var(--muted); }
 .resume-title { margin: 0; font-size: 1.15rem; font-weight: 700; line-height: 1.25; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2771,7 +2771,7 @@ body[data-page="learn"] .create-only { display: none; }
 .quick {
   display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 20px;
   padding: clamp(16px, 2.6vw, 22px) clamp(16px, 2.6vw, 24px); border-radius: var(--r-md);
-  background: var(--panel); border: 1.5px solid var(--edge); border-left: 4px solid var(--yellow);
+  background: color-mix(in srgb, var(--yellow) 7%, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--yellow) 45%, var(--edge));
 }
 .quick-title { margin: 0; font-size: 1.25rem; font-weight: 700; }
 .quick-desc { margin: 4px 0 0; color: var(--carpet-muted); font-size: 0.97rem; }
@@ -2804,7 +2804,7 @@ details.builder:not([open]) { gap: 0; }
 .ed-field { display: grid; gap: 6px; }
 .ed-field .label { margin: 0; }
 .ed-field .text-input { margin: 0; width: 100%; max-width: none; }
-.ed-note { margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(61, 180, 242, 0.12); border-left: 4px solid var(--blue); font-size: 0.92rem; }
+.ed-note { margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(61, 180, 242, 0.12); font-size: 0.92rem; }
 .ed-note[hidden] { display: none; }
 .ed-switch { justify-self: start; }
 .ed-list { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 10px; }
@@ -2854,3 +2854,27 @@ details.builder:not([open]) { gap: 0; }
 }
 .resume-open { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .resume-open:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ============ Phone feel and contrast (polish pass) ============ */
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+/* No double-tap zoom wait on controls, and a long press doesn't select a button's label. */
+button, a, summary, select, label[for], [role="button"], [role="tab"], [role="radio"] { touch-action: manipulation; }
+button, summary, [role="button"], [role="tab"], [role="radio"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+/* iOS zooms the page into any field under 16px and doesn't zoom back. */
+@media (pointer: coarse) { input, textarea, select, .text-input { font-size: max(16px, 1em); } }
+/* Touch has no hover: a tapped card or button must not stay lifted. Press feedback is :active. */
+@media (hover: none) {
+  .btn:hover:not(:active), .ticket-count:hover:not(:active), .lib-card:hover:not(:active), .game:hover:not(:active), .mode-card:hover:not(:active), .set-card:hover:not(:active),
+  .option:hover:not(:disabled):not(:active), .attack:hover:not(:disabled):not(:active), .arena .option:hover:not(:disabled):not(:active), .arena .attack:hover:not(:disabled):not(:active) { transform: none; filter: none; }
+}
+/* Scrolling to the end of a dialog doesn't drag the page behind it. */
+.editor-body, .session-body, .board, .lesson-outline, .sheet { overscroll-behavior: contain; }
+/* Dark-ink buttons on the yellow reminder kept their dark text on a dark hover background. */
+.reminder .btn:hover, .reminder-pop .btn:hover, .dash-code .btn:hover, .flow-controls .btn:hover { background: rgba(28, 18, 64, 0.12); border-color: #1c1240; }
+.dash-code .btn:hover, .flow-controls .btn:hover { background: #ece9f8; }
+/* Worst-case text (one very long word, an email, a long set name) wraps instead of pushing the page sideways. */
+body { overflow-wrap: break-word; }
+h1, h2, h3, p, li, legend, label, .option, .card-face, .q-card, .set-card-title, .resume-title, .history-title, .terms-list span, .terms-list strong, .session-heading, .set-head, .test-name, .exam-set { overflow-wrap: anywhere; min-width: 0; }
+select, .set-select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
+.set-pick > *, .page > *, .set > * { min-width: 0; max-width: 100%; }
+.session[open] { grid-template-columns: minmax(0, 1fr); }
