@@ -225,7 +225,7 @@ const GRADE_TOOL = {
       review: { type: "string", description: "If not got_it: the idea to review, in 2-6 words. Otherwise empty." },
       steps: { type: "array", items: STEP, description: "Only if not got_it: 1-3 whiteboard steps that explain the missing idea a different way than the lesson did (a new analogy or drawing). The first step clears the board. Otherwise empty." },
       followup: {
-        type: "object", description: "Only if not got_it and a followup was asked for: a new, simpler question on the same idea, asked after the second explanation.",
+        type: "object", description: "REQUIRED whenever the verdict is partly or not_yet (unless told to leave it empty): a new, simpler question on the same idea, asked right after the second explanation to confirm it clicked.",
         properties: { question: { type: "string" }, expect: { type: "string", description: "What a good answer includes, 1-2 sentences." } },
       },
       next: { type: "array", items: STEP, description: "Usually empty. Only when the plan for the next section should change for this student: 2-6 steps that replace it. The first step clears the board." },
@@ -370,10 +370,13 @@ This is what you had planned to teach next:
 """
 ${upcoming}
 """
-Now adapt it to this student. Fill "next" with a rewritten version of that next section ONLY if their answer shows
-it should change: they already showed they know part of it (make it shorter and go deeper), or they are missing
-something it depends on (go slower and build the missing piece in first). Keep its main idea and facts. If the plan
-is still right for them, leave "next" empty.` : `Leave "next" empty.`}
+Now adapt it to this student. Fill "next" with a rewritten version of that next section when their answer shows
+it should change:
+- they already showed they know part of it: make it shorter and go deeper;
+- the verdict is partly or not_yet and the next section builds on the idea they missed: go slower, and tie each step
+  back to the idea you just re-explained, using their own example or wording;
+- they told you what confuses them: aim the section at that.
+Keep its main idea and facts. If the plan is already right for them (usually when they simply got it), leave "next" empty.` : `Leave "next" empty.`}
 Save it with the grade tool.`;
 }
 
@@ -769,7 +772,8 @@ export default async function handler(req, res) {
       // The second explanation always puts something on the board, never a blank page.
       if (steps.length && !steps.some((st) => st.board.length)) steps[0].board.push({ kind: "title", text: review || "Another way to see it" }, { kind: "text", text: steps[0].say.slice(0, 180) });
       const fq = str(input?.followup?.question, 240), fe = str(input?.followup?.expect, 300);
-      const followup = verdict !== "got_it" && allowFollowup && steps.length && fq && fe ? { question: fq, expect: fe } : null;
+      // The teacher always asks again after a second explanation; if it didn't write a new question, the original is asked again.
+      const followup = verdict !== "got_it" && allowFollowup && steps.length ? (fq && fe ? { question: fq, expect: fe } : { question: `Now that you've seen it another way: ${question}`.slice(0, 240), expect }) : null;
       // A rewritten next section: no checks or section names of its own (the lesson keeps its own).
       const next = upcoming ? pageBreaks(cleanSteps(input?.next, 6)).map(({ check, section, ...st }) => st) : [];
       return { verdict, feedback, review, steps, ...(followup ? { followup } : {}), ...(next.length >= 2 ? { next } : {}) };
