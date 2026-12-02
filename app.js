@@ -6687,7 +6687,7 @@ function renderOutline() {
   $("lesson-meter-fill").style.width = `${Math.round((done / Math.max(1, planned.length)) * 100)}%`;
   $("lesson-progress").textContent = lesson.finished ? "Done" : `Part ${Math.min(now + 1, sections.length)} of ${sections.length}`;
   const step = lesson.data.steps[lesson.i];
-  $("teacher-where").textContent = lesson.finished ? "" : step?.recap ? "Explaining it another way" : isAside(step) ? "Answering your question" : "";
+  $("teacher-where").textContent = lesson.finished ? "" : step?.recap ? "Explaining it another way" : step?.adapted ? "A lead-in, from your answer" : isAside(step) ? "Answering your question" : "";
   $("lesson-back").hidden = lesson.finished || !isAside(step);
 }
 function toggleOutline(open) {
@@ -6911,23 +6911,22 @@ $("check-card").addEventListener("submit", async (e) => {
     $("check-card").dataset.extra = extra.length ? "yes" : "no";
     // After the second explanation the teacher asks once more, in a simpler way, to confirm it clicked.
     if (extra.length && data.followup) extra.at(-1).check = { ...data.followup, followup: true };
-    // What the student just showed can change the next section: the teacher's rewrite replaces the plan.
+    // What the student just showed shapes how the next section starts: the teacher's bridge goes in
+    // front of it. The planned section stays whole, so nothing it teaches is lost.
     let adapted = false;
-    if (Array.isArray(data.next) && data.next.length >= 2) {
+    if (Array.isArray(data.next) && data.next.length) {
       const up = upcomingSection(i);
       if (up.count) {
-        const old = lesson.data.steps.slice(up.from, up.from + up.count);
-        const fresh = data.next.map((s) => ({ ...s, adapted: true }));
-        fresh[0].section = old[0].section;
+        // Like an answer to a question, the lead-in belongs to this sitting, not to the saved lesson.
+        const fresh = data.next.map((s) => ({ ...s, adapted: true, answer: true }));
         fresh[0].clear = true;
-        const keptCheck = old.find((s) => s.check)?.check;
-        if (keptCheck) fresh.at(-1).check = keptCheck;
-        lesson.data.steps.splice(up.from, up.count, ...fresh);
+        lesson.data.steps[up.from].clear = true;
+        lesson.data.steps.splice(up.from, 0, ...fresh);
         adapted = true;
       }
     }
     if (extra.length) lesson.data.steps.splice(i + 1, 0, ...extra);
-    if (adapted) result.append(el("p", "check-adapted", data.verdict === "got_it" ? "The next part has been adjusted: you clearly know some of it already." : "The next part has been adjusted to build up what was missing."));
+    if (adapted) result.append(el("p", "check-adapted", "Based on your answer, the teacher has added a short lead-in to the next part."));
     $("check-go").textContent = extra.length ? "Show me another way" : "Keep going";
     $("check-go").hidden = false;
     const token = ++lesson.token;

@@ -239,10 +239,11 @@ await step("AI teacher: setup choices, outline, checks graded both ways, questio
       followup: st.filter((s) => s.recap).at(-1).check, note: document.querySelector(".check-adapted")?.textContent || "",
       n: fresh.length, section: fresh[0]?.section, kinds: fresh.flatMap((s) => s.board.map((b) => b.kind)), keptCheck: fresh.at(-1)?.check?.question,
       curves: fresh[0]?.board[0].curves?.length, dropped: fresh.some((s) => s.section === "Should be dropped" || s.check?.question === "dropped?"),
+      kept: st.findIndex((s) => s.section === "Following the energy" && !s.adapted) === st.findLastIndex((s) => s.adapted) + 1,
     };
   });
   check(adapt.followup?.followup === true && adapt.followup.question.includes("bounce back"), `no follow-up question after a wrong answer: ${JSON.stringify(adapt.followup)}`);
-  check(adapt.n === 3 && adapt.section === "Following the energy" && adapt.note.includes("adjusted") && !adapt.dropped, `the next section wasn't replaced with the teacher's rewrite: ${JSON.stringify(adapt)}`);
+  check(adapt.n === 3 && adapt.note.includes("added a short lead-in") && !adapt.dropped && adapt.kept, `the teacher's lead-in wasn't added before the next section (which must stay whole): ${JSON.stringify(adapt)}`);
   // An unreadable curve is refused by the server, and a drawing with overlapping labels becomes its words.
   check(adapt.kinds.join() === "graph,parts,bullets" && adapt.curves === 1, `the rewrite's board items weren't checked: ${adapt.kinds.join()} / ${adapt.curves} curves`);
   // The graph is plotted from its equation: the curve passes through the marked point (2, 5).

@@ -228,7 +228,7 @@ const GRADE_TOOL = {
         type: "object", description: "REQUIRED whenever the verdict is partly or not_yet (unless told to leave it empty): a new, simpler question on the same idea, asked right after the second explanation to confirm it clicked.",
         properties: { question: { type: "string" }, expect: { type: "string", description: "What a good answer includes, 1-2 sentences." } },
       },
-      next: { type: "array", items: STEP, description: "2-6 steps that REPLACE the next planned section, rewritten for this student. Fill it whenever a planned next section was given and the verdict is partly or not_yet, or the student showed they already know part of it. Empty only when they simply got it and the plan fits. The first step clears the board." },
+      next: { type: "array", items: STEP, description: "A bridge: 1-3 steps taught before the next planned section, written for this student. Required when a planned next section was given and the verdict is partly or not_yet. Empty when they simply got it. The first step clears the board." },
     },
     required: ["verdict", "feedback", "review", "steps"],
   },
@@ -370,13 +370,14 @@ This is what you had planned to teach next:
 """
 ${upcoming}
 """
-Now adapt it to this student. Fill "next" with a rewritten version of that next section when their answer shows
-it should change:
-- they already showed they know part of it: make it shorter and go deeper;
-- the verdict is partly or not_yet: ALWAYS rewrite it. They were shaky on what it builds on, so go slower, and tie
-  each step back to the idea you just re-explained, using their own example or wording;
-- they told you what confuses them: aim the section at that.
-Keep its main idea and facts. If the plan is already right for them (usually when they simply got it), leave "next" empty.` : `Leave "next" empty.`}
+Now adapt to this student. "next" is a short bridge (1-3 steps) that you teach BEFORE that planned section, so it
+lands for them. The planned section itself stays as it is, so don't repeat its content:
+- the verdict is partly or not_yet: ALWAYS write a bridge. Connect the idea you just re-explained to what comes
+  next, using their own example or wording, and fill in anything the next section assumes that they seem to lack;
+- they told you what confuses them: aim the bridge at that;
+- they showed they already know what's coming: one step that says so and raises the bar ("you know this part, so
+  watch for the harder case").
+If they simply got it and the plan fits, leave "next" empty.` : `Leave "next" empty.`}
 Save it with the grade tool.`;
 }
 
@@ -775,8 +776,8 @@ export default async function handler(req, res) {
       // The teacher always asks again after a second explanation; if it didn't write a new question, the original is asked again.
       const followup = verdict !== "got_it" && allowFollowup && steps.length ? (fq && fe ? { question: fq, expect: fe } : { question: `Now that you've seen it another way: ${question}`.slice(0, 240), expect }) : null;
       // A rewritten next section: no checks or section names of its own (the lesson keeps its own).
-      const next = upcoming ? pageBreaks(cleanSteps(input?.next, 6)).map(({ check, section, ...st }) => st) : [];
-      return { verdict, feedback, review, steps, ...(followup ? { followup } : {}), ...(next.length >= 2 ? { next } : {}) };
+      const next = upcoming ? pageBreaks(cleanSteps(input?.next, 3)).map(({ check, section, ...st }) => st) : [];
+      return { verdict, feedback, review, steps, ...(followup ? { followup } : {}), ...(next.length ? { next } : {}) };
     };
     try {
       out = await askClaude(headers, {
