@@ -35,11 +35,19 @@ and checked on screen. Anything only checked with the fake AI says so.
 
 ## Stage 3: AI teacher
 
-- To build: teaching in turns that adapt to answers, a starting check of what the student
-  knows, lessons from an existing set or past mistakes, diagrams that are laid out by the app
-  (not by AI coordinates), graphs plotted from equations.
-- Blocked: natural voice needs an Azure Speech key, which needs an adult's account.
-- Untested: real audio playback and the microphone on real phones.
+| Item | Status | Notes |
+| --- | --- | --- |
+| Finds out what you know first | Done | An optional "What do you already know about it?" box. The lesson skips what's known, fixes a misunderstanding first if the answer shows one, and starts where the student gets unsure. |
+| Teaches in turns | Done | Every teaching section ends with a question answered in the student's own words (up to 5 a lesson, was 3). |
+| Adapts to answers | Done | A wrong or partial answer gets a second explanation, then a simpler follow-up question to confirm it clicked. Any answer can also make the teacher rewrite the next section (shorter and deeper if the student already knows it, slower with the missing piece first if not); the lesson says when it has. All in the one grading call, so it costs the same teacher question as before. |
+| Still written up front | Honest limit | The first plan for the whole lesson is still written before it starts, so the outline can be shown. What changes during the lesson is the next section, one at a time, after each answer. |
+| Learn from a set or from mistakes | Done | "Learn it with the AI teacher" on a set sends its terms plus what was got wrong in it; "Learn these with the teacher" in Review mistakes builds a lesson around the mistakes. |
+| Exact graphs | Done | The teacher gives an equation or points and the app plots them: real axes, ticks and scale. A curve the app can't read is not drawn. Checked in `npm test` (the curve passes through its marked point). |
+| Parts of a thing | Changed | Things with complicated real shapes (a cell, the heart, the eye) are now a labelled list of parts and what each does, not a freehand drawing. Less pretty, never wrong. |
+| Freehand drawings | Restricted | Only for simple shapes and schematics, at most 5 labels. The server drops a drawing whose labels overlap or run off the board and shows its words instead. Positions inside a drawing still come from the AI and aren't otherwise checked. |
+| Real diagrams (photos, textbook figures) | Not built | Would mean fetching licensed images from a library such as Wikimedia Commons. |
+| Natural voice | Blocked | Needs an Azure Speech key (`AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`), which needs an adult's Azure account. Without it the lesson uses the device's own voice. |
+| Voice and microphone on real phones | Untested | Not verified on hardware. |
 
 ## Stage 4: school readiness
 

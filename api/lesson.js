@@ -28,6 +28,7 @@ const MAX_FILE_TOKENS = 60_000;
 const PROMPT_TOKENS = 1200;
 const LESSON_OUTPUT_TOKENS = 14000;
 const ANSWER_OUTPUT_TOKENS = 3000;
+const CHECK_OUTPUT_TOKENS = 5500; // a grade, a second explanation, and sometimes a rewritten next section
 const ATTEMPTS = 2;
 
 // ---------- What Claude fills in ----------
@@ -38,11 +39,25 @@ const BOARD_ITEM = {
   properties: {
     kind: {
       type: "string",
-      enum: ["title", "text", "bullets", "formula", "sketch", "scene3d", "flow", "diagram", "compare", "analogy", "note"],
-      description: "flow: a LIVE fluid simulation the student can play with (fluids, aerodynamics, drag, lift, Bernoulli, viscosity, the Reynolds number, turbulence, vortices, pipe flow). scene3d: a 3D model the student can turn around (fields around wires and coils, current loops, F/B/I at right angles in the motor effect, vectors, 3D shapes, molecules). sketch: a flat drawing made of shapes (magnets, fields, forces, circuits, graphs, cells, geometry, anything physical). title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows, ONLY for a process, cycle or chain of causes, never for a physical thing. compare: two columns side by side. analogy: an everyday comparison that makes the idea click ('The nucleus is like the school office: it holds the instructions'). note: a highlighted tip, warning or memory trick.",
+      enum: ["title", "text", "bullets", "formula", "graph", "parts", "sketch", "scene3d", "flow", "diagram", "compare", "analogy", "note"],
+      description: "graph: an EXACT graph plotted by the app from equations and points you give (never draw a graph by hand). parts: a labelled list of the parts of a thing and what each does. flow: a LIVE fluid simulation the student can play with (fluids, aerodynamics, drag, lift, Bernoulli, viscosity, the Reynolds number, turbulence, vortices, pipe flow). scene3d: a 3D model the student can turn around (fields around wires and coils, current loops, F/B/I at right angles in the motor effect, vectors, 3D shapes, molecules). sketch: a flat drawing made of shapes (magnets, fields, forces, circuits, graphs, cells, geometry, anything physical). title: a heading. text: one short sentence. bullets: 2-5 short points. formula: an equation or rule in plain text (use ×, ÷, ², √, →; no LaTeX or underscores, so write 'R total = R1 + R2', not 'R_total'). diagram: boxes joined by arrows, ONLY for a process, cycle or chain of causes, never for a physical thing. compare: two columns side by side. analogy: an everyday comparison that makes the idea click ('The nucleus is like the school office: it holds the instructions'). note: a highlighted tip, warning or memory trick.",
     },
     text: { type: "string", description: "For title, text, formula, analogy and note (and an optional short caption under a sketch). Keep it short: a whiteboard, not a textbook." },
     items: { type: "array", items: { type: "string" }, description: "For bullets: 2-5 points of a few words each." },
+    curves: {
+      type: "array", description: "For graph: 0-3 curves. The app plots each one exactly.",
+      items: { type: "object", properties: {
+        expr: { type: "string", description: "y as a function of x, in plain maths: numbers, x, + - * / ^, brackets, and sin cos tan sqrt abs ln log exp, pi, e. Examples: 'x^2 - 4', '3*sin(2*x)', '100/x', '20 - 9.8*x'. Write every multiplication with *." },
+        label: { type: "string", description: "Short name shown beside the curve, like 'y = x² - 4'." },
+        color: { type: "string", enum: ["blue", "red", "green", "ink"] },
+      }, required: ["expr"] },
+    },
+    points: { type: "array", description: "For graph: 0-8 marked points (data, intercepts, a maximum).", items: { type: "object", properties: { x: { type: "number" }, y: { type: "number" }, label: { type: "string" } }, required: ["x", "y"] } },
+    xMin: { type: "number", description: "For graph: left end of the x axis." },
+    xMax: { type: "number", description: "For graph: right end of the x axis." },
+    xLabel: { type: "string", description: "For graph: what x is, with its unit: 'time (s)'." },
+    yLabel: { type: "string", description: "For graph: what y is, with its unit: 'velocity (m/s)'." },
+    rows: { type: "array", description: "For parts: 2-8 parts, each with its standard textbook name and what it does in under 12 words.", items: { type: "object", properties: { name: { type: "string" }, does: { type: "string" } }, required: ["name", "does"] } },
     nodes: {
       type: "array",
       description: "For diagram: 2-6 boxes. Labels of 1-4 words.",
@@ -209,6 +224,11 @@ const GRADE_TOOL = {
       feedback: { type: "string", description: "1-3 short sentences spoken to the student. Say what they got right using their own words, then the one thing to fix. Warm and specific, never 'Great job!' on its own." },
       review: { type: "string", description: "If not got_it: the idea to review, in 2-6 words. Otherwise empty." },
       steps: { type: "array", items: STEP, description: "Only if not got_it: 1-3 whiteboard steps that explain the missing idea a different way than the lesson did (a new analogy or drawing). The first step clears the board. Otherwise empty." },
+      followup: {
+        type: "object", description: "Only if not got_it and a followup was asked for: a new, simpler question on the same idea, asked after the second explanation.",
+        properties: { question: { type: "string" }, expect: { type: "string", description: "What a good answer includes, 1-2 sentences." } },
+      },
+      next: { type: "array", items: STEP, description: "Usually empty. Only when the plan for the next section should change for this student: 2-6 steps that replace it. The first step clears the board." },
     },
     required: ["verdict", "feedback", "review", "steps"],
   },
@@ -229,8 +249,16 @@ HOW TO EXPLAIN
 - Cover the whole topic. If the student asks for the parts of something, teach every main part, not just a few.
 
 CHOOSING WHAT GOES ON THE BOARD (decide for every step)
-- A physical thing with parts or a shape (a cell, the heart, an atom, a plant, a volcano, the eye, a
-  circuit, a magnet, a triangle, a map, apparatus): DRAW IT with sketch. Never use boxes-and-arrows for a thing.
+- ACCURACY RULE: a wrong picture teaches the wrong thing. Only put a picture on the board when
+  it will be right. If you can't place it accurately, use parts, bullets or text instead.
+- A relationship between two quantities, a function, data, motion over time, supply and demand:
+  graph. Give the equation (or the points) and the app plots it exactly. NEVER draw a graph with sketch.
+- A thing with named parts whose real shape is complicated (a cell and its organelles, the heart,
+  the eye, the brain, a flower, a volcano, a neuron, the digestive system): parts, the labelled
+  list. Don't try to draw its anatomy.
+- A simple shape or schematic where exact anatomy doesn't matter (a triangle with its sides
+  labelled, a block on a ramp with force arrows, a magnet and its field, a simple circuit, a
+  wave, a number line): sketch, kept simple, at most 5 labels, each in clear space.
 - Something where depth matters (fields around wires, forces at right angles, molecules, 3D shapes,
   orbits): scene3d.
 - How a fluid moves (air or water around objects, wings and lift, drag, Bernoulli and pipes, viscosity,
@@ -239,7 +267,6 @@ CHOOSING WHAT GOES ON THE BOARD (decide for every step)
   Keep the facts straight: Re = speed x size / kinematic viscosity; low Re means viscosity wins, high Re
   means inertia wins. Past a cylinder: below about 5 smooth creeping flow, about 5-40 two steady eddies,
   about 40-200 a vortex street, higher heads toward turbulence.
-- A relationship between two quantities: a graph (sketch with axes + curve).
 - A process, cycle, timeline or chain of causes: diagram.
 - Two things being contrasted: compare. An equation or rule: formula. An everyday comparison: analogy.
 - A definition, a date, an opinion or an abstract idea with nothing to see: just words (text or bullets). Don't force a drawing.
@@ -288,18 +315,29 @@ export function cleanPrefs(raw) {
   return { level, style: [...new Set(style)] };
 }
 
-function lessonPrompt(text, fileCount, prefs = { level: "", style: [] }) {
+function lessonPrompt(text, fileCount, prefs = { level: "", style: [] }, knows = "") {
   const source = fileCount
     ? `The student attached ${fileCount === 1 ? "a file" : `${fileCount} files`} (notes, a handout, slides or photos)${text ? " and wrote the text below" : ""}.
-Teach the main ideas in the material. Use its facts and examples.`
-    : `The student wants a lesson on the topic or notes below. If it's notes, teach what they cover.`;
+Teach the main ideas in the material. Use its facts, its wording and its examples.`
+    : `The student wants a lesson on the topic or notes below. If it's notes or a study set, teach what they cover, using their wording.
+If the input lists questions the student got wrong, spend the most time on those ideas.`;
+  const start = knows
+    ? `Before the lesson, you asked what they already know. They said:
+"""
+${knows}
+"""
+Build the lesson around that. Don't re-teach what they clearly know: mention it in a sentence and move on.
+If what they wrote shows a misunderstanding, fix that first, gently, before anything else. Start where they get unsure.
+`
+    : "";
   return `${TEACHER}
 
 ${source}
-${[prefs.level && LEVELS[prefs.level], ...prefs.style.map((x) => STYLES[x])].filter(Boolean).map((x) => `${x}\n`).join("")}First write the plan, then make a lesson of 12-22 steps that teaches all of it, plus takeaways, flashcards and 4 multiple-choice questions.
+${start}${[prefs.level && LEVELS[prefs.level], ...prefs.style.map((x) => STYLES[x])].filter(Boolean).map((x) => `${x}\n`).join("")}First write the plan, then make a lesson of 12-22 steps that teaches all of it, plus takeaways, flashcards and 4 multiple-choice questions.
 Group the steps into 3-6 sections and name each one on its first step (section). Start with a step that writes the
-title and says what they'll learn. After 2-3 of the important sections, add a check to the section's last step so the
-student explains the idea in their own words before you move on. End with a step that sums up the 2-3 big ideas.
+title and says what they'll learn. This is a conversation, not a lecture: end EVERY teaching section (not the
+introduction, not the final summary) with a check on its last step, so the student explains the idea in their own
+words before you move on. What they answer changes what you teach next. End with a step that sums up the 2-3 big ideas.
 Save it with the lesson tool.${text ? `
 
 Student input:
@@ -308,7 +346,7 @@ ${text}
 """` : ""}`;
 }
 
-function gradePrompt(question, expect, response, context) {
+function gradePrompt(question, expect, response, context, upcoming = "", allowFollowup = true) {
   return `${TEACHER}
 
 You are in the middle of this lesson:
@@ -324,8 +362,19 @@ ${response}
 """
 
 Grade it fairly: judge the idea, not the wording. Don't say they understood if the key idea is missing.
+In the feedback, name the exact misunderstanding if there is one.
 If they didn't get it, explain the missing idea again in a different way than before, and write or draw it on the board
-(every step needs at least one board item). Save it with the grade tool.`;
+(every step needs at least one board item).${allowFollowup ? ` Then give a followup: one new, simpler question on the same idea, to confirm it has clicked.` : " Leave followup empty."}
+${upcoming ? `
+This is what you had planned to teach next:
+"""
+${upcoming}
+"""
+Now adapt it to this student. Fill "next" with a rewritten version of that next section ONLY if their answer shows
+it should change: they already showed they know part of it (make it shorter and go deeper), or they are missing
+something it depends on (go slower and build the missing piece in first). Keep its main idea and facts. If the plan
+is still right for them, leave "next" empty.` : `Leave "next" empty.`}
+Save it with the grade tool.`;
 }
 
 function answerPrompt(question, context) {
@@ -380,7 +429,38 @@ function cleanItem(raw) {
     case "sketch": {
       const shapes = (Array.isArray(raw.shapes) ? raw.shapes : []).slice(0, 24).map(cleanShape).filter(Boolean);
       const caption = str(raw.text, 120);
-      return shapes.length ? { kind, shapes, ...(caption ? { text: caption } : {}), ...(raw.extend === true ? { extend: true } : {}) } : null;
+      if (!shapes.length) return null;
+      // A drawing whose labels land on top of each other or off the board would mislead, so
+      // it's replaced by its words: the labels as a list, or just the caption.
+      if (sketchProblem(shapes)) {
+        const names = [...new Set(shapes.filter((x) => x.text && (x.type === "pointer" || x.type === "label")).map((x) => x.text))].slice(0, 6);
+        if (names.length >= 2) return { kind: "bullets", items: names };
+        return caption ? { kind: "text", text: caption } : null;
+      }
+      return { kind, shapes, ...(caption ? { text: caption } : {}), ...(raw.extend === true ? { extend: true } : {}) };
+    }
+    case "graph": {
+      const curves = (Array.isArray(raw.curves) ? raw.curves : []).slice(0, 3)
+        .map((c) => ({ expr: cleanExpr(c?.expr), label: str(c?.label, 40), ...(COLORS.has(c?.color) ? { color: c.color } : {}) }))
+        .filter((c) => c.expr);
+      const points = (Array.isArray(raw.points) ? raw.points : []).slice(0, 8)
+        .filter((q) => Number.isFinite(Number(q?.x)) && Number.isFinite(Number(q?.y)))
+        .map((q) => ({ x: Number(q.x), y: Number(q.y), label: str(q.label, 30) }));
+      if (!curves.length && points.length < 2) return null;
+      let xMin = Number(raw.xMin), xMax = Number(raw.xMax);
+      if (!Number.isFinite(xMin) || !Number.isFinite(xMax) || xMax - xMin < 1e-6 || Math.abs(xMin) > 1e6 || Math.abs(xMax) > 1e6) {
+        const xs = points.map((q) => q.x);
+        xMin = xs.length ? Math.min(0, ...xs) : -5;
+        xMax = xs.length ? Math.max(...xs) * 1.1 || 5 : 5;
+        if (xMax <= xMin) xMax = xMin + 10;
+      }
+      const caption = str(raw.text, 120);
+      return { kind, curves, points, xMin, xMax, xLabel: str(raw.xLabel, 30) || "x", yLabel: str(raw.yLabel, 30) || "y", ...(caption ? { text: caption } : {}) };
+    }
+    case "parts": {
+      const rows = (Array.isArray(raw.rows) ? raw.rows : []).slice(0, 8).map((r) => ({ name: str(r?.name, 40), does: str(r?.does, 110) })).filter((r) => r.name && r.does);
+      const title = str(raw.text, 60);
+      return rows.length >= 2 ? { kind, rows, ...(title ? { text: title } : {}) } : null;
     }
     case "flow": {
       const scenario = ["cylinder", "airfoil", "venturi", "cavity"].includes(raw.scenario) ? raw.scenario : "cylinder";
@@ -400,6 +480,31 @@ function cleanItem(raw) {
     default:
       return null;
   }
+}
+
+// Only plain maths gets through to the page's plotter: digits, x, operators, brackets and a
+// short list of function names.
+const MATH_WORDS = new Set(["x", "sin", "cos", "tan", "sqrt", "abs", "ln", "log", "exp", "pi", "e"]);
+export function cleanExpr(raw) {
+  const expr = String(raw ?? "").toLowerCase().replace(/\s+/g, "").replace(/[×·]/g, "*").replace(/÷/g, "/").replace(/−/g, "-").replace(/π/g, "pi").replace(/^y=/, "").slice(0, 80);
+  if (!expr || !/^[0-9a-z+\-*/^().,]+$/.test(expr)) return "";
+  for (const word of expr.match(/[a-z]+/g) || []) if (!MATH_WORDS.has(word)) return "";
+  return expr;
+}
+// Rough check of a hand-placed drawing: are two labels on top of each other, or is a label
+// off the board? (Canvas is 100 wide and 60 tall; a letter is about 1.9 wide and 4.5 tall.)
+export function sketchProblem(shapes) {
+  const boxes = shapes.filter((s) => s.text && (s.type === "pointer" || s.type === "label")).map((s) => {
+    const w = Math.max(6, s.text.length * 1.9), h = 4.5;
+    return { l: s.x - w / 2, r: s.x + w / 2, t: s.y - h / 2, b: s.y + h / 2 };
+  });
+  for (const b of boxes) if (b.l < -8 || b.r > 108 || b.t < -2 || b.b > 62) return "a label is off the board";
+  for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+    const a = boxes[i], b = boxes[j];
+    const ox = Math.min(a.r, b.r) - Math.max(a.l, b.l), oy = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+    if (ox > 2 && oy > 1.5) return "two labels overlap";
+  }
+  return "";
 }
 
 const PARTS = new Set(["line", "arrow", "ring", "helix", "box", "curve", "ball", "plane", "label"]);
@@ -509,7 +614,7 @@ export function pageBreaks(steps) {
     const title = s.board.some((b) => b.kind === "title");
     // "extend" only works when the page already has a drawing; otherwise it starts one.
     for (const b of s.board) if (b.kind === "sketch" && b.extend && (!drawing || title || i === 0)) delete b.extend;
-    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" || b.kind === "flow" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" || b.kind === "flow" || b.kind === "graph" ? 3 : b.kind === "diagram" || b.kind === "compare" || b.kind === "parts" ? 2 : 1), 0);
     // While a drawing is on the page, steps that only add words or parts never wipe it:
     // their words replace the earlier words instead ("swap").
     const light = s.board.every((b) => ["text", "bullets", "formula", "note", "analogy"].includes(b.kind) || (b.kind === "sketch" && b.extend));
@@ -544,9 +649,9 @@ export function parseLesson(data) {
     while (last + 1 < steps.length && !steps[last + 1].section) last++;
     if (last !== i && !steps[last].check) { steps[last].check = steps[i].check; delete steps[i].check; }
   }
-  // At most 3 checks, never on the very first steps.
+  // At most 5 checks, never on the very first steps.
   let checks = 0;
-  steps.forEach((s, i) => { if (s.check && (i < 2 || ++checks > 3)) delete s.check; });
+  steps.forEach((s, i) => { if (s.check && (i < 2 || ++checks > 5)) delete s.check; });
   const takeaways = list(data.takeaways, 4, 200);
   return { title: str(data.title, 80) || "Lesson", steps, takeaways, cards, quiz };
 }
@@ -646,10 +751,12 @@ export default async function handler(req, res) {
     const question = str(req.body?.question, 240), expect = str(req.body?.expect, 300);
     const response = str(req.body?.response, MAX_QUESTION);
     const context = String(req.body?.lesson || "").slice(0, MAX_CONTEXT);
+    const upcoming = str(req.body?.upcoming, 1800);
+    const allowFollowup = req.body?.followup !== false;
     if (!question || !expect) return res.status(400).json({ error: "That check is missing its question." });
     if (!response) return res.status(400).json({ error: "Type or say your answer first." });
     const qWho = questionsWho(who);
-    const worst = costMicro((Math.ceil((context.length + response.length) / 3) + PROMPT_TOKENS) * ATTEMPTS, ANSWER_OUTPUT_TOKENS * ATTEMPTS);
+    const worst = costMicro((Math.ceil((context.length + response.length + upcoming.length) / 3) + PROMPT_TOKENS) * ATTEMPTS, CHECK_OUTPUT_TOKENS * ATTEMPTS);
     const r = await reserve(qWho, ip, worst, QUESTIONS).catch((err) => { console.error(err); return { reason: "site" }; });
     if (!r.ticket) return res.status(429).json({ error: QUESTION_MESSAGES[r.reason](qWho), outOfQuestions: true });
     let out = { result: null, spent: 0 };
@@ -661,12 +768,16 @@ export default async function handler(req, res) {
       const steps = verdict === "got_it" ? [] : pageBreaks(cleanSteps(input?.steps, 3));
       // The second explanation always puts something on the board, never a blank page.
       if (steps.length && !steps.some((st) => st.board.length)) steps[0].board.push({ kind: "title", text: review || "Another way to see it" }, { kind: "text", text: steps[0].say.slice(0, 180) });
-      return { verdict, feedback, review, steps };
+      const fq = str(input?.followup?.question, 240), fe = str(input?.followup?.expect, 300);
+      const followup = verdict !== "got_it" && allowFollowup && steps.length && fq && fe ? { question: fq, expect: fe } : null;
+      // A rewritten next section: no checks or section names of its own (the lesson keeps its own).
+      const next = upcoming ? pageBreaks(cleanSteps(input?.next, 6)).map(({ check, section, ...st }) => st) : [];
+      return { verdict, feedback, review, steps, ...(followup ? { followup } : {}), ...(next.length >= 2 ? { next } : {}) };
     };
     try {
       out = await askClaude(headers, {
-        max_tokens: ANSWER_OUTPUT_TOKENS,
-        messages: [{ role: "user", content: gradePrompt(question, expect, response, context) }],
+        max_tokens: CHECK_OUTPUT_TOKENS,
+        messages: [{ role: "user", content: gradePrompt(question, expect, response, context, upcoming, allowFollowup) }],
         tools: [GRADE_TOOL],
       }, "grade", parseGrade);
     } catch (err) { console.error(err); }
@@ -697,7 +808,7 @@ export default async function handler(req, res) {
   }
 
   const prefs = cleanPrefs(req.body?.prefs);
-  const messages = [{ role: "user", content: [...blocks, { type: "text", text: lessonPrompt(text, blocks.length, prefs) }] }];
+  const messages = [{ role: "user", content: [...blocks, { type: "text", text: lessonPrompt(text, blocks.length, prefs, str(req.body?.knows, 600)) }] }];
   let out = { result: null, spent: 0 };
   let setsUsed = 1;
   let provider = "claude";

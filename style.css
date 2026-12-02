@@ -2902,3 +2902,27 @@ select, .set-select { max-width: 100%; min-width: 0; text-overflow: ellipsis; }
 .home-mistakes { justify-self: start; margin-top: 4px; }
 .home-mistakes[hidden] { display: none; }
 @media (max-width: 560px) { .workon-row { flex-direction: column; align-items: flex-start; } }
+
+/* ============ Stage 3: exact graphs, labelled parts, adaptive checks ============ */
+.b-graph { margin: 0; width: 100%; max-width: 600px; align-self: center; }
+.b-graph svg { width: 100%; height: auto; display: block; font-family: "Patrick Hand", "Comic Sans MS", cursive; overflow: visible; }
+.g-grid { stroke: #dfe2ea; stroke-width: 1; }
+.g-axis { stroke: var(--marker-ink); stroke-width: 2.2; stroke-linecap: round; }
+.g-tick { fill: #5b5f70; font-size: 14px; }
+.g-label { fill: var(--marker-ink); font-size: 17px; }
+.g-curve { fill: none; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+.g-curve.c-blue { stroke: var(--marker-blue); } .g-curve.c-red { stroke: var(--marker-red); } .g-curve.c-green { stroke: var(--marker-green); } .g-curve.c-ink { stroke: var(--marker-ink); }
+.g-name { font-size: 17px; paint-order: stroke; stroke: #fdfdfb; stroke-width: 5px; stroke-linejoin: round; }
+.g-name.c-blue { fill: var(--marker-blue); } .g-name.c-red { fill: var(--marker-red); } .g-name.c-green { fill: var(--marker-green); } .g-name.c-ink { fill: var(--marker-ink); }
+.g-point { fill: var(--marker-ink); }
+.g-point-label { fill: var(--marker-ink); font-size: 15px; paint-order: stroke; stroke: #fdfdfb; stroke-width: 5px; stroke-linejoin: round; }
+.b-caption { margin-top: 4px; font-size: 0.85em; color: #4a4d5c; text-align: center; }
+.b-parts { width: 100%; max-width: 34em; }
+.b-parts-title { margin: 0 0 6px; color: var(--marker-blue); font-size: 1.15em; }
+.b-parts-list { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 18px; align-items: baseline; }
+.b-parts-list dt { color: var(--marker-red); }
+.b-parts-list dd { margin: 0; }
+.check-adapted { margin: 4px 0 0; font-size: 0.9rem; color: var(--blue); }
+.learn-knows-group { display: grid; gap: 6px; }
+.progress-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (max-width: 560px) { .b-parts-list { grid-template-columns: minmax(0, 1fr); gap: 0 0; } .b-parts-list dd { margin-bottom: 8px; } }

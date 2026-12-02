@@ -79,10 +79,19 @@ export function startFakeClaude(port) {
     if (request.tool_choice?.name === "grade") {
       // Grades by a keyword, so tests can get both outcomes.
       const prompt = JSON.stringify(request.messages);
-      const good = /chlorophyll|sunlight/i.test(prompt.split("The student answered")[1] || "");
+      const good = /chlorophyll|sunlight/i.test((prompt.split("The student answered")[1] || "").split("Grade it fairly")[0]);
       const input = good
         ? { verdict: "got_it", feedback: "Yes, you've got it.", review: "", steps: [] }
-        : { verdict: "not_yet", feedback: "Not quite. Let's look at it another way.", review: "Why leaves are green", steps: FAKE_ANSWER.steps };
+        : {
+          verdict: "not_yet", feedback: "Not quite. Let's look at it another way.", review: "Why leaves are green", steps: FAKE_ANSWER.steps,
+          followup: { question: "So what colour of light does a leaf bounce back?", expect: "Green light is reflected." },
+          // When the lesson says what was planned next, rewrite it: slower, with a graph and a labelled list.
+          ...(prompt.includes("had planned to teach next") ? { next: [
+            { say: "Let's slow down and build this up first.", clear: true, board: [{ kind: "graph", curves: [{ expr: "10*x/(x+2)", label: "rate" }, { expr: "nonsense(x)", label: "bad" }], points: [{ x: 2, y: 5, label: "half speed" }], xMin: 0, xMax: 10, xLabel: "light", yLabel: "rate of photosynthesis", text: "More light, more sugar, up to a limit" }] },
+            { say: "These are the parts of a chloroplast.", board: [{ kind: "parts", text: "Inside a chloroplast", rows: [{ name: "Thylakoid", does: "Catches the light" }, { name: "Stroma", does: "Where sugar is built" }] }], section: "Should be dropped", check: { question: "dropped?", expect: "dropped" } },
+            { say: "And a drawing with labels on top of each other.", board: [{ kind: "sketch", shapes: [{ type: "circle", x: 50, y: 30, r: 12 }, { type: "pointer", x: 50, y: 30, x2: 55, y2: 32, text: "Stroma" }, { type: "pointer", x: 51, y: 31, x2: 45, y2: 28, text: "Thylakoid" }] }] },
+          ] } : {}),
+        };
       return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "grade", input }], stop_reason: "tool_use", usage: { input_tokens: 900, output_tokens: 300 } }));
     }
     if (request.tool_choice?.name === "answer") {

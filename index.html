@@ -448,6 +448,10 @@
           <input id="learn-topic" class="text-input learn-topic" maxlength="200" autocomplete="off" placeholder="How electric motors work" enterkeyhint="go">
           <div class="topic-ideas" id="topic-ideas" role="group" aria-label="Topic ideas"></div>
         </div>
+        <div class="learn-only learn-knows-group">
+          <label for="learn-knows" class="label">What do you already know about it? <span class="opt">optional</span></label>
+          <textarea id="learn-knows" rows="2" maxlength="600" placeholder="A sentence or two is plenty. The teacher skips what you know and starts where you get stuck."></textarea>
+        </div>
         <p class="learn-only label learn-sub">Add your material <span class="opt">optional</span></p>
         <p class="learn-only muted small learn-hint">Paste class notes, attach a PDF, Word file or photo of a page, or say it out loud. The teacher sticks to what's in it.</p>
         <label for="source" class="label" id="source-label">Topic or notes</label>
@@ -550,6 +554,7 @@
         <p class="set-kind" id="set-kind">Example set</p>
         <div class="set-actions">
           <button id="set-quick" class="btn btn-primary btn-small" type="button">Quick practice</button>
+          <button id="set-learn" class="btn btn-small" type="button">Learn it with the AI teacher</button>
           <button id="set-edit" class="btn btn-small" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4"/></svg>Edit set
           </button>
@@ -684,7 +689,10 @@
             <h3 class="section-title" id="mistakes-title">Review mistakes</h3>
             <p class="progress-sub" id="mistakes-sub"></p>
           </div>
-          <button class="btn btn-primary btn-small" id="mistakes-go" type="button">Practise these</button>
+          <div class="progress-actions">
+            <button class="btn btn-small" id="mistakes-learn" type="button">Learn these with the teacher</button>
+            <button class="btn btn-primary btn-small" id="mistakes-go" type="button">Practise these</button>
+          </div>
         </div>
         <div class="review-list" id="mistakes-list"></div>
         <p class="muted small" id="mistakes-more" hidden></p>

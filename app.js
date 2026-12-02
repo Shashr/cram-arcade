@@ -6359,6 +6359,110 @@ function drawFlow(item, animate) {
 }
 
 // Draws one board item. Returns how long its animation takes.
+// ----- Exact graphs: the lesson gives equations and points; this plots them. -----
+// A small calculator for "x^2 - 4" style expressions: numbers, x, + - * / ^, brackets and a
+// few functions. Returns a function of x, or null if the text isn't valid maths.
+function mathFn(text) {
+  const src = String(text).replace(/\s+/g, "");
+  let at = 0;
+  const FN = { sin: Math.sin, cos: Math.cos, tan: Math.tan, sqrt: Math.sqrt, abs: Math.abs, ln: Math.log, log: Math.log10, exp: Math.exp };
+  const peek = () => src[at];
+  const expr = () => { let a = term(); while (peek() === "+" || peek() === "-") { const op = src[at++], b = term(), l = a; a = op === "+" ? (x) => l(x) + b(x) : (x) => l(x) - b(x); } return a; };
+  const term = () => {
+    let a = unary();
+    for (;;) {
+      if (peek() === "*" || peek() === "/") { const op = src[at++], b = unary(), l = a; a = op === "*" ? (x) => l(x) * b(x) : (x) => l(x) / b(x); }
+      else if (peek() !== undefined && /[0-9a-z(]/.test(peek())) { const b = power(), l = a; a = (x) => l(x) * b(x); } // 2x, 3(x+1)
+      else return a;
+    }
+  };
+  const unary = () => { if (peek() === "-") { at++; const a = unary(); return (x) => -a(x); } if (peek() === "+") { at++; return unary(); } return power(); };
+  const power = () => { const a = atom(); if (peek() === "^") { at++; const b = unary(); return (x) => Math.pow(a(x), b(x)); } return a; };
+  const atom = () => {
+    if (peek() === "(") { at++; const a = expr(); if (src[at++] !== ")") throw new Error("bracket"); return a; }
+    const num = /^[0-9]*\.?[0-9]+/.exec(src.slice(at));
+    if (num) { at += num[0].length; const v = Number(num[0]); return () => v; }
+    const word = /^[a-z]+/.exec(src.slice(at));
+    if (!word) throw new Error("unexpected");
+    // The longest known name at this spot, so "xsin(x)" still reads as x times sin(x).
+    const name = ["sqrt", "sin", "cos", "tan", "abs", "exp", "log", "ln", "pi", "x", "e"].find((n) => word[0].startsWith(n));
+    if (!name) throw new Error("name");
+    at += name.length;
+    if (name === "x") return (x) => x;
+    if (name === "pi") return () => Math.PI;
+    if (name === "e") return () => Math.E;
+    if (src[at++] !== "(") throw new Error("function needs brackets");
+    const a = expr();
+    if (src[at++] !== ")") throw new Error("bracket");
+    return (x) => FN[name](a(x));
+  };
+  try { const f = expr(); return at === src.length ? f : null; } catch { return null; }
+}
+function niceStep(span, target = 6) {
+  const raw = span / target, mag = 10 ** Math.floor(Math.log10(raw)), n = raw / mag;
+  return (n < 1.5 ? 1 : n < 3 ? 2 : n < 7 ? 5 : 10) * mag;
+}
+const tidy = (v) => { const r = Math.abs(v) < 1e-9 ? 0 : v; return String(Number(r.toPrecision(6))); };
+function drawGraph(item, animate, delay) {
+  const W = 560, H = 340, L = 54, R = 16, T = 14, B = 44;
+  const wrap = el("figure", "b-graph");
+  const fns = item.curves.map((c) => ({ ...c, f: mathFn(c.expr) })).filter((c) => c.f);
+  const pts = item.points || [];
+  // If a curve can't be read, nothing is plotted: a wrong graph is worse than none.
+  if (fns.length !== item.curves.length || (!fns.length && pts.length < 2)) {
+    if (item.text) wrap.append(el("figcaption", "b-caption", item.text));
+    return wrap;
+  }
+  const x0 = item.xMin, x1 = item.xMax, N = 240;
+  const samples = fns.map((c) => Array.from({ length: N + 1 }, (_, k) => { const x = x0 + ((x1 - x0) * k) / N; const y = c.f(x); return [x, Number.isFinite(y) ? y : null]; }));
+  // The y range covers the middle 96% of values, so one asymptote doesn't flatten everything else.
+  const ys = [...samples.flat().map((p) => p[1]).filter((v) => v != null), ...pts.map((p) => p.y)].sort((a, b) => a - b);
+  let y0 = ys.length ? ys[Math.floor(ys.length * 0.02)] : -1, y1 = ys.length ? ys[Math.ceil(ys.length * 0.98) - 1] : 1;
+  for (const p of pts) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+  if (y0 > 0 && y0 < (y1 - y0) * 0.6) y0 = 0;
+  if (y1 < 0 && -y1 < (y1 - y0) * 0.6) y1 = 0;
+  if (y1 - y0 < 1e-9) { y0 -= 1; y1 += 1; }
+  const pad = (y1 - y0) * 0.08; y0 -= pad; y1 += pad;
+  const sx = (x) => L + ((x - x0) / (x1 - x0)) * (W - L - R), sy = (y) => T + (1 - (y - y0) / (y1 - y0)) * (H - T - B);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": `Graph of ${fns.map((c) => c.label || c.expr).join(", ") || "the points"}: ${item.yLabel} against ${item.xLabel}` });
+  const add = (tag, attrs, text) => { const n = svgEl(tag, attrs); if (text != null) n.textContent = text; svg.append(n); return n; };
+  const dx = niceStep(x1 - x0), dy = niceStep(y1 - y0, 5);
+  for (let x = Math.ceil(x0 / dx - 1e-9) * dx; x <= x1 + 1e-9; x += dx) { add("line", { class: "g-grid", x1: sx(x), x2: sx(x), y1: T, y2: H - B }); add("text", { class: "g-tick", x: sx(x), y: H - B + 16, "text-anchor": "middle" }, tidy(x)); }
+  for (let y = Math.ceil(y0 / dy - 1e-9) * dy; y <= y1 + 1e-9; y += dy) { add("line", { class: "g-grid", x1: L, x2: W - R, y1: sy(y), y2: sy(y) }); add("text", { class: "g-tick", x: L - 7, y: sy(y) + 4, "text-anchor": "end" }, tidy(y)); }
+  // Axes sit on zero when zero is in view, otherwise on the edge.
+  const ax = y0 <= 0 && y1 >= 0 ? sy(0) : H - B, ay = x0 <= 0 && x1 >= 0 ? sx(0) : L;
+  add("line", { class: "g-axis", x1: L, x2: W - R, y1: ax, y2: ax });
+  add("line", { class: "g-axis", x1: ay, x2: ay, y1: T, y2: H - B });
+  add("text", { class: "g-label", x: (L + W - R) / 2, y: H - 6, "text-anchor": "middle" }, item.xLabel);
+  add("text", { class: "g-label", x: 14, y: (T + H - B) / 2, "text-anchor": "middle", transform: `rotate(-90 14 ${(T + H - B) / 2})` }, item.yLabel);
+  const clip = `g-clip-${Math.random().toString(36).slice(2, 8)}`;
+  const cp = svgEl("clipPath", { id: clip }); cp.append(svgEl("rect", { x: L, y: T, width: W - L - R, height: H - T - B })); svg.append(cp);
+  fns.forEach((c, k) => {
+    // Breaks in the curve (a jump across an asymptote, or no value) lift the pen.
+    let d = "", pen = false, prev = null;
+    for (const [x, y] of samples[k]) {
+      const jump = prev != null && y != null && Math.abs(y - prev) > (y1 - y0) * 1.5;
+      if (y == null || jump) { pen = false; prev = y; if (y == null) continue; }
+      d += `${pen ? "L" : "M"}${sx(x).toFixed(1)} ${sy(y).toFixed(1)}`;
+      pen = true; prev = y;
+    }
+    const color = c.color || ["blue", "red", "green"][k % 3];
+    const path = add("path", { class: `g-curve c-${color}${animate ? " draw" : ""}`, d, "clip-path": `url(#${clip})`, pathLength: 1 });
+    if (animate) path.style.animationDelay = `${delay + k * 250}ms`;
+    if (animate) path.style.animationDuration = "0.9s";
+    // Curve names go in a key at the top right, one per line, so they never sit on top of each other.
+    if (c.label) add("text", { class: `g-name c-${color}`, x: W - R - 6, y: T + 16 + k * 19, "text-anchor": "end" }, c.label);
+  });
+  for (const p of pts) {
+    if (p.x < x0 || p.x > x1) continue;
+    add("circle", { class: `g-point${animate ? " pop" : ""}`, cx: sx(p.x), cy: sy(p.y), r: 5 });
+    if (p.label) add("text", { class: "g-point-label", x: sx(p.x) + 8, y: sy(p.y) - 8 }, p.label);
+  }
+  wrap.append(svg);
+  if (item.text) wrap.append(el("figcaption", "b-caption", item.text));
+  return wrap;
+}
+
 function drawItem(item, animate, delay) {
   let ms = 0;
   const ink = (node, chars) => { if (animate) ms = Math.max(ms, inked(node, delay + ms, chars) + (node.dataset.after ? 0 : 0)); };
@@ -6388,6 +6492,25 @@ function drawItem(item, animate, delay) {
         if (animate) t += inked(li, delay + t, text.length) + 120;
         node.append(li);
       }
+      ms = t;
+      break;
+    }
+    case "graph": {
+      node = drawGraph(item, animate, delay);
+      if (animate) ms = 1100;
+      break;
+    }
+    case "parts": {
+      node = el("div", "b-parts");
+      if (item.text) node.append(el("p", "b-parts-title", item.text));
+      const dl = el("dl", "b-parts-list");
+      let t = 0;
+      for (const r of item.rows) {
+        const dt = el("dt", "", r.name), dd = el("dd", "", r.does);
+        if (animate) { t += inked(dt, delay + t, r.name.length) + 60; t += inked(dd, delay + t, r.does.length) + 140; }
+        dl.append(dt, dd);
+      }
+      node.append(dl);
       ms = t;
       break;
     }
@@ -6628,7 +6751,7 @@ function addPageBreaks(steps) {
   steps.forEach((s, i) => {
     const title = s.board.some((b) => b.kind === "title");
     for (const b of s.board) if (b.kind === "sketch" && b.extend && (!drawing || title || i === 0)) delete b.extend;
-    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" || b.kind === "flow" ? 3 : b.kind === "diagram" || b.kind === "compare" ? 2 : 1), 0);
+    const room = s.board.reduce((n, b) => n + (b.kind === "sketch" && b.extend ? 0 : b.kind === "sketch" || b.kind === "scene3d" || b.kind === "flow" || b.kind === "graph" ? 3 : b.kind === "diagram" || b.kind === "compare" || b.kind === "parts" ? 2 : 1), 0);
     // While a drawing is on the page, steps that only add words or parts never wipe it:
     // their words replace the earlier words instead ("swap").
     const light = s.board.every((b) => ["text", "bullets", "formula", "note", "analogy"].includes(b.kind) || (b.kind === "sketch" && b.extend));
@@ -6759,7 +6882,7 @@ $("check-card").addEventListener("submit", async (e) => {
   try {
     const res = await fetch(API + "/api/lesson", {
       method: "POST", headers: aiHeaders(true),
-      body: JSON.stringify({ action: "check", question: step.check.question, expect: step.check.expect, response, lesson: lessonContext(), device: DEVICE_ID }),
+      body: JSON.stringify({ action: "check", question: step.check.question, expect: step.check.expect, response, lesson: lessonContext(), upcoming: upcomingSection(i).text, followup: !step.check.followup, device: DEVICE_ID }),
     });
     const data = await res.json().catch(() => ({}));
     if (checkAt !== i) return; // the student moved on while it was grading
@@ -6786,7 +6909,25 @@ $("check-card").addEventListener("submit", async (e) => {
     // Not there yet: the teacher explains it another way, right after this step.
     const extra = (data.steps || []).map((s) => ({ ...s, answer: true, recap: true }));
     $("check-card").dataset.extra = extra.length ? "yes" : "no";
+    // After the second explanation the teacher asks once more, in a simpler way, to confirm it clicked.
+    if (extra.length && data.followup) extra.at(-1).check = { ...data.followup, followup: true };
+    // What the student just showed can change the next section: the teacher's rewrite replaces the plan.
+    let adapted = false;
+    if (Array.isArray(data.next) && data.next.length >= 2) {
+      const up = upcomingSection(i);
+      if (up.count) {
+        const old = lesson.data.steps.slice(up.from, up.from + up.count);
+        const fresh = data.next.map((s) => ({ ...s, adapted: true }));
+        fresh[0].section = old[0].section;
+        fresh[0].clear = true;
+        const keptCheck = old.find((s) => s.check)?.check;
+        if (keptCheck) fresh.at(-1).check = keptCheck;
+        lesson.data.steps.splice(up.from, up.count, ...fresh);
+        adapted = true;
+      }
+    }
     if (extra.length) lesson.data.steps.splice(i + 1, 0, ...extra);
+    if (adapted) result.append(el("p", "check-adapted", data.verdict === "got_it" ? "The next part has been adjusted: you clearly know some of it already." : "The next part has been adjusted to build up what was missing."));
     $("check-go").textContent = extra.length ? "Show me another way" : "Keep going";
     $("check-go").hidden = false;
     const token = ++lesson.token;
@@ -6987,12 +7128,25 @@ lessonEl.addEventListener("keydown", (e) => {
 
 // ----- Asking a question (typed or spoken) -----
 // The whole lesson so far, ending with where the student is now, so the answer can build on it.
+// The section that comes after step i, as planned: where it is in the lesson and what it says.
+// Never the last section (the summary), and never one the student has already been through.
+function upcomingSection(i) {
+  const steps = lesson.data.steps;
+  let from = i + 1;
+  while (from < steps.length && (isAside(steps[from]) || !steps[from].section)) from++;
+  if (from >= steps.length) return { from: -1, count: 0, text: "" };
+  let end = from + 1;
+  while (end < steps.length && !steps[end].section) end++;
+  if (end >= steps.length) return { from: -1, count: 0, text: "" }; // that's the closing summary
+  const part = steps.slice(from, end);
+  return { from, count: part.length, text: `Section "${part[0].section}":\n${part.map((s) => `- ${s.say}`).join("\n")}`.slice(0, 1800) };
+}
 function lessonContext() {
   const d = lesson.data;
   const lines = [`Lesson: ${d.title}`];
   const upTo = lesson.finished ? d.steps.length - 1 : Math.max(0, lesson.i);
   d.steps.forEach((s, k) => {
-    const board = s.board.map((b) => b.text || (b.items || []).join("; ") || (b.nodes || []).map((n) => n.label).join(" -> ") || (b.left ? `${b.left.title} vs ${b.right.title}` : "")).filter(Boolean).join(" | ");
+    const board = s.board.map((b) => b.text || (b.items || []).join("; ") || (b.rows || []).map((r) => r.name).join(", ") || (b.curves || []).map((c) => c.label || c.expr).join(", ") || (b.nodes || []).map((n) => n.label).join(" -> ") || (b.left ? `${b.left.title} vs ${b.right.title}` : "")).filter(Boolean).join(" | ");
     if (s.asked) lines.push(`Student asked: ${s.asked}`);
     lines.push(`- ${isAside(s) ? "Answered" : "Said"}: ${s.say}${board ? ` [Board: ${board}]` : ""}${k > upTo ? " (not taught yet)" : ""}`);
   });
@@ -7154,7 +7308,7 @@ $("teach-btn").addEventListener("click", async () => {
   try {
     const res = await fetch(API + "/api/lesson", {
       method: "POST", headers: aiHeaders(true), signal: making.signal,
-      body: JSON.stringify({ action: "start", text, prefs: lessonPrefs, device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+      body: JSON.stringify({ action: "start", text, knows: $("learn-knows").value.trim(), prefs: lessonPrefs, device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
     });
     const data = await res.json().catch(() => ({}));
     setAiLimit(data);

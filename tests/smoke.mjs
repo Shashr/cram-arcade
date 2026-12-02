@@ -231,6 +231,38 @@ await step("AI teacher: setup choices, outline, checks graded both ways, questio
   await t.waitForSelector("#check-go:not([hidden])", { timeout: 8000 });
   check((await t.textContent("#check-result")).includes("Not yet"), "a wrong answer wasn't graded as not yet");
   check(await t.evaluate(() => lesson.data.steps.filter((s) => s.recap).length === 2), "no second explanation after a wrong answer");
+  // The teacher adapts: a simpler follow-up question after the second explanation, and the next section rewritten.
+  const adapt = await t.evaluate(() => {
+    const st = lesson.data.steps;
+    const fresh = st.filter((s) => s.adapted);
+    return {
+      followup: st.filter((s) => s.recap).at(-1).check, note: document.querySelector(".check-adapted")?.textContent || "",
+      n: fresh.length, section: fresh[0]?.section, kinds: fresh.flatMap((s) => s.board.map((b) => b.kind)), keptCheck: fresh.at(-1)?.check?.question,
+      curves: fresh[0]?.board[0].curves?.length, dropped: fresh.some((s) => s.section === "Should be dropped" || s.check?.question === "dropped?"),
+    };
+  });
+  check(adapt.followup?.followup === true && adapt.followup.question.includes("bounce back"), `no follow-up question after a wrong answer: ${JSON.stringify(adapt.followup)}`);
+  check(adapt.n === 3 && adapt.section === "Following the energy" && adapt.note.includes("adjusted") && !adapt.dropped, `the next section wasn't replaced with the teacher's rewrite: ${JSON.stringify(adapt)}`);
+  // An unreadable curve is refused by the server, and a drawing with overlapping labels becomes its words.
+  check(adapt.kinds.join() === "graph,parts,bullets" && adapt.curves === 1, `the rewrite's board items weren't checked: ${adapt.kinds.join()} / ${adapt.curves} curves`);
+  // The graph is plotted from its equation: the curve passes through the marked point (2, 5).
+  const plot = await t.evaluate(() => {
+    const host = document.createElement("div");
+    const st = lesson.data.steps.filter((s) => s.adapted);
+    const keep = [...board.childNodes];
+    board.replaceChildren();
+    drawItem(st[0].board[0], false, 0); drawItem(st[1].board[0], false, 0);
+    host.append(...board.childNodes);
+    board.replaceChildren(...keep);
+    document.body.append(host);
+    const path = host.querySelector(".g-curve"), dot = host.querySelector(".g-point");
+    const len = path.getTotalLength(); let best = 1e9;
+    for (let k = 0; k <= 400; k++) { const p = path.getPointAtLength((len * k) / 400); best = Math.min(best, Math.hypot(p.x - dot.cx.baseVal.value, p.y - dot.cy.baseVal.value)); }
+    const out = { best, ticks: host.querySelectorAll(".g-tick").length, parts: host.querySelectorAll(".b-parts-list dt").length, label: host.querySelector("svg").getAttribute("aria-label") };
+    host.remove();
+    return out;
+  });
+  check(plot.best < 2 && plot.ticks >= 6 && plot.parts === 2 && plot.label.includes("rate of photosynthesis against light"), `the graph isn't plotted accurately: ${JSON.stringify(plot)}`);
   await t.click("#check-go");
   await t.waitForFunction(() => lesson.data.steps[lesson.i]?.recap, null, { timeout: 5000 });
   check(await t.isVisible("#lesson-back") && (await t.textContent("#teacher-where")) === "Explaining it another way", "the second explanation isn't marked");
