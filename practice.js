@@ -565,12 +565,15 @@ async function finishSession(message = "") {
   sess.record = record;
   saveResult(record);
   remember(items, sess.title); // wrong answers come back in later sessions (sets.js)
+  scheduleSync();
   logStudy();
   const pts = Math.round(record.earned);
   if (sess.mode === "exam") record.tickets = award(15 + pts * 5, "for finishing a mock exam", "exam", { win: record.pct >= 80 });
   else record.tickets = award(5 + pts * 4, "for your practice session", "practice");
   if (record.pct === 100 && record.marks >= 5) { confetti(70); fx.play("win"); } else fx.play(record.pct >= 60 ? "pair" : "good");
   showResults(record);
+  const note = guestNote();
+  if (note) $("session-body").append(note);
 }
 
 /* ---------- Results: what happened, what to review, what to do next ---------- */
@@ -920,6 +923,7 @@ function renderPractice() {
   paintBuilder();
   $("pb-status").textContent = "";
   if (typeof paintQuick === "function") paintQuick();
+  if (typeof renderProgress === "function") renderProgress();
   const recent = pastResults().filter((r) => r.mode === "practice").slice(0, 5);
   $("practice-history").hidden = !recent.length;
   $("practice-list").replaceChildren(...recent.map((r) => historyRow(r)));
@@ -1053,7 +1057,13 @@ function gameFeedback(host, { game, right, total, secs = 0, missed = [], extra =
     step("assess", "Check yourself with a mock exam", "No hints or feedback until you hand it in.", () => goPage("assess"));
   }
   box.append(steps);
+  const note = guestNote();
+  if (note) box.append(note);
   host.append(box);
+  // What was missed in a game is remembered too, so it comes back in Quick practice and Review mistakes.
+  const missedQs = missed.filter((m) => m.q).map((m) => ({ q: { ...withId(m.q), from: set.title }, state: "wrong", yours: m.yours || "", right: m.answer || "" }));
+  if (missedQs.length) remember(missedQs, set.title);
+  scheduleSync();
   // Remembered on this device, so Practice can show how recent rounds went.
   if (total) safeSet(RESULTS_KEY, JSON.stringify([{ id: `g${Date.now().toString(36)}`, when: Date.now(), mode: game, title: set.title, level: "easy", earned: right, marks: total, pct, secs: Math.round(secs) }, ...pastResults()].slice(0, 30)));
 }

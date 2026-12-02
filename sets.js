@@ -18,12 +18,19 @@ function memory() { try { return JSON.parse(safeGet(MEMORY_KEY) || "{}") || {}; 
 function writeMemory(mem) {
   const all = Object.values(mem);
   if (all.length > MEMORY_MAX) {
-    // Full: the ones answered right most often, longest ago, go first.
-    all.sort((a, b) => b.streak - a.streak || a.last - b.last);
+    // Full: retired ones go first, then the ones answered right most often, longest ago.
+    all.sort((a, b) => Number(Boolean(b.retired)) - Number(Boolean(a.retired)) || b.streak - a.streak || a.last - b.last);
     for (const m of all.slice(0, all.length - MEMORY_MAX)) delete mem[m.id];
   }
   safeSet(MEMORY_KEY, JSON.stringify(mem));
 }
+// A question that's been learned, marked "got it", or belongs to a deleted set is kept as a
+// small marker (no question text) so an older copy on another device can't bring it back.
+function retire(mem, id, now = Date.now()) {
+  const had = mem[id];
+  if (had) mem[id] = { id, set: had.set, retired: true, streak: REVIEW_GAPS.length, wrong: had.wrong || 0, last: now, due: 0 };
+}
+const liveMistakes = () => Object.values(memory()).filter((m) => !m.retired && m.q);
 // Called with a finished session's marked questions. Only questions that have been wrong at
 // least once are kept, so this stays small.
 function remember(items, fallbackSet) {
@@ -31,30 +38,218 @@ function remember(items, fallbackSet) {
   const now = Date.now();
   for (const it of items) {
     if (!it.q?.id || it.state === "unmarked" || it.state === "pending") continue;
-    const had = mem[it.q.id];
+    const had = mem[it.q.id]?.retired ? null : mem[it.q.id];
     if (it.state === "right") {
       if (!had) continue;
       had.streak += 1;
       had.last = now;
-      if (had.streak >= REVIEW_GAPS.length) delete mem[it.q.id];
+      if (had.streak >= REVIEW_GAPS.length) retire(mem, it.q.id, now);
       else had.due = now + REVIEW_GAPS[had.streak] * DAY_MS;
       continue;
     }
     const { from, review, ...q } = it.q;
-    mem[q.id] = { id: q.id, set: from || fallbackSet, q, wrong: (had?.wrong || 0) + 1, streak: 0, first: had?.first || now, last: now, due: now };
+    mem[q.id] = {
+      id: q.id, set: from || fallbackSet, q, wrong: (had?.wrong || 0) + 1, streak: 0, first: had?.first || now, last: now, due: now,
+      yours: it.state === "blank" ? "" : String(it.yours || "").slice(0, 300), right: String(it.right || "").slice(0, 400),
+    };
   }
   writeMemory(mem);
 }
 function dueMistakes(title, now = Date.now()) {
-  return Object.values(memory()).filter((m) => m.set === title && m.due <= now).sort((a, b) => b.wrong - a.wrong || a.last - b.last);
+  return liveMistakes().filter((m) => m.set === title && m.due <= now).sort((a, b) => b.wrong - a.wrong || a.last - b.last);
 }
 // keep: ids of questions that still exist in the set (after an edit). Without it, the set's
 // whole memory goes (after a delete).
 function forgetSet(title, keep = null) {
   const mem = memory();
-  for (const m of Object.values(mem)) if (m.set === title && !keep?.has(m.id)) delete mem[m.id];
+  for (const m of Object.values(mem)) if (m.set === title && !m.retired && !keep?.has(m.id)) retire(mem, m.id);
   writeMemory(mem);
 }
+
+/* ---------- Review mistakes and Work on these (the Practice page) ---------- */
+function guestNote() {
+  if (safeGet(SESSION_KEY)) return null;
+  const p = el("p", "guest-note");
+  const b = el("button", "link-btn", "Sign in");
+  b.type = "button";
+  b.addEventListener("click", () => { if (sessionEl.open) closeSession(); openSheet("account"); });
+  p.append(document.createTextNode("Your progress is saved on this device only. "), b, document.createTextNode(" to keep it on every device you use."));
+  return p;
+}
+function whenText(m, now = Date.now()) {
+  if (m.due <= now) return m.streak ? "Due for another go" : "Not got right yet";
+  const days = Math.max(1, Math.round((m.due - now) / DAY_MS));
+  return `Right ${m.streak === 1 ? "once" : `${m.streak} times`} since. Comes back in ${days === 1 ? "a day" : `${days} days`}`;
+}
+function startMistakeSession(list, title = "Review mistakes") {
+  if (!list.length || sessionEl.open) return;
+  const saved = savedSets();
+  const titles = [...new Set(list.map((m) => m.set))];
+  const sets = titles.map((t) => saved.find((s) => s.title === t) || (state.set?.title === t ? state.set : { title: t, cards: [], quiz: [] }));
+  const questions = list.slice(0, 10).map((m) => ({ ...m.q, from: m.set, review: true }));
+  const level = LEVEL_INFO[questions[0].level] ? questions[0].level : "easy";
+  openSession({ mode: "practice", title: titles.length === 1 ? titles[0] : title, sets, level, focus: "all", questions });
+  $("session-kind").textContent = "Review mistakes";
+}
+// One more question on the same idea, written by the AI (uses one of the day's practice builds).
+async function similarQuestion(m, button, status) {
+  if (building) return;
+  building = true;
+  button.disabled = true;
+  status.className = "status";
+  status.textContent = "Writing a similar question…";
+  try {
+    const set = savedSets().find((s) => s.title === m.set) || { title: m.set, cards: [], quiz: [] };
+    const material = `${setMaterial(set, 5000)}\n\nWrite a NEW question that tests the same idea as this one, with different wording and numbers:\n${m.q.prompt}\nIts answer: ${m.right || ""}\n${m.q.explanation || ""}`;
+    const cat = CATS[m.q.cat] ? m.q.cat : "knowledge";
+    const data = await practiceApi({ action: "build", title: m.set, material, level: LEVEL_INFO[m.q.level] ? m.q.level : "easy", counts: { knowledge: 0, thinking: 0, application: 0, communication: 0, [cat]: 1 } });
+    const q = (data.questions || []).map(withId)[0];
+    if (!q) throw new Error("The AI didn't write one that time. Try again.");
+    status.textContent = "";
+    openSession({ mode: "practice", title: m.set, sets: [set], level: q.level || "easy", focus: "all", questions: [{ ...q, from: m.set }] });
+    $("session-kind").textContent = "A similar question";
+  } catch (err) {
+    status.className = "status error";
+    status.textContent = err.message === "Failed to fetch" ? "Couldn't reach the server. Check your connection." : err.message;
+  } finally {
+    building = false;
+    button.disabled = false;
+  }
+}
+function renderMistakes() {
+  const all = liveMistakes().sort((a, b) => Number(b.due <= Date.now()) - Number(a.due <= Date.now()) || b.wrong - a.wrong || b.last - a.last);
+  const box = $("mistakes");
+  box.hidden = !all.length;
+  if (!all.length) return;
+  const now = Date.now();
+  const due = all.filter((m) => m.due <= now);
+  $("mistakes-sub").textContent = due.length
+    ? `${all.length === 1 ? "1 question" : `${all.length} questions`} you got wrong. ${due.length === all.length ? "All ready" : `${due.length} ready`} to try again.`
+    : `${all.length === 1 ? "1 question" : `${all.length} questions`} you got wrong. None are due yet: they come back a few days after you get them right.`;
+  const go = $("mistakes-go");
+  const pool = due.length ? due : all;
+  go.textContent = `Practise ${Math.min(10, pool.length) === 1 ? "it" : `these ${Math.min(10, pool.length)}`}`;
+  go.onclick = () => { fx.play("click"); startMistakeSession(pool); };
+  const SHOW = 12;
+  $("mistakes-list").replaceChildren(...all.slice(0, SHOW).map((m, i) => {
+    const d = el("details", "review-q is-wrong mistake");
+    const sum = el("summary", "");
+    sum.append(el("span", "review-n", String(i + 1)), el("span", "review-prompt", m.q.prompt), el("span", "review-mark m-wrong", m.wrong > 1 ? `Wrong ${m.wrong} times` : "Wrong once"));
+    const body = el("div", "review-body");
+    const line = (label, text, cls = "") => { const p = el("p", `review-line ${cls}`); p.append(el("strong", "", `${label} `), document.createTextNode(text)); return p; };
+    body.append(el("p", "review-tags", [m.set, CATS[m.q.cat]?.name, FORMAT_NAMES[m.q.format], m.q.topic].filter(Boolean).join(" · ")));
+    body.append(line("Your answer:", m.yours || "(left blank)", "yours"));
+    if (m.q.format === "written") {
+      if (m.q.criteria?.length) { const ul = el("ul", "criteria"); for (const c of m.q.criteria) { const li = el("li", ""); li.append(el("span", "crit-mark", "Check"), el("span", "", c)); ul.append(li); } body.append(el("p", "review-label", "Marking points"), ul); }
+      if (m.q.model) body.append(line("A model answer:", m.q.model));
+    } else {
+      if (m.right) body.append(line("Correct answer:", m.right, "right"));
+      if (m.q.explanation) body.append(line("Why:", m.q.explanation));
+    }
+    body.append(el("p", "mistake-when", whenText(m, now)));
+    const acts = el("div", "mistake-actions");
+    const status = el("p", "status");
+    status.setAttribute("role", "status");
+    const again = el("button", "btn btn-small", "Try it again");
+    again.type = "button";
+    again.addEventListener("click", () => startMistakeSession([m]));
+    const similar = el("button", "btn btn-small btn-quiet", "Try a similar question");
+    similar.type = "button";
+    similar.addEventListener("click", () => similarQuestion(m, similar, status));
+    const got = el("button", "btn btn-small btn-quiet", "I understand this now");
+    got.type = "button";
+    got.addEventListener("click", () => { const mem = memory(); retire(mem, m.id); writeMemory(mem); scheduleSync(); renderProgress(); });
+    acts.append(again, similar, got);
+    body.append(acts, status);
+    d.append(sum, body);
+    return d;
+  }));
+  $("mistakes-more").hidden = all.length <= SHOW;
+  $("mistakes-more").textContent = `And ${all.length - SHOW} more. They'll show here as you clear these.`;
+}
+// Recommendations come only from recorded results: marks by topic, by kind of question and
+// by format across recent practice sessions and exams, plus questions missed more than once.
+// A group needs at least 4 marks attempted before anything is said about it.
+function workOnThese() {
+  const results = pastResults().filter((r) => (r.mode === "practice" || r.mode === "exam") && r.marks > 0);
+  const groups = new Map();
+  const add = (kind, key, t, r) => {
+    const id = `${kind}:${key}`;
+    if (!groups.has(id)) groups.set(id, { kind, key, earned: 0, marks: 0, sessions: [], title: r.title });
+    const g = groups.get(id);
+    g.earned += t.earned; g.marks += t.marks; g.sessions.push({ when: r.when, share: t.marks ? t.earned / t.marks : 0, marks: t.marks });
+  };
+  for (const r of results) {
+    for (const [k, t] of Object.entries(r.byTopic || {})) add("topic", k, t, r);
+    for (const [k, t] of Object.entries(r.byCat || {})) if (CATS[k]) add("cat", k, t, r);
+    for (const [k, t] of Object.entries(r.byFormat || {})) if (FORMAT_NAMES[k]) add("format", k, t, r);
+  }
+  const weak = [], better = [];
+  for (const g of groups.values()) {
+    if (g.marks < 4) continue;
+    const share = g.earned / g.marks;
+    const name = g.kind === "cat" ? `${CATS[g.key].name} questions (${CATS[g.key].plain})` : g.kind === "format" ? `${FORMAT_NAMES[g.key]} questions` : g.key;
+    const s = g.sessions.slice().sort((a, b) => b.when - a.when);
+    const older = s.slice(1).filter((x) => x.marks >= 2);
+    const before = older.length ? older.reduce((n, x) => n + x.share, 0) / older.length : null;
+    if (before != null && s[0].marks >= 2 && s[0].share - before >= 0.25 && s[0].share >= 0.7) {
+      better.push({ ...g, name, share, text: `${Math.round(before * 100)}% before, ${Math.round(s[0].share * 100)}% last time.` });
+    } else if (share <= 0.6) {
+      weak.push({ ...g, name, share, text: `${fmtMarks(g.earned)} of ${fmtMarks(g.marks)} marks across ${g.sessions.length === 1 ? "one session" : `${g.sessions.length} sessions`}.` });
+    }
+  }
+  weak.sort((a, b) => a.share - b.share || b.marks - a.marks);
+  const repeats = liveMistakes().filter((m) => m.wrong >= 2).sort((a, b) => b.wrong - a.wrong).slice(0, 3);
+  return { weak: weak.slice(0, 4), better: better.slice(0, 2), repeats, sessions: results.length };
+}
+function renderWorkOn() {
+  const { weak, better, repeats, sessions } = workOnThese();
+  const box = $("workon");
+  box.hidden = !sessions;
+  if (!sessions) return;
+  const list = $("workon-list");
+  const row = (cls, tag, title, text, action) => {
+    const li = el("li", `workon-row ${cls}`);
+    const info = el("div", "workon-info");
+    info.append(el("span", "workon-tag", tag), el("strong", "workon-name", title), el("span", "workon-why", text));
+    li.append(info);
+    if (action) { const b = el("button", "btn btn-small", action.label); b.type = "button"; b.addEventListener("click", action.go); li.append(b); }
+    return li;
+  };
+  const rows = [];
+  for (const g of weak) {
+    const set = savedSets().find((s) => s.title === g.title) || state.set;
+    const action = g.kind === "cat"
+      ? { label: "Practise this", go: () => { loadSet(set, set.kind); startPractice({ set, level: autoLevel(set), focus: g.key, count: 5, statusEl: $("workon-status") }); } }
+      : g.kind === "topic"
+        ? { label: "Learn it again", go: () => learnTopic(g.key) }
+        : null;
+    rows.push(row("is-weak", g.kind === "topic" ? "Topic" : g.kind === "cat" ? "Kind of question" : "Question format", g.name, g.text, action));
+  }
+  for (const m of repeats) rows.push(row("is-weak", "Missed more than once", m.q.prompt, `Wrong ${m.wrong} times, in ${m.set}.`, { label: "Try it again", go: () => startMistakeSession([m]) }));
+  for (const g of better) rows.push(row("is-better", "Getting better", g.name, g.text, null));
+  list.replaceChildren(...rows);
+  $("workon-empty").hidden = rows.length > 0;
+  $("workon-empty").textContent = sessions < 2
+    ? "One session so far. After another, this shows what to work on, from your own results."
+    : "Nothing stands out as weak in your recent sessions. Keep going, or try a harder level.";
+}
+function renderProgress() {
+  renderMistakes();
+  renderWorkOn();
+  if (typeof paintQuick === "function" && state.set) paintQuick();
+  const n = liveMistakes().filter((m) => m.due <= Date.now()).length;
+  const link = $("home-mistakes");
+  link.hidden = !n;
+  link.textContent = n === 1 ? "Review 1 mistake" : `Review ${n} mistakes`;
+  const note = $("practice-guest");
+  note.replaceChildren();
+  const g = pastResults().length ? guestNote() : null;
+  note.hidden = !g;
+  if (g) note.append(...g.childNodes);
+}
+$("home-mistakes").addEventListener("click", () => { goPage("practice"); requestAnimationFrame(() => $("mistakes").scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" })); });
+sessionEl.addEventListener("close", renderProgress);
 
 /* ---------- Quick practice ---------- */
 const QUICK_COUNT = 8;
@@ -464,3 +659,5 @@ $("editor-form").addEventListener("submit", (e) => {
   ticketToastText(`Saved: ${cards.length} cards${next.quiz.length ? ` and ${next.quiz.length} questions` : ""}.`);
   fx.play("good");
 });
+
+renderProgress();

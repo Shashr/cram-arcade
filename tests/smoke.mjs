@@ -511,6 +511,99 @@ await step("stage 1: set size is sent, the set can be edited, renamed and found 
   await s1.close();
 });
 
+await step("stage 2: mistakes can be reviewed, retried and cleared; weak areas come from real results; progress syncs across devices", async () => {
+  const m = await newPage();
+  // Sign in (fake Google), make a set, get two wrong in Quick practice.
+  await m.evaluate(async () => { await signIn({ action: "signin", credential: "good-stage2" }); });
+  await m.waitForFunction(() => Boolean(localStorage.getItem("cram-session")), null, { timeout: 5000 });
+  await m.evaluate(() => {
+    const cards = ["Nucleus", "Ribosome", "Vacuole", "Membrane", "Cytoplasm"].map((t, i) => ({ front: t, back: `Job number ${i + 1}` }));
+    saveSet({ title: "Cells", cards, quiz: [] }, "own");
+    loadSet(savedSets()[0], "own");
+    goPage("practice");
+  });
+  check(!(await m.isVisible("#mistakes")) && !(await m.isVisible("#workon")), "nothing to review or work on before any practice");
+  await m.click("#quick-start");
+  await m.waitForSelector("#session[open] .q-card");
+  const wrongIds = await m.evaluate(async () => {
+    const wrong = (q) => (q.format === "mc" ? (q.answer + 1) % q.options.length : q.format === "tf" ? !q.answer : "zzzz");
+    const right = (q) => (q.format === "mc" || q.format === "tf" ? q.answer : q.accept[0]);
+    sess.questions.forEach((q, i) => { sess.answers[i] = i < 2 ? wrong(q) : right(q); sess.checked.add(i); });
+    const ids = sess.questions.slice(0, 2).map((q) => q.id);
+    await finishSession();
+    return ids;
+  });
+  check(!(await m.isVisible("#session .guest-note")), "someone signed in shouldn't be told their progress is device-only");
+  await m.evaluate(() => closeSession());
+  // Review mistakes: both are listed with the student's answer, the right one and why.
+  await m.waitForSelector("#mistakes:not([hidden])");
+  check(await m.$$eval("#mistakes-list .mistake", (n) => n.length) === 2, "both wrong answers should be listed");
+  check((await m.textContent("#mistakes-sub")).includes("2 questions you got wrong") && (await m.textContent("#mistakes-go")).includes("these 2"), "the mistakes summary is wrong");
+  await m.click("#mistakes-list .mistake:nth-child(1) summary");
+  const body = await m.textContent("#mistakes-list .mistake:nth-child(1) .review-body");
+  check(body.includes("Your answer:") && body.includes("Correct answer:") && body.includes("Not got right yet"), `a mistake should show what was answered and the right answer: ${body.slice(0, 120)}`);
+  // "I understand this now" clears one.
+  await m.click('#mistakes-list .mistake:nth-child(1) button:has-text("I understand this now")');
+  check(await m.$$eval("#mistakes-list .mistake", (n) => n.length) === 1 && await m.evaluate((id) => memory()[id].retired === true, wrongIds[0]), "marking a mistake as understood didn't clear it");
+  // Practise the other: right this time, so it's scheduled for tomorrow instead of now.
+  await m.click("#mistakes-go");
+  await m.waitForSelector("#session[open] .q-card");
+  check((await m.textContent("#session-kind")) === "Review mistakes" && await m.evaluate((id) => sess.questions.length === 1 && sess.questions[0].id === id, wrongIds[1]), "the review session should hold the remaining mistake");
+  await m.evaluate(async () => { const q = sess.questions[0]; sess.answers[0] = q.format === "mc" || q.format === "tf" ? q.answer : q.accept[0]; sess.checked.add(0); await finishSession(); closeSession(); });
+  await m.waitForFunction(() => document.getElementById("mistakes-sub").textContent.includes("None are due yet"), null, { timeout: 3000 }).catch(() => {});
+  const later = await m.evaluate((id) => { const x = memory()[id]; return { streak: x.streak, days: Math.round((x.due - Date.now()) / 86400000) }; }, wrongIds[1]);
+  check(later.streak === 1 && later.days === 1, `a mistake answered right should come back in a day: ${JSON.stringify(later)}`);
+  check((await m.textContent("#mistakes-sub")).includes("None are due yet"), `Review mistakes should say nothing is due: ${await m.textContent("#mistakes-sub")} / ${await m.evaluate(() => JSON.stringify(Object.values(memory()).map((x) => [x.retired, x.streak, x.due - Date.now()])))}`);
+  // A similar question comes from the AI, one question long.
+  const calls = stack.aiCalls.length;
+  await m.click("#mistakes-list .mistake summary");
+  await m.click('#mistakes-list .mistake button:has-text("Try a similar question")');
+  await m.waitForSelector("#session[open] .q-card", { timeout: 8000 });
+  check(stack.aiCalls.length === calls + 1 && (await m.textContent("#session-kind")) === "A similar question", "a similar question should be written by the AI");
+  await m.evaluate(() => closeSession());
+  // Work on these: only from recorded results, and only with enough marks behind it.
+  check(await m.isVisible("#workon") && !(await m.$("#workon-list .workon-row")), "one or two short sessions shouldn't produce recommendations");
+  await m.evaluate(() => {
+    const base = { mode: "practice", title: "Cells", level: "medium", marks: 6, earned: 2, pct: 33, byFormat: {} };
+    const older = { ...base, id: "t1", when: Date.now() - 2 * 86400000, byTopic: { Osmosis: { earned: 0, marks: 3, n: 3 }, Organelles: { earned: 1, marks: 3, n: 3 } }, byCat: { thinking: { earned: 1, marks: 3, n: 3 } } };
+    const newer = { ...base, id: "t2", when: Date.now() - 86400000, byTopic: { Osmosis: { earned: 1, marks: 3, n: 3 }, Organelles: { earned: 3, marks: 3, n: 3 } }, byCat: { thinking: { earned: 1, marks: 3, n: 3 } } };
+    localStorage.setItem("cram-results", JSON.stringify([newer, older, ...pastResults()]));
+    renderProgress();
+  });
+  const rows = await m.$$eval("#workon-list .workon-row", (n) => n.map((x) => x.textContent));
+  check(rows.some((r) => r.includes("Osmosis") && r.includes("1 of 6 marks")) && rows.some((r) => r.includes("Thinking questions")), `weak areas are missing: ${rows.join(" / ")}`);
+  check(rows.some((r) => r.includes("Getting better") && r.includes("Organelles") && r.includes("33% before, 100% last time")), `an improved topic should be recognised: ${rows.join(" / ")}`);
+  // Home points at mistakes that are due.
+  await m.evaluate(() => { const mem = memory(); for (const x of Object.values(mem)) if (!x.retired) x.due = Date.now() - 1000; writeMemory(mem); goPage("home"); renderProgress(); });
+  check((await m.textContent("#home-mistakes")) === "Review 1 mistake" && await m.isVisible("#home-mistakes"), "Home should offer the due mistake");
+  await m.evaluate(() => pushSync());
+  await m.waitForTimeout(600);
+  // A second device signs in to the same account: results, mistakes and the cleared one all arrive.
+  const d2 = await newPage();
+  check(await d2.evaluate(() => pastResults().length === 0 && Object.keys(memory()).length === 0), "the second device should start empty");
+  await d2.evaluate(async () => { await signIn({ action: "signin", credential: "good-stage2" }); });
+  await d2.waitForFunction(() => pastResults().length > 0, null, { timeout: 6000 });
+  const got = await d2.evaluate((ids) => ({ results: pastResults().length, sets: savedSets().map((s) => s.title), live: Object.values(memory()).filter((x) => !x.retired).map((x) => x.id), cleared: memory()[ids[0]]?.retired === true }), wrongIds);
+  check(got.results >= 4 && got.sets.includes("Cells") && got.live.join() === wrongIds[1] && got.cleared, `progress didn't sync to the second device: ${JSON.stringify(got)}`);
+  await d2.evaluate(() => goPage("practice"));
+  check(await d2.isVisible("#mistakes") && (await d2.$$eval("#workon-list .workon-row", (n) => n.length)) >= 2, "the second device should show the same mistakes and weak areas");
+  // Syncing twice doesn't double anything.
+  const before = got.results;
+  await d2.evaluate(() => pullSync());
+  await d2.waitForTimeout(500);
+  check(await d2.evaluate(() => pastResults().length) === before, "syncing again duplicated results");
+  await d2.close();
+  await m.close();
+  // A guest is told plainly where their progress lives.
+  const g = await newPage();
+  await g.evaluate(() => { goPage("practice"); });
+  await g.click("#quick-start");
+  await g.waitForSelector("#session[open] .q-card");
+  await g.evaluate(async () => { sess.answers[0] = sess.questions[0].format === "mc" ? 0 : sess.questions[0].format === "tf" ? true : "x"; sess.checked.add(0); await finishSession(); });
+  check((await g.textContent("#session .guest-note")).includes("saved on this device only"), "a guest should be told their progress is on this device");
+  await g.close();
+});
+
 await step("practice: every question format, instant feedback, AI marking, results and next steps", async () => {
   await p.evaluate(() => { goPage("practice"); });
   check(await p.inputValue("#practice-set") === "Cell Biology", "Practice should start on the current set");
@@ -613,12 +706,12 @@ await step("mock exam: navigator, flags, hand-in check, marking, full review, an
   await p.click("#session-primary");
   await p.click("#session-ask-yes");
   await p.waitForSelector(".results", { timeout: 10000 });
-  check(await p.$$eval(".review-q", (n) => n.length) === 8, "an exam review should show every question");
+  check(await p.$$eval("#session .review-q", (n) => n.length) === 8, "an exam review should show every question");
   check(await p.evaluate(() => pastExams().length === 1 && pastExams()[0].items.length === 8), "the exam wasn't kept for review");
   await p.click("#session-foot .btn-primary");
   check(await p.isVisible("#exam-list .history-row"), "the exam should appear under Past exams");
   await p.click("#exam-list .history-row");
-  check(await p.isVisible(".results") && await p.$$eval(".review-q", (n) => n.length) === 8, "a past exam didn't reopen for review");
+  check(await p.isVisible(".results") && await p.$$eval("#session .review-q", (n) => n.length) === 8, "a past exam didn't reopen for review");
   await p.evaluate(() => closeSession());
   // With no AI allowance left, written answers aren't marked, and it says so.
   const out = await p.evaluate(async () => {

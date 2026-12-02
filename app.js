@@ -1217,7 +1217,25 @@ function bestTimes() {
 }
 function localData() {
   // Built practice questions stay on this device (they can be rebuilt, and would crowd the account's storage).
-  return { player: { ...player }, sets: savedSets().map(({ bank, ...s }) => s), bests: bestTimes() };
+  return { player: { ...player }, sets: savedSets().map(({ bank, ...s }) => s), bests: bestTimes(), study: studyData() };
+}
+// Learning progress: recent results, the last few exams in full, and remembered mistakes.
+const STUDY_KEYS = { results: "cram-results", exams: "cram-exams", memory: "cram-memory" };
+function readJson(key, fallback) { try { return JSON.parse(safeGet(key) || "null") ?? fallback; } catch { return fallback; } }
+function studyData({ exams = true } = {}) {
+  return { results: readJson(STUDY_KEYS.results, []), exams: exams ? readJson(STUDY_KEYS.exams, []).slice(0, 3) : [], memory: readJson(STUDY_KEYS.memory, {}) };
+}
+// Results and exams from both sides are combined by id (so nothing is counted twice); for a
+// remembered question, whichever side saw it most recently wins.
+function mergeStudy(local = {}, cloud = {}) {
+  const byId = (a = [], b = [], max) => {
+    const seen = new Set(), out = [];
+    for (const r of [...a, ...b]) { if (!r || !r.id || seen.has(r.id)) continue; seen.add(r.id); out.push(r); }
+    return out.sort((x, y) => (y.when || 0) - (x.when || 0)).slice(0, max);
+  };
+  const memory = { ...(cloud.memory || {}) };
+  for (const [id, m] of Object.entries(local.memory || {})) if (!memory[id] || (m.last || 0) >= (memory[id].last || 0)) memory[id] = m;
+  return { results: byId(local.results, cloud.results, 30), exams: byId(local.exams, cloud.exams, 5), memory };
 }
 
 // Combine this device's progress with the account's. The side that has earned more
@@ -1263,6 +1281,7 @@ function mergeData(local, cloud) {
     },
     sets: sets.slice(0, MAX_SETS),
     bests,
+    study: mergeStudy(local.study, cloud.study),
   };
 }
 function applyData(data) {
@@ -1270,6 +1289,12 @@ function applyData(data) {
   safeSet(PLAYER_KEY, JSON.stringify(player));
   safeSet(SAVED_KEY, JSON.stringify(data.sets || []));
   for (const [k, v] of Object.entries(data.bests || {})) if (v) safeSet(k, String(v));
+  if (data.study) {
+    safeSet(STUDY_KEYS.results, JSON.stringify(data.study.results || []));
+    safeSet(STUDY_KEYS.exams, JSON.stringify(data.study.exams || []));
+    safeSet(STUDY_KEYS.memory, JSON.stringify(data.study.memory || {}));
+    if (typeof renderProgress === "function") renderProgress();
+  }
   renderTickets();
   renderSaved();
   renderTests();
@@ -1301,7 +1326,13 @@ async function pushSync() {
   if (!safeGet(SESSION_KEY) || account.syncing) return;
   account.syncing = true;
   try {
-    await accountApi({ action: "save", data: localData() });
+    try {
+      await accountApi({ action: "save", data: localData() });
+    } catch (err) {
+      // Too big for the account: full exam papers are the heaviest part and can be left on this device.
+      if (!/Too much data/.test(err.message)) throw err;
+      await accountApi({ action: "save", data: { ...localData(), study: studyData({ exams: false }) } });
+    }
     account.syncedAt = Date.now();
     account.error = "";
   } catch (err) {
@@ -1346,7 +1377,7 @@ async function signIn(payload) {
 // fresh guest (so the next person on this phone or computer doesn't see your tickets).
 // Signing in again brings it all back. If the session expired we can't save, so we keep
 // the progress here and merge it when you sign in again.
-const LOCAL_KEYS = [PLAYER_KEY, SAVED_KEY, "cram-plays", "cram-asked-notify", "cram-hide-promo"];
+const LOCAL_KEYS = [PLAYER_KEY, SAVED_KEY, "cram-plays", "cram-asked-notify", "cram-hide-promo", "cram-results", "cram-exams", "cram-memory", "cram-seen-questions"];
 async function signOut(expired = false) {
   if (!expired && safeGet(SESSION_KEY)) {
     const status = $("account-status");

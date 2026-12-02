@@ -21,12 +21,17 @@ and checked on screen. Anything only checked with the fake AI says so.
 | Home | Done | Continue studying cards have Quick practice and Open. Phone Home is about a quarter shorter. |
 | Navigation labels | Done | Tablet widths show each label under its icon. |
 
-## Stage 2: learning intelligence (next)
+## Stage 2: learning intelligence
 
-- Memory of mistakes exists on the device (wrong answers return next session, then after 1, 3
-  and 7 days; four right in a row retires them). Only practice sessions and exams feed it so far.
-- To build: Review Mistakes screen, Work on These, games feeding the memory, results and
-  memory synced to the account, guests told their progress is on this device.
+| Item | Status | Notes |
+| --- | --- | --- |
+| Memory of mistakes | Done | Fed by practice sessions, exams and what's missed in the games. Wrong answers return next session, then after 1, 3 and 7 days; four right in a row retires them. |
+| Review mistakes | Done | On the Practice page (and a link on Home when any are due): the question, your answer, the right answer, why. Try it again, try a similar question (written by the AI, uses one practice build), or mark it understood. |
+| Work on these | Done | Weak topics, kinds of question and formats from recorded marks only: at least 4 marks attempted and 60% or lower. Questions missed more than once. "Getting better" when the last session beats earlier ones by 25 points. Says so plainly when there isn't enough to go on. |
+| Synced progress | Done | Signed in: the last 30 results, the last 3 exams in full, and the mistake memory sync with the account. Combined by id, so nothing is counted twice; cleared mistakes stay cleared on other devices. If the account's storage is full, exam papers stay on the device and the rest still syncs. Checked with two browsers on one account in `npm test`, with the fake sign-in; not yet with two real devices. |
+| Guests | Done | Results screens and the Practice page say progress is on this device only, with a sign-in link. |
+| Offline | Partly | Work done offline is kept on the device and sent at the next successful sync; there is no queue or retry timer beyond that. |
+| Built practice questions | Not synced | They stay on the device and are rebuilt on another one. |
 
 ## Stage 3: AI teacher
 
