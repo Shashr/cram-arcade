@@ -7752,6 +7752,7 @@ function setSwitch(id, on) {
 }
 function renderSettings() {
   renderSoundBtn();
+  if (typeof renderSeasonSetting === "function") renderSeasonSetting();
   setSwitch("set-voice", lesson.voiceOn);
   const size = TEXT_SIZES[safeGet("cram-text-size")] !== undefined ? safeGet("cram-text-size") : "normal";
   document.querySelectorAll("#set-size-text .seg-btn").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === size)));

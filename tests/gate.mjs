@@ -475,6 +475,51 @@ await step("the developer dashboard shows totals to a developer and one sentence
   await p.click("#plans [data-close]");
 });
 
+await step("everything that opens over the page shares one dimmed, blurred backdrop, and the page behind stays put", async () => {
+  await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); goPage("home"); });
+  const backdrop = (id) => p.evaluate((i) => { const c = getComputedStyle(document.getElementById(i), "::backdrop"); return { blur: c.backdropFilter || c.webkitBackdropFilter, bg: c.backgroundColor, lock: getComputedStyle(document.documentElement).overflowY }; }, id);
+  const seen = {};
+  for (const id of ["settings", "account", "plans", "shop", "calendar"]) {
+    await p.evaluate((i) => openSheet(i), id);
+    seen[id] = await backdrop(id);
+    await p.evaluate((i) => document.getElementById(i).close(), id);
+  }
+  await p.evaluate(() => openOnboarding(true));
+  seen.onboard = await backdrop("onboard");
+  await p.evaluate(() => document.getElementById("onboard").close());
+  await p.evaluate(() => openEditor(savedSets()[0].title));
+  seen.editor = await backdrop("editor");
+  await p.evaluate(() => closeEditor(true));
+  for (const [id, b] of Object.entries(seen)) check(/blur\(6px\)/.test(b.blur) && /rgba\(7, 5, 26/.test(b.bg) && b.lock === "hidden", `${id}: backdrop ${JSON.stringify(b)}`);
+  check(seen.editor.bg !== seen.settings.bg, "work screens should sit on a darker backdrop than sheets");
+  check(await p.evaluate(() => getComputedStyle(document.documentElement).overflowY !== "hidden"), "the page should scroll again once everything is closed");
+});
+
+await step("seasons: winter by date, shown quietly on Home and Progress, and it can be switched off", async () => {
+  // The dates, whatever today is.
+  const when = await p.evaluate(() => [[2026, 11, 1], [2026, 11, 25], [2027, 0, 15], [2027, 1, 28], [2027, 2, 1], [2026, 6, 4], [2026, 10, 30]].map(([y, m, d]) => seasonOn(new Date(y, m, d))?.id || "none"));
+  check(when.join() === "winter,winter,winter,winter,none,none,none", `season dates: ${when}`);
+  // Pretend it's winter, then pretend it isn't.
+  await p.evaluate(() => { window.seasonOn = () => SEASONS[0]; localStorage.removeItem("cram-season"); applySeason(); goPage("home"); });
+  check(await p.evaluate(() => document.documentElement.dataset.season === "winter"), "winter wasn't applied");
+  const snow = await p.evaluate(() => ({ flakes: document.querySelectorAll(".season-layer i").length, shown: getComputedStyle(document.querySelector(".season-layer")).display, events: getComputedStyle(document.querySelector(".season-layer")).pointerEvents, cap: getComputedStyle(document.querySelector(".brand"), "::after").content }));
+  check(snow.flakes === 16 && snow.shown === "block" && snow.events === "none" && snow.cap !== "none", `winter on Home: ${JSON.stringify(snow)}`);
+  await p.evaluate(() => goPage("practice"));
+  check(await p.evaluate(() => getComputedStyle(document.querySelector(".season-layer")).display === "none"), "study screens should stay still: no snow on Practice");
+  await p.evaluate(() => { document.documentElement.dataset.motion = "reduce"; goPage("home"); });
+  check(await p.evaluate(() => getComputedStyle(document.querySelector(".season-layer")).display === "none"), "reduced motion should stop the snow");
+  await p.evaluate(() => { delete document.documentElement.dataset.motion; });
+  await p.click("#open-settings");
+  check((await p.textContent("#set-season-hint")).startsWith("Winter look until the end of February") && await p.getAttribute("#set-season", "aria-pressed") === "true", "Settings should say what the seasonal look is");
+  await p.click("#set-season");
+  check(await p.evaluate(() => !document.documentElement.dataset.season && !document.querySelector(".season-layer") && localStorage.getItem("cram-season") === "off"), "switching it off should remove it and remember that");
+  await p.click("#set-season");
+  check(await p.evaluate(() => document.documentElement.dataset.season === "winter"), "switching it back on should bring it back");
+  await p.evaluate(() => { window.seasonOn = () => null; applySeason(); renderSeasonSetting(); });
+  check(await p.evaluate(() => !document.documentElement.dataset.season && !document.querySelector(".season-layer")) && (await p.textContent("#set-season-hint")).startsWith("Nothing seasonal right now"), "outside a season nothing should change");
+  await p.click("#settings [data-close]");
+});
+
 await step("phone size: the sign-in popup and setup screens fit, with nothing scrolling sideways", async () => {
   const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await m.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));

@@ -256,7 +256,7 @@ main { display: grid; gap: 28px; padding-block: 20px 40px; }
   box-shadow: 0 8px 0 var(--line), 0 30px 80px rgba(0, 0, 0, 0.5);
 }
 .sheet[open] { animation: sheet-in 0.25s cubic-bezier(.3, 1.3, .5, 1); }
-.sheet::backdrop { background: rgba(7, 5, 26, 0.75); backdrop-filter: blur(3px); }
+
 @keyframes sheet-in { from { opacity: 0; transform: translateY(20px) scale(0.97); } }
 .sheet-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .sheet-head h2 { font-family: var(--body); font-weight: 700; font-size: 1.35rem; margin: 0; flex: 1; letter-spacing: -0.01em; }
@@ -1335,7 +1335,7 @@ main:focus { outline: none; }
   box-shadow: 0 8px 0 #0d0726;
 }
 .lesson[open] { display: flex; flex-direction: column; gap: 10px; animation: sheet-in 0.25s cubic-bezier(.3, 1.3, .5, 1); }
-.lesson::backdrop { background: rgba(13, 7, 38, 0.8); }
+
 .lesson-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .lesson-heading { flex: 1; min-width: 0; display: grid; gap: 6px; }
 .lesson-top h2 { margin: 0; min-width: 0; font-family: var(--body); font-weight: 800; font-size: 1.2rem; color: #ffffff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -2408,7 +2408,7 @@ button.history-row { cursor: pointer; } button.history-row:hover { border-color:
 /* ----- The session dialog ----- */
 .session { width: min(980px, calc(100vw - 24px)); max-width: none; height: min(860px, calc(100dvh - 24px)); max-height: none; padding: 0; border: 2px solid var(--line); border-radius: 20px; background: var(--carpet); color: var(--text); overflow: hidden; }
 .session[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; }
-.session::backdrop, .session-ask::backdrop { background: rgba(8, 5, 24, 0.82); }
+
 .session-top { display: flex; align-items: center; gap: 14px; padding: 14px 18px 12px; }
 .session-heading { flex: 1; min-width: 0; }
 .session-kind { margin: 0; font-size: 0.82rem; font-weight: 700; color: var(--muted); }
@@ -2813,7 +2813,7 @@ details.builder:not([open]) { gap: 0; }
   width: min(860px, calc(100vw - 24px)); max-width: none; height: min(900px, calc(100dvh - 24px)); max-height: none;
   padding: 0; border: 3px solid #0d0726; border-radius: 22px; background: var(--panel); color: var(--text); box-shadow: 0 8px 0 #0d0726; overflow: hidden;
 }
-.editor::backdrop { background: rgba(13, 7, 38, 0.8); }
+
 .editor[open] { display: grid; }
 .editor form { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; height: 100%; }
 .editor-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 12px; border-bottom: 1.5px solid var(--edge); }
@@ -3132,7 +3132,7 @@ html[data-visitor] .ai-meter, html[data-visitor] #ai-limit { display: none; }
   width: min(640px, calc(100vw - 24px)); max-width: none; height: min(640px, calc(100dvh - 24px)); max-height: none;
   padding: 0; border: 3px solid #0d0726; border-radius: 22px; background: var(--panel); color: var(--text); box-shadow: 0 8px 0 #0d0726; overflow: hidden;
 }
-.onboard::backdrop { background: rgba(7, 5, 26, 0.82); backdrop-filter: blur(3px); }
+
 .onboard[open] { display: grid; animation: sheet-in 0.25s cubic-bezier(.3, 1.3, .5, 1); }
 .ob { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-height: 0; height: 100%; }
 .ob-head { display: flex; align-items: center; gap: 18px; padding: 16px 22px 0; }
@@ -3345,3 +3345,53 @@ a.pref-row { text-decoration: none; }
 .plans-table .is-mine { background: color-mix(in srgb, var(--yellow) 9%, transparent); }
 .plans-mine { display: block; font-size: 0.78rem; font-weight: 700; color: var(--yellow); }
 @media (max-width: 480px) { .plans-table th, .plans-table td { padding: 10px 6px; font-size: 0.93rem; } .plans-table tbody th { width: 40%; } }
+
+/* ---------- One backdrop for everything that opens over the page ----------
+   Sheets, the lesson, sessions, the editor and setup all sit on the same dimmed, softly
+   blurred room, and it fades in with them. While one is open the page behind doesn't scroll. */
+:root { --scrim: rgba(7, 5, 26, 0.74); --scrim-blur: 6px; }
+dialog::backdrop {
+  background: var(--scrim);
+  -webkit-backdrop-filter: blur(var(--scrim-blur)) saturate(0.85); backdrop-filter: blur(var(--scrim-blur)) saturate(0.85);
+  animation: scrim-in 0.22s ease-out;
+}
+/* Work you're in the middle of gets a darker room, so nothing behind it pulls at you. */
+.lesson::backdrop, .session::backdrop, .session-ask::backdrop, .editor::backdrop, .onboard::backdrop { --scrim: rgba(7, 5, 26, 0.86); }
+@keyframes scrim-in { from { opacity: 0; } }
+html:has(dialog[open]) { overflow: hidden; }
+html { scrollbar-gutter: stable; }
+@media (prefers-reduced-motion: reduce) { dialog::backdrop { animation: none; } }
+html[data-motion="reduce"] dialog::backdrop { animation: none; }
+
+/* ---------- Seasons ----------
+   seasons.js sets data-season on <html> for part of the year. Each season is a small set of
+   overrides here: the room's light, the sign, and one quiet thing in the air, on Home and
+   Progress only so study screens stay still. */
+.season-layer { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; display: none; }
+body[data-page="home"] .season-layer, body[data-page="progress"] .season-layer { display: block; }
+html[data-motion="reduce"] .season-layer { display: none !important; }
+@media (prefers-reduced-motion: reduce) { .season-layer { display: none !important; } }
+
+/* Winter: colder light from above, snow settled on the sign, and slow snow behind everything. */
+html[data-season="winter"] body::before {
+  background:
+    radial-gradient(ellipse 62% 40% at 50% -8%, rgba(120, 190, 255, 0.2), transparent 70%),
+    var(--carpet);
+}
+html[data-season="winter"] .create-hero { background: radial-gradient(110% 120% at 50% 0%, color-mix(in srgb, #9fd4ff 11%, transparent), transparent 60%), var(--panel); }
+html[data-season="winter"] .brand::after {
+  content: ""; position: absolute; left: 5px; right: 5px; top: -8px; height: 11px; pointer-events: none;
+  background:
+    radial-gradient(circle at 50% 100%, #ffffff 0 6.5px, transparent 7px) 0 0 / 15px 11px repeat-x,
+    radial-gradient(circle at 50% 100%, #ffffff 0 4.5px, transparent 5px) 7px 3px / 11px 8px repeat-x;
+  filter: drop-shadow(0 1.5px 0 #b9dcff);
+}
+html[data-season="winter"] .season-layer i {
+  position: absolute; top: -12px; left: var(--x); width: var(--s); height: var(--s); border-radius: 50%;
+  background: #dff1ff; opacity: var(--o);
+  animation: snow-fall var(--t) linear var(--d) infinite;
+}
+@keyframes snow-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(var(--drift), calc(100vh + 24px), 0); }
+}

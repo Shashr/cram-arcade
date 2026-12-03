@@ -129,3 +129,14 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | Plans | Done | Free and Premium differ only in daily AI limits (5/12/20 against 25/60/100 for sets, practice builds and teacher questions). Read on the server for every AI request. |
 | Payments | Not built, on purpose | No checkout, no card fields, no payment provider. Premium can only be given to an account by a developer, for testing. |
 | Premium features beyond limits | Not built | The Plans screen lists only what the code enforces. |
+
+## Stage E: overlays and seasons
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| One backdrop | Done | Every dialog (sheets, lesson, sessions, editor, setup) sits on the same dimmed, blurred backdrop that fades in; work screens get a darker one. The page behind no longer scrolls while something is open. |
+| Closing animation | Not built | Dialogs still close instantly. A fade-out would mean delaying every close, which the rest of the code (and the tests) assume is immediate. |
+| Season system | Done | `seasons.js` picks a season by date and sets `data-season`; each season is one table row plus its styles. A switch in Settings turns it off. |
+| Winter | Done | 1 December to 28 February: colder light from above, snow on the sign, and slow snow behind Home and Progress only. No snow on study screens, and none when motion is reduced. |
+| Other seasons | Not built | Only winter has styles. From 1 March the app looks the way it did before until another season is added. |
+| Real devices | Not checked | The backdrop blur and the snow haven't been run on a real phone, where blur can cost frames on older hardware. |
