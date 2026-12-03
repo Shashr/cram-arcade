@@ -3328,3 +3328,20 @@ body.has-dash .create-title { font-size: clamp(1.35rem, 3vw, 1.7rem); }
 .boss-learned .is-open dd { color: var(--yellow); }
 @media (prefers-reduced-motion: reduce) { .boss-review { animation: none; } }
 html[data-motion="reduce"] .boss-review { animation: none; }
+
+/* ---------- Plans ---------- */
+.plan-rows { display: grid; gap: 6px; margin-top: 14px; }
+a.pref-row { text-decoration: none; }
+.pref-row .pref-go { color: var(--muted); font-size: 1.2rem; line-height: 1; }
+.pref-row .pref-state + .pref-go { margin-left: 8px; }
+.pref-row > .pref-go:only-of-type { margin-left: auto; }
+#open-admin .pref-go { margin-left: auto; }
+.plans-lead { margin: 0 0 14px; max-width: 52ch; }
+.plans-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+.plans-table th, .plans-table td { padding: 11px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--edge); }
+.plans-table thead th { font-size: 1.05rem; padding-top: 4px; }
+.plans-table tbody th { font-weight: 400; color: var(--carpet-muted); width: 44%; padding-left: 0; }
+.plans-table td { font-weight: 700; }
+.plans-table .is-mine { background: color-mix(in srgb, var(--yellow) 9%, transparent); }
+.plans-mine { display: block; font-size: 0.78rem; font-weight: 700; color: var(--yellow); }
+@media (max-width: 480px) { .plans-table th, .plans-table td { padding: 10px 6px; font-size: 0.93rem; } .plans-table tbody th { width: 40%; } }

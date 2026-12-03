@@ -29,6 +29,9 @@ export async function startStack({ port = 3000, quiet = false, requireSignIn = f
     SESSION_SECRET: "local-test-secret",
     // Most tests run as a guest, so the sign-in wall is off unless a test asks for it.
     REQUIRE_SIGN_IN: requireSignIn ? "1" : "0",
+    // The fake Google account "dev" is the only developer. "devunverified" has a listed
+    // address Google hasn't verified, to check that isn't enough.
+    ADMIN_EMAILS: "dev@gmail.com, devunverified@gmail.com, owner@example.test",
     // No database settings, so accounts, crews and classes use memory ("test mode").
     KV_REST_API_URL: "", KV_REST_API_TOKEN: "", UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
   };

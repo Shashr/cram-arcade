@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#110e29">
+  <title>Developer dashboard · Cram Arcade</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin-page">
+  <main class="wrap admin" id="admin">
+    <a class="doc-back" href="/">‹ Back to Cram Arcade</a>
+    <h1 class="page-title">Developer dashboard</h1>
+    <p class="page-intro">How Cram Arcade is being used. Totals only: no names, emails, study material or marks are collected for this page.</p>
+    <p class="status" id="admin-status" role="status">Loading…</p>
+    <div id="admin-body" hidden>
+      <dl class="ad-tiles" id="ad-tiles"></dl>
+
+      <section class="ad-block" aria-labelledby="ad-active-title">
+        <h2 class="section-title" id="ad-active-title">Active accounts per day</h2>
+        <p class="muted small">Different accounts that did anything while signed in. Last 30 days.</p>
+        <div class="ad-chart" id="ad-active"></div>
+      </section>
+
+      <section class="ad-block" aria-labelledby="ad-mix-title">
+        <h2 class="section-title" id="ad-mix-title">Studying and games</h2>
+        <p class="muted small">Lessons, practice sessions and mock exams finished, next to game rounds played. If the games line runs away from the studying line, the app is being used as a toy.</p>
+        <div class="ad-chart" id="ad-mix"></div>
+      </section>
+
+      <div class="ad-two">
+        <section class="ad-block" aria-labelledby="ad-features-title">
+          <h2 class="section-title" id="ad-features-title">What got used</h2>
+          <p class="muted small">Times each thing happened in the last 30 days.</p>
+          <div class="ad-bars" id="ad-features"></div>
+        </section>
+        <section class="ad-block" aria-labelledby="ad-start-title">
+          <h2 class="section-title" id="ad-start-title">Getting started</h2>
+          <p class="muted small">Last 30 days, in the order a new student meets them.</p>
+          <div class="ad-bars" id="ad-start"></div>
+          <h2 class="section-title ad-gap" id="ad-grades-title">Grades</h2>
+          <div class="ad-bars" id="ad-grades"></div>
+          <h2 class="section-title ad-gap" id="ad-subjects-title">Subjects</h2>
+          <div class="ad-bars" id="ad-subjects"></div>
+        </section>
+      </div>
+
+      <section class="ad-block" aria-labelledby="ad-plan-title">
+        <h2 class="section-title" id="ad-plan-title">Give an account a plan</h2>
+        <p class="muted small" id="ad-plan-note"></p>
+        <form class="ad-plan" id="ad-plan">
+          <label class="label" for="ad-email">The account's email</label>
+          <input class="text-input" id="ad-email" type="email" autocomplete="off" required>
+          <label class="label" for="ad-plan-pick">Plan</label>
+          <select class="text-input" id="ad-plan-pick"><option value="premium">Premium</option><option value="free">Free</option></select>
+          <button class="btn btn-primary" type="submit">Set plan</button>
+          <p class="status" id="ad-plan-status" role="status"></p>
+        </form>
+      </section>
+
+      <p class="muted small ad-foot">Sign-ups, sign-ins and AI use are counted by the server. Everything else is reported by the page when a student finishes something, so someone determined could inflate those numbers: read them as trends. Active accounts are stored as scrambled ids for 45 days; daily counts are kept for 400 days.</p>
+    </div>
+  </main>
+  <script src="admin.js"></script>
+</body>
+</html>

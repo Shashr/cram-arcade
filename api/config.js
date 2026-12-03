@@ -5,6 +5,7 @@ import { db } from "./_db.js";
 import { cors } from "./_cors.js";
 import { voiceEnabled, VOICES, DEFAULT_VOICE } from "./voice.js";
 import { signInRequired } from "./_gate.js";
+import { publicPlans } from "./_plans.js";
 import { SECRET } from "./_session.js";
 
 export default function handler(req, res) {
@@ -15,6 +16,7 @@ export default function handler(req, res) {
     // Natural voices for the AI teacher (Azure Speech), if the site has a key.
     voice: voiceEnabled() ? { voices: VOICES, defaultVoice: DEFAULT_VOICE } : null,
     database: db.mode, // "online" or "test"
+    ...publicPlans(), // what Free and Premium include, so the Plans screen never shows numbers the server doesn't use
     emailSignIn: Boolean(SECRET), // email and password accounts need nothing but the session secret
     signInRequired: signInRequired(),
   });

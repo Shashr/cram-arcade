@@ -27,6 +27,9 @@ import { cors } from "./_cors.js";
 import { SECRET, makeSession, readSession } from "./_session.js";
 import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
 import crypto from "node:crypto";
+import { count, seen, bumpTotal } from "./_analytics.js";
+import { planOf, publicPlans } from "./_plans.js";
+import { isAdmin, mailKey } from "./admin.js";
 
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const MS_CLIENT_ID = process.env.MICROSOFT_CLIENT_ID;
@@ -48,6 +51,8 @@ async function checkGoogleToken(credential) {
     name: String(info.given_name || info.name || "").slice(0, 40),
     email: String(info.email || "").slice(0, 120),
     picture: String(info.picture || "").slice(0, 500),
+    // Google says whether it has checked that this person owns the address.
+    verified: info.email_verified === true || info.email_verified === "true",
     sub: String(info.sub),
   };
 }
@@ -113,6 +118,12 @@ async function liveSession(req) {
   const endedAt = Number(await db.get(`${userKey(session.sub)}:ended`)) || 0;
   return endedAt && !(session.iat > endedAt) ? null : session;
 }
+// What the page needs to know about the account beyond its data: the plan, and whether to
+// show the developers' link. Both are read on the server; the page can't set either.
+async function extras(session) {
+  return { plan: await planOf(session), ...publicPlans(), admin: await isAdmin(session) };
+}
+
 async function loadUser(sub) {
   const [profile, data] = await Promise.all([db.get(`${userKey(sub)}:profile`), db.get(`${userKey(sub)}:data`)]);
   return {
@@ -129,7 +140,8 @@ export default async function handler(req, res) {
       if (await tooMany(req, "acct-read", 1200, 600)) return res.status(429).json(SLOW_DOWN);
       const session = await liveSession(req);
       if (!session) return res.status(401).json({ error: "Please sign in again." });
-      return res.status(200).json(await loadUser(session.sub));
+      seen(session.sub);
+      return res.status(200).json({ ...(await loadUser(session.sub)), ...(await extras(session)) });
     }
     if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
 
@@ -148,9 +160,13 @@ export default async function handler(req, res) {
       }
       const { sub, ...rest } = who;
       const profile = { ...rest, provider: microsoft ? "microsoft" : "google" };
+      const isNew = !(await db.get(`${userKey(sub)}:profile`));
       await db.set(`${userKey(sub)}:profile`, JSON.stringify(profile));
+      if (profile.email) await db.set(mailKey(profile.email), sub);
+      count(isNew ? "signup" : "signin"); seen(sub);
+      if (isNew) bumpTotal("accounts");
       const { data } = await loadUser(sub);
-      return res.status(200).json({ session: makeSession(sub), profile, data });
+      return res.status(200).json({ session: makeSession(sub), profile, data, ...(await extras({ sub, iat: Date.now() })) });
     }
 
     if (body.action === "signup") {
@@ -168,7 +184,9 @@ export default async function handler(req, res) {
       await db.set(emailKey(email), JSON.stringify({ sub, pw: hashSecret(body.password), rec: hashSecret(normalCode(recoveryCode)), made: Date.now() }));
       const profile = { name, email, picture: "", provider: "email" };
       await db.set(`${userKey(sub)}:profile`, JSON.stringify(profile));
-      return res.status(200).json({ session: makeSession(sub), profile, data: null, recoveryCode });
+      await db.set(mailKey(email), sub);
+      count("signup"); seen(sub); bumpTotal("accounts");
+      return res.status(200).json({ session: makeSession(sub), profile, data: null, recoveryCode, ...(await extras({ sub, iat: Date.now() })) });
     }
 
     if (body.action === "login" || body.action === "reset") {
@@ -196,11 +214,13 @@ export default async function handler(req, res) {
         await db.expire(`${userKey(acct.sub)}:ended`, 61 * 86400);
         await new Promise((r) => setTimeout(r, 3)); // so the new sign-in below is later than the cut-off
         const user = await loadUser(acct.sub);
-        return res.status(200).json({ session: makeSession(acct.sub), ...user, recoveryCode });
+        return res.status(200).json({ session: makeSession(acct.sub), ...user, recoveryCode, ...(await extras({ sub: acct.sub, iat: Date.now() })) });
       }
       const user = await loadUser(acct.sub);
       if (!user.profile) return res.status(401).json({ error: WRONG });
-      return res.status(200).json({ session: makeSession(acct.sub), ...user });
+      await db.set(mailKey(email), acct.sub);
+      count("signin"); seen(acct.sub);
+      return res.status(200).json({ session: makeSession(acct.sub), ...user, ...(await extras({ sub: acct.sub, iat: Date.now() })) });
     }
 
     // Change the password, or swap the recovery code for a new one. Both need the current password.
@@ -247,7 +267,11 @@ export default async function handler(req, res) {
       // so deleting and signing up again can't be used to reset the daily AI limit.
       const { profile: gone } = await loadUser(session.sub);
       if (gone?.provider === "email" && gone.email) await db.del(emailKey(cleanEmail(gone.email)));
-      await db.del(`${userKey(session.sub)}:profile`, `${userKey(session.sub)}:data`);
+      // The email lookup goes only if it still points at this account (the same address can
+      // also belong to a Google account, which is a different account).
+      if (gone?.email && (await db.get(mailKey(gone.email))) === session.sub) await db.del(mailKey(gone.email));
+      await db.del(`${userKey(session.sub)}:profile`, `${userKey(session.sub)}:data`, `${userKey(session.sub)}:plan`);
+      count("account_deleted"); bumpTotal("accounts", -1);
       return res.status(200).json({ ok: true });
     }
 

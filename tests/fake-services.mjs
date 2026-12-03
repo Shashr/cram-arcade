@@ -134,6 +134,7 @@ export function startFakeGoogle(port, clientId) {
     res.end(JSON.stringify({
       aud: clientId, iss: "https://accounts.google.com", exp: String(Math.floor(Date.now() / 1000) + 3600),
       sub: name, email: `${name}@gmail.com`, given_name: name[0].toUpperCase() + name.slice(1),
+      email_verified: name.includes("unverified") ? "false" : "true",
     }));
   });
   return new Promise((resolve) => server.listen(port, () => resolve({ server })));

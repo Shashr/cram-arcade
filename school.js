@@ -77,6 +77,81 @@ window.fetch = async (input, init) => {
   return res;
 };
 
+/* ---------- Usage counts for the developers ----------
+   One line to the server each time something is finished: which kind of thing, nothing
+   else. No set titles, answers or marks are sent, and it only happens when signed in.
+   If it fails, nothing is retried and nothing is shown: it's never worth interrupting study. */
+function trackEvent(name, extra = {}) {
+  const session = safeGet(SESSION_KEY);
+  if (!session) return;
+  fetch(API + "/api/admin", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session}` }, body: JSON.stringify({ action: "event", name, ...extra }), keepalive: true }).catch(() => {});
+}
+
+/* ---------- Plans ----------
+   The server decides the plan and its limits; this only shows them. Nothing is on sale. */
+function noteAccount(reply) {
+  if (!reply) return;
+  if (reply.plan) account.plan = reply.plan;
+  if (reply.plans) { account.plans = reply.plans; account.pricing = reply.pricing; }
+  account.admin = reply.admin === true;
+}
+const planName = () => (account.plans?.[account.plan]?.name || "Free");
+function planRow() {
+  const wrap = el("div", "plan-rows");
+  const row = el("button", "pref-row");
+  row.type = "button";
+  row.id = "open-plans";
+  row.append(el("span", "", "Your plan"), el("span", "pref-state", planName()), el("span", "pref-go", "›"));
+  row.lastChild.setAttribute("aria-hidden", "true");
+  row.addEventListener("click", () => { $("account").close(); openSheet("plans"); });
+  wrap.append(row);
+  if (account.admin) {
+    const dev = el("a", "pref-row", "");
+    dev.href = "admin.html";
+    dev.id = "open-admin";
+    dev.append(el("span", "", "Developer dashboard"), el("span", "pref-go", "›"));
+    wrap.append(dev);
+  }
+  return wrap;
+}
+async function renderPlans() {
+  const body = $("plans-body");
+  const config = await getConfig();
+  const plans = account.plans || config.plans, pricing = account.pricing || config.pricing;
+  body.replaceChildren();
+  if (!plans) { body.append(el("p", "", "Couldn't load the plans. Check your connection and open this again.")); return; }
+  const mine = isSignedIn() ? (account.plan || "free") : "";
+  body.append(el("p", "plans-lead", pricing?.onSale ? "" : "Everything in Cram Arcade is free right now. Premium isn't on sale yet, so there's nothing to buy and no card to enter."));
+  const table = el("table", "plans-table");
+  const head = el("tr", "");
+  head.append(el("th", "", ""));
+  for (const id of ["free", "premium"]) {
+    const th = el("th", mine === id ? "is-mine" : "", plans[id].name);
+    th.scope = "col";
+    if (mine === id) th.append(el("span", "plans-mine", "Your plan"));
+    head.append(th);
+  }
+  const thead = el("thead", "");
+  thead.append(head);
+  const tbody = el("tbody", "");
+  const line = (label, a, b) => {
+    const tr = el("tr", "");
+    const th = el("th", "", label);
+    th.scope = "row";
+    tr.append(th, el("td", mine === "free" ? "is-mine" : "", a), el("td", mine === "premium" ? "is-mine" : "", b));
+    tbody.append(tr);
+  };
+  line("AI study sets and lessons", `${plans.free.sets} a day`, `${plans.premium.sets} a day`);
+  line("AI practice builds and marking", `${plans.free.practice} a day`, `${plans.premium.practice} a day`);
+  line("Questions to the AI teacher", `${plans.free.questions} a day`, `${plans.premium.questions} a day`);
+  line("Games, flashcards, quick practice, mock exams, Progress, classes", "Included", "Included");
+  line("Price", "Free", pricing?.onSale ? `$${pricing.monthlyUsd} a month` : `$${pricing.monthlyUsd} a month is being considered`);
+  table.append(thead, tbody);
+  body.append(table);
+  body.append(el("p", "muted small", mine === "premium" ? "A developer gave this account Premium to test it. Nothing was charged."
+    : "The limits above are the only difference today, and they're enforced on the server. Other Premium ideas aren't built, so they aren't listed."));
+}
+
 /* ---------- The sign-in popup ---------- */
 let emailMode = "login"; // login | signup | reset
 function field(labelText, input, hint) {
@@ -643,6 +718,7 @@ $("ob-form").addEventListener("submit", (e) => {
   }
   const first = !player.profile?.onboarded;
   commitOb({ onboarded: player.profile?.onboarded || Date.now() });
+  if (first) trackEvent("setup_done", { grade: player.profile.grade, subjects: myCourses().map((c) => c.name) });
   $("onboard").close();
   renderTests();
   if (first) { fx.play("win"); goPage("home"); }
@@ -751,6 +827,7 @@ function renderResults() {
       const read = readScore(marks.score.value, marks.total.value);
       if (typeof read === "string") { status.className = "status error"; status.textContent = read; return marks.score.focus(); }
       Object.assign(t, { result: { ...read, at: Date.now() }, updatedAt: Date.now() });
+      trackEvent("result_added");
       savePlayer(); fx.play("good"); renderTests();
     };
     save.addEventListener("click", run);
@@ -790,3 +867,4 @@ function afterBoot() {
   openOnboarding();
 }
 $("ob-later").addEventListener("click", () => { if (!player.profile?.onboarded) safeSet("cram-setup-later", String(Date.now())); });
+$("set-plans").addEventListener("click", () => { $("settings").close(); openSheet("plans"); });

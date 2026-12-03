@@ -197,6 +197,15 @@ Optional. Without it, everything still works on one device, and tests can be add
 Passwords are stored only as salted scrypt hashes. There is no email service, so a
 forgotten password is reset with the recovery code shown once at sign-up.
 
+**Developer dashboard.** `/admin.html` shows usage totals (no names, emails or study
+material). It only answers for a Google account with a verified address listed in
+`ADMIN_EMAILS` (comma-separated) in Vercel's Environment Variables. Email-and-password
+accounts never qualify, because their addresses aren't verified.
+
+**Plans.** `api/_plans.js` holds what Free and Premium include; the server reads it on
+every AI request. Nothing is for sale and there is no payment code. A developer can give
+an account Premium from the dashboard to test it.
+
 **Who can use what.** Visitors can look around and play the built-in example set. Making
 sets, the AI teacher, AI practice, mock exams, tests, classes and crews need an account,
 and the AI endpoints refuse requests without one. Set `REQUIRE_SIGN_IN=0` to turn this

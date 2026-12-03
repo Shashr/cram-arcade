@@ -404,6 +404,77 @@ await step("a signed-in student who hasn't set up is asked on their next visit, 
   await q.close();
 });
 
+await step("plans are shown as they are on the server, and nothing is for sale", async () => {
+  await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); goPage("home"); });
+  // Signed out: Settings still shows what the plans are.
+  await p.click("#open-settings");
+  await p.click("#set-plans");
+  await p.waitForSelector("#plans[open] .plans-table");
+  const text = await p.textContent("#plans-body");
+  check(text.includes("isn't on sale yet") && text.includes("5 a day") && text.includes("25 a day") && text.includes("$15 a month is being considered"), `plans screen: ${text.slice(0, 300)}`);
+  check(!(await p.$("#plans-body button, #plans-body a")), "there should be nothing to buy or click through to");
+  check(!(await p.$(".plans-mine")), "a visitor has no plan to highlight");
+  await p.click("#plans [data-close]");
+});
+
+await step("the developer dashboard shows totals to a developer and one sentence to everyone else", async () => {
+  // A student (signed in with email) opens the address directly.
+  await p.click("#open-account");
+  await p.fill("#auth-email", email);
+  await p.fill("#auth-password", password);
+  await p.click(".auth-go");
+  await p.waitForFunction(() => !document.documentElement.hasAttribute("data-visitor"), null, { timeout: 8000 });
+  check((await p.textContent("#open-plans")).includes("Free") && !(await p.$("#open-admin")), "a student should see their plan and no developer link");
+  await p.evaluate(() => { trackEvent("practice"); trackEvent("game_boss"); });
+  await p.waitForTimeout(600);
+  const s = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  s.on("pageerror", (e) => pageErrors.push(e.message));
+  const sessionToken = await p.evaluate(() => localStorage.getItem("cram-session"));
+  await s.addInitScript((t) => localStorage.setItem("cram-session", t), sessionToken);
+  await s.goto(stack.url + "/admin.html");
+  await s.waitForFunction(() => document.getElementById("admin-status").textContent.includes("for the developers"), null, { timeout: 8000 });
+  check(!(await s.isVisible("#admin-body")) && (await s.textContent("#ad-tiles")) === "", "a student must see no numbers on the developer page");
+  // Pretending in the browser changes nothing: the server still refuses.
+  await s.evaluate(() => { localStorage.setItem("cram-profile", JSON.stringify({ name: "Dev", email: "dev@gmail.com", provider: "google", verified: true })); document.getElementById("admin-body").hidden = false; });
+  await s.reload();
+  await s.waitForFunction(() => document.getElementById("admin-status").textContent.includes("for the developers"), null, { timeout: 8000 });
+  check(!(await s.isVisible("#admin-body")), "editing what the browser stores shouldn't open the developer page");
+  await s.close();
+  // The developer (fake Google account "dev").
+  const d = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  d.on("pageerror", (e) => pageErrors.push(e.message));
+  await d.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));
+  await d.route("**/accounts.google.com/**", (r) => r.abort());
+  await d.goto(stack.url);
+  await d.waitForFunction(() => document.documentElement.hasAttribute("data-visitor"));
+  await d.evaluate(async () => { await signIn({ action: "signin", credential: "good-dev" }); });
+  await d.click("#open-account");
+  check(await d.isVisible("#open-admin"), "a developer should get the link in their account");
+  await Promise.all([d.waitForNavigation(), d.click("#open-admin")]);
+  await d.waitForSelector("#admin-body:not([hidden]) .ad-tiles div", { timeout: 8000 });
+  const tiles = await d.$$eval(".ad-tiles div", (n) => Object.fromEntries(n.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent])));
+  check(Number(tiles.Accounts) >= 3 && Number(tiles["Active today"]) >= 2 && tiles["AI cost today"].startsWith("$"), `tiles: ${JSON.stringify(tiles)}`);
+  check((await d.$$("#ad-active .ad-line")).length === 1 && (await d.$$("#ad-mix .ad-line")).length === 2 && (await d.$$("#ad-mix .ad-legend li")).length === 2, "the charts didn't draw");
+  const used = await d.$$eval("#ad-features .ad-bar", (n) => Object.fromEntries(n.map((x) => [x.firstChild.textContent, Number(x.lastChild.textContent)])));
+  check(used["Practice sessions"] >= 1 && used["Boss battle"] >= 1 && used["AI study sets"] >= 1, `feature counts: ${JSON.stringify(used)}`);
+  const page = await d.textContent("#admin");
+  check(!page.includes(email) && !/Riley|example\.test/.test(page), "the dashboard must not show anyone's name or email");
+  await d.hover("#ad-mix .ad-hit");
+  check(await d.isVisible("#ad-mix .ad-tip") && (await d.textContent("#ad-mix .ad-tip")).includes("Game rounds"), "hovering the chart should read out the day");
+  // Give the student Premium, and their limits change.
+  await d.fill("#ad-email", email);
+  await d.click('#ad-plan button[type="submit"]');
+  await d.waitForFunction(() => /now on Premium/.test(document.getElementById("ad-plan-status").textContent), null, { timeout: 8000 });
+  await d.close();
+  await p.reload();
+  await p.waitForFunction(() => typeof account !== "undefined" && account.plan === "premium", null, { timeout: 8000 });
+  await p.waitForFunction(() => document.querySelector("#home-limit .ai-meter-num")?.textContent.includes("of 25"), null, { timeout: 8000 });
+  await p.click("#open-settings");
+  await p.click("#set-plans");
+  check((await p.textContent(".plans-mine")) === "Your plan" && (await p.textContent("#plans-body")).includes("Nothing was charged"), "the Plans screen should mark Premium as theirs and say nothing was charged");
+  await p.click("#plans [data-close]");
+});
+
 await step("phone size: the sign-in popup and setup screens fit, with nothing scrolling sideways", async () => {
   const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await m.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));

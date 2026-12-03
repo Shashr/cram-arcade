@@ -15,6 +15,7 @@
 // All counters use atomic increments (count first, then check, undo if over), so 100
 // requests sent at the same moment can't all slip through.
 import { db } from "./_db.js";
+import { PLANS } from "./_plans.js";
 
 const num = (name, fallback) => {
   const v = Number(process.env[name]);
@@ -95,13 +96,15 @@ export function clientIp(req) {
 // the account, so neither signing out nor signing in gives anyone extra sets:
 // - signed in: the account's 5 a day, and this device can't go past 5 either;
 // - guest: this device's 3 a day, which includes sets made here while signed in.
-export function whoIs(session, deviceId) {
+// `plan` is the account's plan as the server read it (see _plans.js): "free" or "premium".
+export function whoIs(session, deviceId, plan = "free") {
   const id = String(deviceId || "").replace(/[^a-zA-Z0-9-]/g, "").slice(0, 64);
   const device = `dev:${id || "none"}`;
   if (session?.sub) {
-    return { signedIn: true, limit: LIMITS.perAccount, counters: [[`acct:${session.sub}`, LIMITS.perAccount], [device, LIMITS.perAccount]] };
+    const tier = PLANS[plan] || PLANS.free;
+    return { signedIn: true, plan: PLANS[plan] ? plan : "free", limit: tier.sets, counters: [[`acct:${session.sub}`, tier.sets], [device, tier.sets]] };
   }
-  return { signedIn: false, limit: LIMITS.perGuest, counters: [[device, LIMITS.perGuest]] };
+  return { signedIn: false, plan: "free", limit: LIMITS.perGuest, counters: [[device, LIMITS.perGuest]] };
 }
 
 // The same person, counted against the lesson-question allowance instead of AI sets.
@@ -110,11 +113,11 @@ export function voiceWho(who) {
   return { ...who, limit: LIMITS.voicePerPerson, counters: who.counters.map(([key]) => [`v:${key}`, LIMITS.voicePerPerson]) };
 }
 export function practiceWho(who) {
-  const limit = who.signedIn ? LIMITS.practicePerAccount : LIMITS.practicePerGuest;
+  const limit = who.signedIn ? (PLANS[who.plan] || PLANS.free).practice : LIMITS.practicePerGuest;
   return { ...who, limit, counters: who.counters.map(([key]) => [`p:${key}`, limit]) };
 }
 export function questionsWho(who) {
-  const limit = who.signedIn ? LIMITS.questionsPerAccount : LIMITS.questionsPerGuest;
+  const limit = who.signedIn ? (PLANS[who.plan] || PLANS.free).questions : LIMITS.questionsPerGuest;
   return { ...who, limit, counters: who.counters.map(([key]) => [`q:${key}`, limit]) };
 }
 
@@ -123,7 +126,7 @@ export async function usageFor(who) {
   const counts = await db.hgetall(dayKey());
   // What's left is decided by whichever counter is closest to its limit.
   const left = Math.max(0, Math.min(...who.counters.map(([key, max]) => max - Number(counts[key] || 0))));
-  return { limit: who.limit, used: who.limit - Math.min(left, who.limit), left: Math.min(left, who.limit), signedIn: who.signedIn };
+  return { limit: who.limit, used: who.limit - Math.min(left, who.limit), left: Math.min(left, who.limit), signedIn: who.signedIn, plan: who.plan || "free" };
 }
 
 // Takes one set out of every limit and reserves its worst-case cost. Returns a ticket used

@@ -11,6 +11,8 @@
 import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
+import { planOf } from "./_plans.js";
+import { count, seen } from "./_analytics.js";
 import { LIMITS, AI_ENABLED, QUESTIONS, costMicro, originAllowed, clientIp, whoIs, questionsWho, usageFor, reserve, settle, chargeExtra } from "./_aiguard.js";
 import { fileBlocks, UserError, setsForMaterial, gradeLevel } from "./generate.js";
 
@@ -718,7 +720,7 @@ export default async function handler(req, res) {
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: "The server is missing its API key." });
 
   const session = readSession(req);
-  const who = whoIs(session, req.body?.device);
+  const who = whoIs(session, req.body?.device, await planOf(session));
   const ip = clientIp(req);
   const headers = { "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" };
   const action = req.body?.action;
@@ -748,6 +750,7 @@ export default async function handler(req, res) {
       }
     } catch (err) { console.error(err); }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
+    if (out.result) { count("ai_question"); seen(session?.sub); }
     const u = await usageFor(qWho).catch(() => null);
     if (!out.result) return res.status(502).json({ error: "The teacher couldn't answer that one. Try asking it a different way. (It didn't count.)" });
     return res.status(200).json({ steps: out.result, questionsLeft: u?.left ?? null });
@@ -791,6 +794,7 @@ export default async function handler(req, res) {
       }, "grade", parseGrade);
     } catch (err) { console.error(err); }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
+    if (out.result) { count("ai_question"); seen(session?.sub); }
     const u = await usageFor(qWho).catch(() => null);
     if (!out.result) return res.status(502).json({ error: "The teacher couldn't check that answer. Try again, or skip it. (It didn't count.)" });
     return res.status(200).json({ ...out.result, questionsLeft: u?.left ?? null });
@@ -851,6 +855,7 @@ export default async function handler(req, res) {
     console.error(err);
   }
   await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
+  if (out.result) { count("ai_lesson"); seen(session?.sub); }
   console.log("AI lesson", { ok: Boolean(out.result), provider, steps: out.result?.steps.length, cost_usd: out.spent / 1_000_000, files: blocks.length, signedIn: who.signedIn });
   const u = await usageFor(who).catch(() => null);
   if (!out.result) return res.status(502).json({ error: "Couldn't make a lesson from that. Try again, or reword it. (This one didn't count toward your limit.)", ...(u || {}) });

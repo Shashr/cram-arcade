@@ -1,0 +1,72 @@
+// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// The developers' side: usage totals, and giving an account a plan for testing.
+//
+//   POST { action: "event", name, grade?, subjects? }  (signed in)  -> { ok }   one usage count
+//   GET                                                (developer)  -> the report
+//   POST { action: "plan", email, plan }               (developer)  -> { ok }
+//
+// Who is a developer is decided here, on the server, every time: the signed-in account
+// must be a Google account whose address Google has verified, and that address must be in
+// the ADMIN_EMAILS setting. Email-and-password accounts never qualify, because nothing
+// proves who owns the address they were made with. Nothing in the page can grant this.
+import crypto from "node:crypto";
+import { db } from "./_db.js";
+import { cors } from "./_cors.js";
+import { readSession } from "./_session.js";
+import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
+import { PAGE_EVENTS, count, seen, countSetup, report } from "./_analytics.js";
+import { PLANS, PRICING, setPlan, planOf } from "./_plans.js";
+import { LIMITS } from "./_aiguard.js";
+
+const admins = () => String(process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+export async function isAdmin(session) {
+  if (!session?.sub || !admins().length) return false;
+  try {
+    if (Number(await db.get(`user:${session.sub}:ended`)) >= session.iat) return false; // signed out everywhere, or deleted
+    const profile = JSON.parse((await db.get(`user:${session.sub}:profile`)) || "null");
+    return Boolean(profile && profile.provider === "google" && profile.verified === true && admins().includes(String(profile.email || "").toLowerCase()));
+  } catch {
+    return false;
+  }
+}
+export const mailKey = (email) => `acctmail:${crypto.createHash("sha256").update(String(email).trim().toLowerCase()).digest("hex")}`;
+const toronto = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date());
+
+export default async function handler(req, res) {
+  if (cors(req, res)) return;
+  const session = readSession(req);
+  if (!session) return res.status(401).json({ error: "Sign in first." });
+
+  if (req.method === "POST" && req.body?.action === "event") {
+    if (await tooMany(req, "event", 240, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
+    const name = String(req.body.name || "");
+    if (!PAGE_EVENTS.includes(name)) return res.status(400).json({ error: "Unknown event." });
+    await Promise.all([count(name), seen(session.sub)]);
+    if (name === "setup_done") await countSetup(req.body.grade, req.body.subjects);
+    return res.status(200).json({ ok: true });
+  }
+
+  // Everything below is for developers only. The same answer whether or not the page exists
+  // for you, so it can't be used to find out who the developers are.
+  if (!(await isAdmin(session))) return res.status(403).json({ error: "This page is for the developers." });
+
+  if (req.method === "GET") {
+    const data = await report(30);
+    const [dayCost, monthCost] = await Promise.all([db.hgetall(`ai:${toronto()}`), db.hgetall(`aim:${toronto().slice(0, 7)}`)]);
+    return res.status(200).json({
+      ...data,
+      ai: { todayUsd: (Number(dayCost?.cost) || 0) / 1e6, monthUsd: (Number(monthCost?.cost) || 0) / 1e6, dailyBudgetUsd: LIMITS.dailyBudget, monthlyBudgetUsd: LIMITS.monthlyBudget },
+      plans: PLANS, pricing: PRICING,
+    });
+  }
+  if (req.method === "POST" && req.body?.action === "plan") {
+    if (await tooMany(req, "admin-plan", 60, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
+    const plan = String(req.body.plan || "");
+    if (!PLANS[plan]) return res.status(400).json({ error: "Pick Free or Premium." });
+    const sub = await db.get(mailKey(req.body.email));
+    if (!sub) return res.status(404).json({ error: "No account has signed in with that email since this was added. Ask them to sign in once, then try again." });
+    await setPlan(sub, plan, "developer");
+    return res.status(200).json({ ok: true, plan: await planOf({ sub }) });
+  }
+  return res.status(405).json({ error: "Use GET or POST." });
+}

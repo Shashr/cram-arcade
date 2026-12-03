@@ -83,6 +83,48 @@ try {
   check("a signed-in student can make an AI set", mine.status === 200 && mine.data.cards?.length > 0, JSON.stringify(mine.data).slice(0, 160));
   check("none of the refused requests reached the AI", stack.aiCalls.length === calls + 1, `${calls} -> ${stack.aiCalls.length}`);
 
+  // Plans: decided on the server. Everyone is Free; a developer can give an account Premium.
+  const usage = async (path, who) => (await api(`${path}?device=d-mine`, null, who)).data;
+  check("a new account is on the Free plan", (await account(null, session)).data.plan === "free" && (await usage("/api/generate", session)).limit === 5);
+  check("the account reply says nothing is on sale", (await account(null, session)).data.pricing?.onSale === false && (await account(null, session)).data.pricing?.monthlyUsd === 15);
+
+  // The developers' page: only a Google account with a verified, listed address gets in.
+  const dev = (await account({ action: "signin", credential: "good-dev" })).data;
+  const unverified = (await account({ action: "signin", credential: "good-devunverified" })).data;
+  const listed = (await account({ action: "signup", email: "owner@example.test", password: pass1, name: "Owner" })).data;
+  check("no sign-in, no developer page", (await api("/api/admin")).status === 401);
+  check("a student can't open the developer page", (await api("/api/admin", null, session)).status === 403 && (await account(null, session)).data.admin === false);
+  check("a listed address Google hasn't verified isn't enough", (await api("/api/admin", null, unverified.session)).status === 403 && unverified.admin === false);
+  check("an email-and-password account with a listed address isn't enough", (await api("/api/admin", null, listed.session)).status === 403 && listed.admin === false);
+  check("a made-up session can't open it", (await api("/api/admin", null, "abc.def")).status === 401);
+  check("a student can't give anyone a plan", (await api("/api/admin", { action: "plan", email, plan: "premium" }, session)).status === 403);
+  const first = await api("/api/admin", null, dev.session);
+  check("the developer account gets the report", first.status === 200 && dev.admin === true && Array.isArray(first.data.days) && first.data.days.length === 30, JSON.stringify(first.data).slice(0, 200));
+
+  // Usage counts.
+  check("an unknown event is refused", (await api("/api/admin", { action: "event", name: "anything" }, session)).status === 400);
+  check("events need a sign-in", (await api("/api/admin", { action: "event", name: "practice" })).status === 401);
+  await api("/api/admin", { action: "event", name: "practice" }, session);
+  await api("/api/admin", { action: "event", name: "game_boss" }, session);
+  await api("/api/admin", { action: "event", name: "game_boss" }, session);
+  await api("/api/admin", { action: "event", name: "setup_done", grade: "10", subjects: ["Biology", "Math", "Mr Patel's period 3 class"] }, session);
+  await api("/api/admin", { action: "event", name: "setup_done", grade: "<script>", subjects: "nope" }, session);
+  const rep = (await api("/api/admin", null, dev.session)).data;
+  const today = rep.days.at(-1);
+  check("the report counts what happened today", today.events.practice === 1 && today.events.game_boss === 2 && today.events.setup_done === 2 && today.events.ai_set === 1 && today.events.signup >= 3, JSON.stringify(today.events));
+  check("it counts different active accounts, not visits", rep.active.today >= 3 && rep.active.today <= 4 && rep.active.week === rep.active.today, JSON.stringify(rep.active));
+  check("grades and subjects are totals, and a typed-in subject becomes Other", rep.grades["10"] === 1 && Object.keys(rep.grades).length === 1 && rep.subjects.Biology === 1 && rep.subjects.Other === 1 && !JSON.stringify(rep.subjects).includes("Patel"), JSON.stringify([rep.grades, rep.subjects]));
+  check("the report holds no names, emails or account ids", !/@|Sam|Owner|em:|example\.test/.test(JSON.stringify(rep)), JSON.stringify(rep).slice(0, 300));
+  check("it shows AI spending against the budget", rep.ai.todayUsd > 0 && rep.ai.dailyBudgetUsd > 0, JSON.stringify(rep.ai));
+
+  check("a developer can give an account Premium", (await api("/api/admin", { action: "plan", email: email.toUpperCase(), plan: "premium" }, dev.session)).data.plan === "premium");
+  const up = await usage("/api/generate", session);
+  check("Premium raises the daily limits on the server", up.limit === 25 && up.plan === "premium" && (await usage("/api/practice", session)).limit === 60 && (await account(null, session)).data.plan === "premium", JSON.stringify(up));
+  check("an address nobody has signed in with is reported, not invented", (await api("/api/admin", { action: "plan", email: "ghost@example.test", plan: "premium" }, dev.session)).status === 404);
+  check("a made-up plan is refused", (await api("/api/admin", { action: "plan", email, plan: "gold" }, dev.session)).status === 400);
+  await api("/api/admin", { action: "plan", email, plan: "free" }, dev.session);
+  check("and back to Free", (await usage("/api/generate", session)).limit === 5);
+
   // Guessing is slowed per account, whatever network it comes from.
   let locked = 0;
   for (let i = 0; i < 12; i++) if ((await account({ action: "login", email, password: `guess-number-${i}` })).status === 429) locked++;

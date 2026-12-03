@@ -5,6 +5,8 @@ import { cors } from "./_cors.js";
 
 import { readSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
+import { planOf } from "./_plans.js";
+import { count, seen } from "./_analytics.js";
 import { LIMITS, AI_ENABLED, costMicro, originAllowed, clientIp, whoIs, usageFor, reserve, settle, chargeExtra } from "./_aiguard.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
@@ -228,7 +230,7 @@ const LIMIT_MESSAGES = {
 export default async function handler(req, res) {
   if (cors(req, res)) return;
   const session = readSession(req);
-  const who = whoIs(session, req.body?.device || req.query?.device);
+  const who = whoIs(session, req.body?.device || req.query?.device, await planOf(session));
   // Tell the page when it sent a sign-in that's no longer valid, so it can sign out cleanly
   // instead of looking signed in while being counted as a guest.
   const sessionValid = req.headers?.authorization ? Boolean(session) : null;
@@ -332,6 +334,7 @@ export default async function handler(req, res) {
     console.error(err);
   }
   await settle(r.ticket, spent, { gotSet: Boolean(set) });
+  if (set) { count("ai_set"); seen(session?.sub); }
   console.log("AI set", { ok: Boolean(set), cards: set?.cards.length, asked: size, cost_usd: spent / 1_000_000, files: blocks.length, signedIn: who.signedIn });
   const u = await usageFor(who).catch(() => null);
   if (!set) {

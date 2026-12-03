@@ -14,9 +14,10 @@ import classroom from "./api/classroom.js";
 import lesson from "./api/lesson.js";
 import voice from "./api/voice.js";
 import practice from "./api/practice.js";
+import admin from "./api/admin.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const apis = { "/api/generate": generate, "/api/crew": crew, "/api/account": account, "/api/config": config, "/api/classroom": classroom, "/api/lesson": lesson, "/api/voice": voice, "/api/practice": practice };
+const apis = { "/api/generate": generate, "/api/crew": crew, "/api/account": account, "/api/config": config, "/api/classroom": classroom, "/api/lesson": lesson, "/api/voice": voice, "/api/practice": practice, "/api/admin": admin };
 
 const types = {
   ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",

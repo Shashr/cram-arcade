@@ -728,6 +728,7 @@ $("own-form").addEventListener("submit", (e) => {
   const title = $("own-title").value.trim() || "My study set";
   const set = { title, cards, quiz: shuffle(cardQuestions(cards)).slice(0, 8) };
   saveSet(set, "own");
+  if (typeof trackEvent === "function") trackEvent("set_own");
   linkNewSet(set.title);
   loadSet(set, "own");
   showView("cards");
@@ -1403,7 +1404,9 @@ async function pushSync() {
 async function pullSync() {
   if (!safeGet(SESSION_KEY)) return;
   try {
-    const { data } = await accountApi();
+    const reply = await accountApi();
+    const { data } = reply;
+    if (typeof noteAccount === "function") noteAccount(reply);
     applyData(mergeData(localData(), data));
     await pushSync();
   } catch (err) {
@@ -1417,7 +1420,9 @@ async function pullSync() {
 async function signIn(payload, status = $("account-status")) {
   if (status) { status.className = "status"; status.textContent = payload.action === "signup" ? "Creating your account…" : "Signing in…"; }
   try {
-    const { session, profile, data, recoveryCode } = await accountApi(payload);
+    const reply = await accountApi(payload);
+    const { session, profile, data, recoveryCode } = reply;
+    if (typeof noteAccount === "function") noteAccount(reply);
     account.recoveryCode = recoveryCode || "";
     account.error = "";
     safeSet(SESSION_KEY, session);
@@ -1615,6 +1620,7 @@ async function renderAccount() {
     body.append(el("p", "muted small", "Signing out saves your progress to your account and clears it from this device."));
     row.append(sync, out);
     body.append(row);
+    if (typeof planRow === "function") body.append(planRow());
     if (account.profile.provider === "email" && typeof passwordBox === "function") body.append(passwordBox());
     body.append(deleteAccountBox());
     return;
@@ -1950,6 +1956,7 @@ function addTest(test) {
   player.tests ||= [];
   if (test.calendarId && player.tests.some((t) => t.calendarId === test.calendarId)) return;
   player.tests.push({ id: newPlayerId(), updatedAt: Date.now(), ...test });
+  if (typeof trackEvent === "function") trackEvent(test.result ? "result_added" : "test_added");
 }
 // Remembers that it was removed, so a copy on another device doesn't bring it back.
 function removeTest(id) {
@@ -3485,6 +3492,7 @@ function openSheet(id) {
   if (id === "crew") renderCrew(true);
   if (id === "account") renderAccount();
   if (id === "settings") renderSettings();
+  if (id === "plans" && typeof renderPlans === "function") renderPlans();
   if (id === "calendar") renderCalendar();
   if (id === "classroom") renderClassroom();
   if (sheet.showModal) sheet.showModal(); else sheet.setAttribute("open", "");

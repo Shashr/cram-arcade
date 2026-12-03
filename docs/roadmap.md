@@ -116,3 +116,16 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | Boss Battle: follows how you're doing | Done, within limits | Three levels of question: flashcard matches, the set's quiz questions, and reasoning questions if practice has already built some for the set. Two right in a row moves up, a miss moves down and gives 30% more time on the next two questions; three in a row trims the time by 15%. A set with only flashcards has one level, so only the timer adapts. |
 | Other question types in Boss Battle | Not built | Still multiple choice only. Typed and ordering questions would need a different pace of fight. |
 | Compared with competitors | Judgement, not measured | Blooket and Gimkit keep asking missed questions and Quizlet's games show the answer after a miss; this now does both. They have live multiplayer; this doesn't. |
+
+
+## Stage C: what the developers see, and plans
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Usage counts | Done | Daily totals of sign-ups, sign-ins, AI use (counted by the server) and lessons, sessions, exams, each game, tests and marks added, setups finished (reported by the page). Different active accounts per day, 7 and 30 days, stored as keyed hashes. Grade and subject tallies. No per-student data. |
+| Developer dashboard | Done, needs one setting | `/admin.html`. The server answers only for a Google account whose verified address is in `ADMIN_EMAILS`. That setting has to be added in Vercel before it works on the live site. |
+| Page-reported counts | Limit | A signed-in student could inflate them with a script. Rate-limited to 240 an hour per account. Good for trends, not for anything that matters. |
+| Counting started | Limit | Totals begin from the day this shipped. Accounts made before that aren't in "Accounts", and are never back-filled into the daily history. |
+| Plans | Done | Free and Premium differ only in daily AI limits (5/12/20 against 25/60/100 for sets, practice builds and teacher questions). Read on the server for every AI request. |
+| Payments | Not built, on purpose | No checkout, no card fields, no payment provider. Premium can only be given to an account by a developer, for testing. |
+| Premium features beyond limits | Not built | The Plans screen lists only what the code enforces. |
