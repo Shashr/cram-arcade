@@ -10,6 +10,15 @@
 //   POST { action: "save", data } (same header)          -> { ok, savedAt }
 //   POST { action: "delete" } (same header)              -> { ok }  deletes the account for good
 //
+// Email and password (no outside service needed):
+//   POST { action: "signup", email, password, name }     -> { session, profile, data, recoveryCode }
+//   POST { action: "login", email, password }            -> { session, profile, data }
+//   POST { action: "reset", email, recoveryCode, password } -> { session, profile, data, recoveryCode }
+//   POST { action: "password", current, password } (signed in) -> { ok }
+//   POST { action: "recovery", current } (signed in)           -> { recoveryCode }
+// Passwords are never stored: only a salted scrypt hash. There is no email service, so a
+// forgotten password is reset with the recovery code shown once at sign-up, not by email.
+//
 // Setup (see README): MICROSOFT_CLIENT_ID and/or GOOGLE_CLIENT_ID, and SESSION_SECRET =
 // any long random text. We only use the player's name and email.
 
@@ -17,6 +26,7 @@ import { db } from "./_db.js";
 import { cors } from "./_cors.js";
 import { SECRET, makeSession, readSession } from "./_session.js";
 import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
+import crypto from "node:crypto";
 
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const MS_CLIENT_ID = process.env.MICROSOFT_CLIENT_ID;
@@ -64,6 +74,38 @@ async function checkMicrosoftToken(accessToken) {
 }
 
 const userKey = (sub) => `user:${sub}`;
+
+/* ---------- Email and password ---------- */
+// The email itself is only kept in the profile. The lookup key is a hash of it, so the list of
+// keys in the database isn't a list of students' email addresses.
+const cleanEmail = (v) => String(v ?? "").trim().toLowerCase().slice(0, 120);
+const validEmail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(e);
+const emailKey = (email) => `emailacct:${crypto.createHash("sha256").update(email).digest("hex")}`;
+const WRONG = "That email and password don't match an account.";
+function hashSecret(secret, salt = crypto.randomBytes(16).toString("hex")) {
+  return { salt, hash: crypto.scryptSync(String(secret), salt, 64).toString("hex") };
+}
+function matches(secret, stored) {
+  if (!stored?.salt || !stored?.hash) return false;
+  const a = Buffer.from(hashSecret(secret, stored.salt).hash, "hex"), b = Buffer.from(stored.hash, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function passwordProblem(password, email) {
+  const p = String(password ?? "");
+  if (p.length < 8) return "Use a password of at least 8 characters.";
+  if (p.length > 200) return "That password is too long.";
+  if (p.toLowerCase() === email || p.toLowerCase() === email.split("@")[0]) return "Don't use your email as your password.";
+  if (/^(.)\1+$/.test(p) || ["password", "12345678", "123456789", "qwertyuiop", "password1"].includes(p.toLowerCase())) return "That password is too easy to guess.";
+  return "";
+}
+// Shown once. Letters and digits that can't be confused with each other, in four groups.
+function newRecoveryCode() {
+  const alphabet = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: 4 }, () => Array.from(crypto.randomBytes(4), (b) => alphabet[b % alphabet.length]).join("")).join("-");
+}
+const normalCode = (v) => String(v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+// Checked against when there's no such account, so a wrong email takes as long as a wrong password.
+const NOBODY = hashSecret(crypto.randomBytes(16).toString("hex"));
 // A sign-in made before the account was deleted no longer works.
 async function liveSession(req) {
   const session = readSession(req);
@@ -81,7 +123,6 @@ async function loadUser(sub) {
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;
-  if (!CLIENT_ID && !MS_CLIENT_ID) return res.status(503).json({ error: "Sign-in isn't set up on this site yet." });
   if (!SECRET) return res.status(500).json({ error: "The server is missing SESSION_SECRET." });
   try {
     if (req.method === "GET") {
@@ -112,6 +153,78 @@ export default async function handler(req, res) {
       return res.status(200).json({ session: makeSession(sub), profile, data });
     }
 
+    if (body.action === "signup") {
+      // A whole class can sign up from one school network, so this is roomy.
+      if (await tooMany(req, "signup", 80, 3600)) return res.status(429).json(SLOW_DOWN);
+      const email = cleanEmail(body.email);
+      const name = String(body.name ?? "").replace(/[<>]/g, "").trim().slice(0, 60);
+      if (!validEmail(email)) return res.status(400).json({ error: "That doesn't look like an email address." });
+      if (!name) return res.status(400).json({ error: "Add your first name." });
+      const problem = passwordProblem(body.password, email);
+      if (problem) return res.status(400).json({ error: problem });
+      if (await db.get(emailKey(email))) return res.status(409).json({ error: "There's already an account with that email. Sign in instead." });
+      const sub = `em:${crypto.randomBytes(12).toString("hex")}`;
+      const recoveryCode = newRecoveryCode();
+      await db.set(emailKey(email), JSON.stringify({ sub, pw: hashSecret(body.password), rec: hashSecret(normalCode(recoveryCode)), made: Date.now() }));
+      const profile = { name, email, picture: "", provider: "email" };
+      await db.set(`${userKey(sub)}:profile`, JSON.stringify(profile));
+      return res.status(200).json({ session: makeSession(sub), profile, data: null, recoveryCode });
+    }
+
+    if (body.action === "login" || body.action === "reset") {
+      const email = cleanEmail(body.email);
+      // Guessing is slowed two ways: per network, and per account whatever network it comes from.
+      if (await tooMany(req, "login", 150, 600)) return res.status(429).json(SLOW_DOWN);
+      if (await tooMany(req, "login-acct", 8, 900, `em:${emailKey(email)}`)) return res.status(429).json({ error: "Too many tries for that account. Wait 15 minutes and try again." });
+      const raw = validEmail(email) ? await db.get(emailKey(email)) : null;
+      let acct = null;
+      try { acct = raw ? JSON.parse(raw) : null; } catch { /* treated as no account */ }
+      if (body.action === "login") {
+        // The same work and the same message whether or not the account exists.
+        const ok = matches(body.password, acct?.pw || NOBODY);
+        if (!acct || !ok) return res.status(401).json({ error: WRONG });
+      } else {
+        const codeOk = matches(normalCode(body.recoveryCode), acct?.rec || NOBODY);
+        if (!acct || !codeOk) return res.status(401).json({ error: "That email and recovery code don't match an account." });
+        const problem = passwordProblem(body.password, email);
+        if (problem) return res.status(400).json({ error: problem });
+        // A used code is replaced, and every earlier sign-in on every device stops working.
+        const recoveryCode = newRecoveryCode();
+        acct = { ...acct, pw: hashSecret(body.password), rec: hashSecret(normalCode(recoveryCode)) };
+        await db.set(emailKey(email), JSON.stringify(acct));
+        await db.set(`${userKey(acct.sub)}:ended`, String(Date.now()));
+        await db.expire(`${userKey(acct.sub)}:ended`, 61 * 86400);
+        await new Promise((r) => setTimeout(r, 3)); // so the new sign-in below is later than the cut-off
+        const user = await loadUser(acct.sub);
+        return res.status(200).json({ session: makeSession(acct.sub), ...user, recoveryCode });
+      }
+      const user = await loadUser(acct.sub);
+      if (!user.profile) return res.status(401).json({ error: WRONG });
+      return res.status(200).json({ session: makeSession(acct.sub), ...user });
+    }
+
+    // Change the password, or swap the recovery code for a new one. Both need the current password.
+    if (body.action === "password" || body.action === "recovery") {
+      const session = await liveSession(req);
+      if (!session) return res.status(401).json({ error: "Please sign in again." });
+      if (await tooMany(req, "pw-change", 10, 900, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
+      const { profile } = await loadUser(session.sub);
+      if (profile?.provider !== "email") return res.status(400).json({ error: "This account signs in with Google or Microsoft, so it has no password here." });
+      const raw = await db.get(emailKey(profile.email));
+      const acct = raw ? JSON.parse(raw) : null;
+      // 403, not 401: the sign-in is fine, the password typed just now isn't.
+      if (!acct || acct.sub !== session.sub || !matches(body.current, acct.pw)) return res.status(403).json({ error: "Your current password isn't right." });
+      if (body.action === "recovery") {
+        const recoveryCode = newRecoveryCode();
+        await db.set(emailKey(profile.email), JSON.stringify({ ...acct, rec: hashSecret(normalCode(recoveryCode)) }));
+        return res.status(200).json({ recoveryCode });
+      }
+      const problem = passwordProblem(body.password, profile.email);
+      if (problem) return res.status(400).json({ error: problem });
+      await db.set(emailKey(profile.email), JSON.stringify({ ...acct, pw: hashSecret(body.password) }));
+      return res.status(200).json({ ok: true });
+    }
+
     if (body.action === "save") {
       const session = await liveSession(req);
       if (!session) return res.status(401).json({ error: "Please sign in again." });
@@ -132,6 +245,8 @@ export default async function handler(req, res) {
       // Removes the profile (name, email, picture) and everything synced to the account.
       // The AI usage counter for today stays until it expires on its own (within 3 days),
       // so deleting and signing up again can't be used to reset the daily AI limit.
+      const { profile: gone } = await loadUser(session.sub);
+      if (gone?.provider === "email" && gone.email) await db.del(emailKey(cleanEmail(gone.email)));
       await db.del(`${userKey(session.sub)}:profile`, `${userKey(session.sub)}:data`);
       return res.status(200).json({ ok: true });
     }

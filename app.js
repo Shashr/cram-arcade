@@ -1253,8 +1253,17 @@ function mergeData(local, cloud) {
   if (!cloud || !cloud.player) return local;
   const base = (cloud.player.earned || 0) >= (local.player.earned || 0) ? cloud.player : local.player;
   const other = base === cloud.player ? local.player : cloud.player;
-  const tests = [...(base.tests || [])];
-  for (const t of other.tests || []) if (!tests.some((x) => x.id === t.id)) tests.push(t);
+  // The same test on both sides: the copy changed most recently wins (so a result typed in on
+  // one device isn't lost to an older copy), and a test removed on either side stays removed.
+  const gone = new Set([...(base.testsGone || []), ...(other.testsGone || [])]);
+  const tests = (base.tests || []).filter((t) => !gone.has(t.id));
+  for (const t of other.tests || []) {
+    if (gone.has(t.id)) continue;
+    const at = tests.findIndex((x) => x.id === t.id);
+    if (at < 0) tests.push(t);
+    else if ((t.updatedAt || 0) > (tests[at].updatedAt || 0)) tests[at] = t;
+  }
+  const newer = (a, b) => (!a ? b : !b ? a : (b.updatedAt || 0) > (a.updatedAt || 0) ? b : a);
   const byCode = (a = [], b = []) => [...a, ...b.filter((x) => !a.some((y) => y.code === x.code))];
   const sessions = [...(base.sessions || [])];
   for (const t of other.sessions || []) {
@@ -1281,6 +1290,8 @@ function mergeData(local, cloud) {
       ...base,
       plates: [...new Set([...(base.plates || []), ...(other.plates || [])])],
       tests,
+      testsGone: [...gone].slice(-60),
+      profile: newer(base.profile, other.profile),
       sessions,
       classes: byCode(base.classes, other.classes),
       teaching: byCode(base.teaching, other.teaching),
@@ -1320,7 +1331,7 @@ async function accountApi(body) {
     ? await fetch(API + "/api/account", { method: "POST", headers, body: JSON.stringify(body) })
     : await fetch(API + "/api/account", { headers });
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && !String(body?.action || "").startsWith("signin")) signOut(true);
+  if (res.status === 401 && !["signin", "signin-microsoft", "signup", "login", "reset"].includes(body?.action)) signOut(true);
   if (!res.ok) throw new Error(data.error || "Couldn't reach your account.");
   return data;
 }
@@ -1361,12 +1372,15 @@ async function pullSync() {
   }
 }
 
-// payload is { action: "signin", credential } (Google) or { action: "signin-microsoft", accessToken }
-async function signIn(payload) {
-  const status = $("account-status");
-  if (status) { status.className = "status"; status.textContent = "Signing in…"; }
+// payload is { action: "signin", credential } (Google), { action: "signin-microsoft", accessToken },
+// or an email one: { action: "signup" | "login" | "reset", email, password, ... }.
+// Returns true when it worked.
+async function signIn(payload, status = $("account-status")) {
+  if (status) { status.className = "status"; status.textContent = payload.action === "signup" ? "Creating your account…" : "Signing in…"; }
   try {
-    const { session, profile, data } = await accountApi(payload);
+    const { session, profile, data, recoveryCode } = await accountApi(payload);
+    account.recoveryCode = recoveryCode || "";
+    account.error = "";
     safeSet(SESSION_KEY, session);
     safeSet("cram-profile", JSON.stringify(profile));
     account.profile = profile;
@@ -1377,9 +1391,12 @@ async function signIn(payload) {
     fx.play("win");
     renderAccountChip();
     renderAccount();
+    if (typeof afterSignIn === "function") afterSignIn();
+    return true;
   } catch (err) {
     if (status) { status.classList.add("error"); status.textContent = err.message; }
     fx.play("bad");
+    return false;
   }
 }
 // Signing out saves everything to the account first, then clears this device back to a
@@ -1488,7 +1505,7 @@ function renderAccountChip() {
   if (account.profile) {
     if (LOGOS[account.profile.provider]) chip.insertAdjacentHTML("beforeend", LOGOS[account.profile.provider]);
     chip.append(el("span", "", account.profile.name || "Account"));
-    chip.setAttribute("aria-label", `Your account: ${account.profile.name || ""}, signed in with ${account.profile.provider === "microsoft" ? "Microsoft" : "Google"}`);
+    chip.setAttribute("aria-label", `Your account: ${account.profile.name || ""}, signed in with ${{ microsoft: "Microsoft", google: "Google" }[account.profile.provider] || "email"}`);
   } else {
     chip.textContent = "Sign in";
     chip.removeAttribute("aria-label");
@@ -1511,7 +1528,12 @@ async function renderAccount() {
   const body = $("account-body");
   const config = await getConfig();
   body.innerHTML = "";
-  if (!config.googleClientId && !config.microsoftClientId) {
+  const signedIn = Boolean(account.profile && safeGet(SESSION_KEY));
+  $("account-title").textContent = signedIn ? "Your account" : "Sign in";
+  // "gate" is the popup a visitor gets for trying something that needs an account (school.js).
+  const gated = typeof gateFor === "string" && gateFor;
+  $("account").dataset.view = !signedIn ? (gated ? "gate" : "signin") : account.recoveryCode ? "code" : "account";
+  if (!config.googleClientId && !config.microsoftClientId && !config.emailSignIn) {
     body.append(el("p", "", "Sign-in isn't switched on for this site yet. Everything still works and saves on this device."));
     const preview = el("div", "signin-buttons");
     preview.append(brandButton("microsoft", false), brandButton("google", false));
@@ -1520,6 +1542,8 @@ async function renderAccount() {
     return;
   }
   if (account.profile && safeGet(SESSION_KEY)) {
+    // Straight after creating an account or resetting a password: the recovery code, once.
+    if (account.recoveryCode && typeof recoveryPanel === "function") { body.append(recoveryPanel()); return; }
     const who = el("div", "who");
     const avatar = el("span", "avatar", (account.profile.name || "?").slice(0, 1).toUpperCase());
     if (account.profile.picture) {
@@ -1533,7 +1557,7 @@ async function renderAccount() {
     const names = el("div");
     const via = el("span", "signed-via small");
     if (LOGOS[account.profile.provider]) via.insertAdjacentHTML("beforeend", LOGOS[account.profile.provider]);
-    via.append(account.profile.provider === "microsoft" ? "Signed in with Microsoft" : account.profile.provider === "google" ? "Signed in with Google" : "Signed in");
+    via.append(account.profile.provider === "microsoft" ? "Signed in with Microsoft" : account.profile.provider === "google" ? "Signed in with Google" : "Signed in with email");
     names.append(el("strong", "", account.profile.name || "Signed in"), el("span", "muted small", account.profile.email || ""), via);
     who.append(avatar, names);
     body.append(who);
@@ -1552,9 +1576,11 @@ async function renderAccount() {
     body.append(el("p", "muted small", "Signing out saves your progress to your account and clears it from this device."));
     row.append(sync, out);
     body.append(row);
+    if (account.profile.provider === "email" && typeof passwordBox === "function") body.append(passwordBox());
     body.append(deleteAccountBox());
     return;
   }
+  if (typeof renderSignedOut === "function") return renderSignedOut(body, config);
   if (NATIVE) {
     // Google doesn't allow its web sign-in inside apps; the app gets its own sign-in next.
     body.append(el("p", "", "Signing in from the Android app is coming in the next update. Until then, your tickets, study sets and crew are saved on this phone."));
@@ -1734,7 +1760,8 @@ function prettyDate(iso) {
 }
 function upcomingTests() {
   player.tests ||= [];
-  return player.tests.filter((t) => daysUntil(t.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
+  // Anything with a result has happened, even if it was today.
+  return player.tests.filter((t) => !t.result && daysUntil(t.date) >= 0).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 let linkingTestId = null; // the test waiting for its new study set
@@ -1781,6 +1808,7 @@ function studyPlanFile(test) {
 function renderTests() {
   const list = $("test-list");
   list.innerHTML = "";
+  if (typeof renderResults === "function") renderResults();
   const tests = upcomingTests();
   if (!tests.length) {
     list.append(el("p", "tests-none", "Nothing added yet. Add a test and Cram Arcade counts down and reminds you to study."));
@@ -1797,6 +1825,7 @@ function renderTests() {
     );
     const info = el("div", "test-info");
     info.append(el("h3", "test-name", test.name));
+    if (typeof assessmentTag === "function" && assessmentTag(test)) info.append(el("p", "test-kind", assessmentTag(test)));
     info.append(el("p", "muted small", `${prettyDate(test.date)}${test.source === "calendar" ? ", from Google Calendar" : test.source === "outlook" ? ", from Outlook" : ""}`));
     const linked = sets.find((s) => s.title === test.setTitle);
     const actions = el("div", "test-actions");
@@ -1867,8 +1896,7 @@ function renderTests() {
     remove.type = "button";
     remove.setAttribute("aria-label", `Remove ${test.name}`);
     remove.addEventListener("click", () => {
-      player.tests = player.tests.filter((t) => t.id !== test.id);
-      player.sessions = (player.sessions || []).filter((x) => x.testId !== test.id);
+      removeTest(test.id);
       savePlayer();
       renderTests();
       renderReminders();
@@ -1881,14 +1909,24 @@ function renderTests() {
 function addTest(test) {
   player.tests ||= [];
   if (test.calendarId && player.tests.some((t) => t.calendarId === test.calendarId)) return;
-  player.tests.push({ id: newPlayerId(), ...test });
+  player.tests.push({ id: newPlayerId(), updatedAt: Date.now(), ...test });
+}
+// Remembers that it was removed, so a copy on another device doesn't bring it back.
+function removeTest(id) {
+  player.tests = (player.tests || []).filter((t) => t.id !== id);
+  player.testsGone = [...(player.testsGone || []), id].slice(-60);
+  player.sessions = (player.sessions || []).filter((x) => x.testId !== id);
 }
 
 $("test-add-toggle").addEventListener("click", () => {
   const form = $("test-add");
   form.hidden = !form.hidden;
   $("test-add-toggle").setAttribute("aria-expanded", String(!form.hidden));
-  if (!form.hidden) { $("test-date").min = todayISO(); $("test-name").focus(); }
+  if (!form.hidden) {
+    $("test-date").min = todayISO();
+    if (typeof fillCourseSelect === "function") fillCourseSelect($("test-course"));
+    $("test-name").focus();
+  }
 });
 $("test-add").addEventListener("submit", (e) => {
   e.preventDefault();
@@ -1898,7 +1936,7 @@ $("test-add").addEventListener("submit", (e) => {
   status.className = "status error";
   if (!name) { status.textContent = "Give the test a name."; return; }
   if (!date || daysUntil(date) < 0) { status.textContent = "Pick a date from today on."; return; }
-  addTest({ name: name.slice(0, 80), date, source: "manual" });
+  addTest({ name: name.slice(0, 80), date, source: "manual", type: $("test-type").value || "test", course: $("test-course").value || "" });
   savePlayer();
   renderTests();
   $("test-name").value = "";
@@ -2471,8 +2509,7 @@ function renderCalDay() {
     del.type = "button";
     del.setAttribute("aria-label", `Remove ${t.name}`);
     del.addEventListener("click", () => {
-      player.tests = player.tests.filter((x) => x.id !== t.id);
-      player.sessions = (player.sessions || []).filter((x) => x.testId !== t.id);
+      removeTest(t.id);
       savePlayer(); renderCalendar(); renderTests(); renderReminders();
     });
     row.append(del);
@@ -2542,8 +2579,8 @@ getConfig().then((config) => {
   $("cal-connect").hidden = !config.googleClientId || NATIVE;
   $("cal-outlook").hidden = !config.microsoftClientId || NATIVE;
   finishMicrosoftLogin();
-  if (!config.googleClientId && !config.microsoftClientId) return;
-  pullSync().then(() => { renderAccountChip(); });
+  if (!config.googleClientId && !config.microsoftClientId && !config.emailSignIn) return;
+  pullSync().then(() => { renderAccountChip(); if (typeof afterBoot === "function") afterBoot(); });
 });
 $("cal-outlook").addEventListener("click", () => microsoftLogin("calendar"));
 
@@ -5157,7 +5194,7 @@ $("make-form").addEventListener("submit", async (e) => {
     const res = await fetch(API + "/api/generate", {
       method: "POST",
       headers: aiHeaders(true),
-      body: JSON.stringify({ text, device: DEVICE_ID, size: setSizePick(), files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+      body: JSON.stringify({ text, device: DEVICE_ID, size: setSizePick(), grade: player.profile?.grade || "", files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
     });
     const data = await res.json().catch(() => ({}));
     setAiLimit(data);
@@ -7338,7 +7375,7 @@ $("teach-btn").addEventListener("click", async () => {
   try {
     const res = await fetch(API + "/api/lesson", {
       method: "POST", headers: aiHeaders(true), signal: making.signal,
-      body: JSON.stringify({ action: "start", text, knows: $("learn-knows").value.trim(), prefs: lessonPrefs, device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+      body: JSON.stringify({ action: "start", text, knows: $("learn-knows").value.trim(), prefs: lessonPrefs, grade: player.profile?.grade || "", device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
     });
     const data = await res.json().catch(() => ({}));
     setAiLimit(data);

@@ -10,8 +10,9 @@
 //        Uses the separate daily question allowance, not AI sets.
 import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
+import { needsAccount } from "./_gate.js";
 import { LIMITS, AI_ENABLED, QUESTIONS, costMicro, originAllowed, clientIp, whoIs, questionsWho, usageFor, reserve, settle, chargeExtra } from "./_aiguard.js";
-import { fileBlocks, UserError, setsForMaterial } from "./generate.js";
+import { fileBlocks, UserError, setsForMaterial, gradeLevel } from "./generate.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5"; // quick answers to questions, and the backup for lessons
 // Lessons can be written by a stronger model by setting LESSON_MODEL (e.g. claude-sonnet-5-5).
@@ -315,7 +316,8 @@ export function cleanPrefs(raw) {
   return { level, style: [...new Set(style)] };
 }
 
-function lessonPrompt(text, fileCount, prefs = { level: "", style: [] }, knows = "") {
+function lessonPrompt(text, fileCount, prefs = { level: "", style: [] }, knows = "", grade = "") {
+  const year = gradeLevel(grade);
   const source = fileCount
     ? `The student attached ${fileCount === 1 ? "a file" : `${fileCount} files`} (notes, a handout, slides or photos)${text ? " and wrote the text below" : ""}.
 Teach the main ideas in the material. Use its facts, its wording and its examples.`
@@ -333,7 +335,7 @@ If what they wrote shows a misunderstanding, fix that first, gently, before anyt
   return `${TEACHER}
 
 ${source}
-${start}${[prefs.level && LEVELS[prefs.level], ...prefs.style.map((x) => STYLES[x])].filter(Boolean).map((x) => `${x}\n`).join("")}First write the plan, then make a lesson of 12-22 steps that teaches all of it, plus takeaways, flashcards and 4 multiple-choice questions.
+${start}${year ? `The student is in ${year}. Pitch the words, examples and maths at that level.\n` : ""}${[prefs.level && LEVELS[prefs.level], ...prefs.style.map((x) => STYLES[x])].filter(Boolean).map((x) => `${x}\n`).join("")}First write the plan, then make a lesson of 12-22 steps that teaches all of it, plus takeaways, flashcards and 4 multiple-choice questions.
 Group the steps into 3-6 sections and name each one on its first step (section). Start with a step that writes the
 title and says what they'll learn. This is a conversation, not a lecture: end EVERY teaching section (not the
 introduction, not the final summary) with a check on its last step, so the student explains the idea in their own
@@ -711,6 +713,7 @@ export default async function handler(req, res) {
   if (cors(req, res)) return;
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST." });
   if (!originAllowed(req)) return res.status(403).json({ error: "Lessons can only be started from Cram Arcade." });
+  if (needsAccount(req, res)) return;
   if (!AI_ENABLED) return res.status(503).json({ error: "AI lessons are paused right now." });
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: "The server is missing its API key." });
 
@@ -814,7 +817,7 @@ export default async function handler(req, res) {
   }
 
   const prefs = cleanPrefs(req.body?.prefs);
-  const messages = [{ role: "user", content: [...blocks, { type: "text", text: lessonPrompt(text, blocks.length, prefs, str(req.body?.knows, 600)) }] }];
+  const messages = [{ role: "user", content: [...blocks, { type: "text", text: lessonPrompt(text, blocks.length, prefs, str(req.body?.knows, 600), req.body?.grade) }] }];
   let out = { result: null, spent: 0 };
   let setsUsed = 1;
   let provider = "claude";

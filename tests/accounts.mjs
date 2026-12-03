@@ -1,0 +1,105 @@
+// Email and password accounts, and the sign-in wall on the AI endpoints, tested straight
+// against the server (no browser). Run with: node tests/accounts.mjs
+import { startStack } from "./stack.mjs";
+
+const stack = await startStack({ port: 3310, quiet: true, requireSignIn: true });
+const origin = stack.url;
+let failed = 0, n = 0;
+const check = (name, ok, extra = "") => { n++; if (!ok) failed++; console.log(`${ok ? "ok  " : "FAIL"} ${name}${ok || !extra ? "" : `  -> ${extra}`}`); };
+async function api(path, body, session) {
+  const headers = { "content-type": "application/json", origin };
+  if (session) headers.authorization = `Bearer ${session}`;
+  const res = await fetch(origin + path, body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers });
+  return { status: res.status, data: await res.json().catch(() => ({})) };
+}
+const account = (body, session) => api("/api/account", body, session);
+// Made up for this run. Nothing here is a real person's address or password.
+const email = `student${Date.now()}@example.test`;
+const pass1 = "plum-harbor-41", pass2 = "violet-engine-77", pass3 = "amber-lantern-12";
+
+try {
+  const config = (await api("/api/config")).data;
+  check("config says sign-in is required and email accounts are on", config.signInRequired === true && config.emailSignIn === true, JSON.stringify(config));
+
+  check("sign-up refuses a bad email", (await account({ action: "signup", email: "not-an-email", password: pass1, name: "Sam" })).status === 400);
+  check("sign-up refuses a short password", (await account({ action: "signup", email, password: "short", name: "Sam" })).status === 400);
+  check("sign-up refuses the email as the password", (await account({ action: "signup", email, password: email, name: "Sam" })).status === 400);
+  check("sign-up needs a name", (await account({ action: "signup", email, password: pass1, name: "  " })).status === 400);
+
+  const made = await account({ action: "signup", email: `  ${email.toUpperCase()} `, password: pass1, name: "Sam <b>" });
+  check("sign-up works and gives a session", made.status === 200 && made.data.session && made.data.profile?.provider === "email", JSON.stringify(made.data).slice(0, 200));
+  check("the name is cleaned and the email is lower-cased", made.data.profile?.name === "Sam b" && made.data.profile?.email === email, JSON.stringify(made.data.profile));
+  check("a recovery code comes back once, in four groups", /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/.test(made.data.recoveryCode || ""), made.data.recoveryCode);
+  check("the reply never includes the password or a hash", !JSON.stringify(made.data).includes(pass1) && !/hash|salt/.test(JSON.stringify(made.data)));
+  let session = made.data.session;
+  const code1 = made.data.recoveryCode;
+
+  check("the same email can't sign up twice", (await account({ action: "signup", email, password: pass2, name: "Other" })).status === 409);
+
+  const me = await account(null, session);
+  check("the session opens the account", me.status === 200 && me.data.profile?.email === email);
+
+  const saved = await account({ action: "save", data: { player: { name: "Sam", profile: { grade: "10" } }, sets: [] } }, session);
+  check("progress saves to the account", saved.status === 200, JSON.stringify(saved.data));
+
+  const wrong = await account({ action: "login", email, password: "not-the-password" });
+  const nobody = await account({ action: "login", email: "nobody@example.test", password: pass1 });
+  check("a wrong password and an unknown email get the same answer", wrong.status === 401 && nobody.status === 401 && wrong.data.error === nobody.data.error, `${wrong.data.error} / ${nobody.data.error}`);
+
+  const back = await account({ action: "login", email, password: pass1 });
+  check("signing in with the right password brings the saved progress back", back.status === 200 && back.data.data?.player?.profile?.grade === "10" && !back.data.recoveryCode, JSON.stringify(back.data).slice(0, 200));
+
+  check("changing the password needs the current one", (await account({ action: "password", current: "wrong-one-here", password: pass2 }, session)).status === 403);
+  check("a new recovery code needs the current password", (await account({ action: "recovery", current: "wrong-one-here" }, session)).status === 403);
+  check("changing the password needs to be signed in", (await account({ action: "password", current: pass1, password: pass2 })).status === 401);
+  check("changing the password works", (await account({ action: "password", current: pass1, password: pass2 }, session)).status === 200);
+  check("the old password stops working", (await account({ action: "login", email, password: pass1 })).status === 401);
+  check("the new password works", (await account({ action: "login", email, password: pass2 })).status === 200);
+
+  const swapped = await account({ action: "recovery", current: pass2 }, session);
+  check("a new recovery code replaces the old one", swapped.status === 200 && /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/.test(swapped.data.recoveryCode || "") && swapped.data.recoveryCode !== code1);
+  check("the replaced recovery code no longer works", (await account({ action: "reset", email, recoveryCode: code1, password: pass3 })).status === 401);
+  const code2 = swapped.data.recoveryCode;
+  check("a reset with the wrong recovery code is refused", (await account({ action: "reset", email, recoveryCode: "AAAA-BBBB-CCCC-DDDD", password: pass3 })).status === 401);
+  const reset = await account({ action: "reset", email, recoveryCode: code2.toLowerCase().replace(/-/g, " "), password: pass3 });
+  check("a reset with the right code works however it's typed, and gives a new code", reset.status === 200 && reset.data.session && reset.data.recoveryCode && reset.data.recoveryCode !== code2, JSON.stringify(reset.data).slice(0, 160));
+  check("the reset signs out every earlier session", (await account(null, session)).status === 401);
+  check("the new session works and still has the progress", (await account(null, reset.data.session)).data.data?.player?.profile?.grade === "10");
+  check("a used recovery code can't be used again", (await account({ action: "reset", email, recoveryCode: code2, password: pass1 })).status === 401);
+  session = reset.data.session;
+
+  // The sign-in wall on the AI endpoints.
+  const guestSet = await api("/api/generate", { text: "cells", device: "d-guest" });
+  check("a visitor can't make an AI set", guestSet.status === 401 && guestSet.data.signIn === true, JSON.stringify(guestSet.data));
+  const guestLesson = await api("/api/lesson", { action: "start", text: "cells", device: "d-guest" });
+  check("a visitor can't start an AI lesson", guestLesson.status === 401 && guestLesson.data.signIn === true);
+  const guestPractice = await api("/api/practice", { action: "build", device: "d-guest" });
+  check("a visitor can't build AI practice", guestPractice.status === 401 && guestPractice.data.signIn === true);
+  const guestVoice = await api("/api/voice", { text: "hello", device: "d-guest" });
+  check("a visitor can't use the paid voice", guestVoice.status === 401);
+  check("a made-up session doesn't get through", (await api("/api/generate", { text: "cells", device: "d-guest" }, "abc.def")).status === 401);
+  const calls = stack.aiCalls.length;
+  const mine = await api("/api/generate", { text: "cells", device: "d-mine" }, session);
+  check("a signed-in student can make an AI set", mine.status === 200 && mine.data.cards?.length > 0, JSON.stringify(mine.data).slice(0, 160));
+  check("none of the refused requests reached the AI", stack.aiCalls.length === calls + 1, `${calls} -> ${stack.aiCalls.length}`);
+
+  // Guessing is slowed per account, whatever network it comes from.
+  let locked = 0;
+  for (let i = 0; i < 12; i++) if ((await account({ action: "login", email, password: `guess-number-${i}` })).status === 429) locked++;
+  check("repeated wrong guesses lock that account for a while", locked >= 3, `locked ${locked} of 12`);
+  check("even the right password waits out the lock", (await account({ action: "login", email, password: pass3 })).status === 429);
+
+  const gone = await account({ action: "delete" }, session);
+  check("deleting the account works", gone.status === 200, JSON.stringify(gone.data));
+  const other = `fresh${Date.now()}@example.test`;
+  const again = await account({ action: "signup", email, password: pass1, name: "Sam" });
+  check("after deleting, the email is free to use again", again.status === 200, JSON.stringify(again.data).slice(0, 120));
+  check("and it starts empty", again.data.data === null);
+  void other;
+} catch (err) {
+  failed++;
+  console.log("FAIL crashed:", err.stack || err.message);
+}
+stack.stop();
+console.log(`\n${n - failed} of ${n} account checks passed.`);
+process.exit(failed ? 1 : 0);

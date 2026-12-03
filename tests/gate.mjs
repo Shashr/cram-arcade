@@ -1,0 +1,400 @@
+// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// The sign-in wall, email accounts, setting up and real results, in a real (headless) browser
+// with sign-in required, the way the live site runs. Run with: node tests/gate.mjs
+import { chromium } from "playwright";
+import { startStack } from "./stack.mjs";
+
+const stack = await startStack({ port: 3312, quiet: true, requireSignIn: true });
+const browser = await chromium.launch();
+let failed = 0;
+const pageErrors = [];
+async function newPage(width = 1200, height = 900) {
+  const page = await browser.newPage({ viewport: { width, height } });
+  await page.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));
+  page.on("pageerror", (e) => pageErrors.push(e.message));
+  page.on("console", (m) => { if (/Content Security Policy|Refused to/.test(m.text())) pageErrors.push(m.text()); });
+  await page.route("**/accounts.google.com/**", (r) => r.abort());
+  await page.goto(stack.url);
+  await page.waitForFunction(() => document.documentElement.hasAttribute("data-visitor"), null, { timeout: 5000 });
+  return page;
+}
+let p = await newPage();
+async function step(name, fn) {
+  try { const note = await fn(); console.log(`PASS  ${name}${note ? `  (${note})` : ""}`); }
+  catch (e) {
+    failed++;
+    console.log(`FAIL  ${name}\n      ${String(e.message || e).split("\n")[0]}`);
+    if (process.env.DEBUG) {
+      console.log(String(e.stack).split("\n").filter((l) => l.includes("gate.mjs")).slice(0, 2).join("\n"));
+      console.log(await p.evaluate(() => JSON.stringify({ page: document.body.dataset.page, dialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id), status: [...document.querySelectorAll(".status")].map((x) => x.textContent).filter(Boolean).slice(0, 4) })).catch(() => ""));
+    }
+  }
+}
+const check = (ok, msg) => { if (!ok) throw new Error(msg); };
+const gateText = async () => (await p.isVisible("#account[open] #gate-why")) ? p.textContent("#gate-why") : "";
+const closeGate = async () => { await p.click("#account [data-close]"); await p.waitForSelector("#account", { state: "hidden" }); };
+// Made up for this run: not a real person's address or password.
+const email = `tester${Date.now()}@example.test`;
+const password = "maple-rocket-58", password2 = "copper-island-93";
+let recoveryCode = "";
+const inDays = (n) => { const d = new Date(Date.now() + n * 86400000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+await step("a visitor sees a line about signing in instead of the AI counter", async () => {
+  check(await p.isVisible("#create-hero .guest-only"), "no note for visitors on Home");
+  check(!(await p.isVisible("#home-limit")), "the AI counter should be hidden for visitors");
+  check((await p.textContent("#open-account")).trim() === "Sign in", "the header should offer Sign in");
+});
+
+await step("a visitor can play the example set: quick practice, flashcards and the quiz, with no AI", async () => {
+  const calls = stack.aiCalls.length;
+  await p.click("#try-example");
+  check(await p.evaluate(() => document.body.dataset.page === "practice"), "the example link should go to Practice");
+  await p.click("#quick-start");
+  await p.waitForSelector("#session[open] .q-card", { timeout: 8000 });
+  await p.waitForTimeout(1200); // long enough for a background AI request to have gone out, if one were made
+  await p.click("#session-close");
+  if (await p.isVisible("#session-ask[open]")) await p.click("#session-ask-yes");
+  await p.waitForSelector("#session", { state: "hidden" });
+  await p.evaluate(() => { goStudy("cards"); });
+  await p.click("#flashcard");
+  await p.click("#tab-quiz");
+  await p.waitForSelector(".quiz-option, .option, #quiz button", { timeout: 5000 });
+  check(!(await p.isVisible("#account[open]")), "playing the example shouldn't ask a visitor to sign in");
+  check(stack.aiCalls.length === calls, "playing the example as a visitor shouldn't use the AI");
+});
+
+await step("a visitor who tries to create, learn, build practice, sit an exam, add a test or join a class gets the sign-in popup", async () => {
+  const calls = stack.aiCalls.length;
+  await p.evaluate(() => goPage("home"));
+  await p.click("#home-topic");
+  check((await gateText()) === "You need to sign in to create study sets.", `Home topic box: "${await gateText()}"`);
+  check((await p.textContent("#account-title")) === "Sign in", "the popup should be titled Sign in");
+  check(await p.isVisible("#email-form"), "the popup should offer email sign-in");
+  await closeGate();
+  await p.fill("#home-topic", "photosynthesis").catch(() => {});
+  await p.evaluate(() => { document.getElementById("home-topic").value = "photosynthesis"; document.getElementById("home-create-form").requestSubmit(); });
+  check((await gateText()).includes("create study sets"), "submitting the Home form from the keyboard should also ask");
+  await closeGate();
+  await p.evaluate(() => goPage("create"));
+  await p.click("#make-btn");
+  check((await gateText()).includes("create study sets"), `Create button: "${await gateText()}"`);
+  await closeGate();
+  await p.click('.mode-switch [data-mode="own"]');
+  await p.click("#own-title");
+  check((await gateText()).includes("create study sets"), "typing your own set should ask too");
+  await closeGate();
+  await p.evaluate(() => goPage("learn"));
+  await p.click("#teach-btn");
+  check((await gateText()) === "You need to sign in to learn with the AI teacher.", `Teach button: "${await gateText()}"`);
+  await closeGate();
+  await p.evaluate(() => goPage("practice"));
+  await p.click("#mode-custom");
+  check((await gateText()).includes("build your own practice"), `Custom practice: "${await gateText()}"`);
+  await closeGate();
+  await p.evaluate(() => goPage("assess"));
+  await p.click("#eb-start");
+  check((await gateText()).includes("sit a mock exam"), `Mock exam: "${await gateText()}"`);
+  await closeGate();
+  await p.evaluate(() => goPage("home"));
+  await p.click("#test-add-toggle");
+  check((await gateText()).includes("track your tests"), `Add a test: "${await gateText()}"`);
+  check(!(await p.isVisible("#test-add")), "the add-a-test form shouldn't open for a visitor");
+  await closeGate();
+  await p.click("#open-class");
+  check((await gateText()).includes("class") && !(await p.isVisible("#classroom[open]")), "Class should ask to sign in");
+  // The way out for someone just looking.
+  await p.click(".signin-look .link-btn");
+  check(!(await p.isVisible("#account[open]")) && await p.evaluate(() => document.body.dataset.page === "practice"), "the example link in the popup should close it and open Practice");
+  check(stack.aiCalls.length === calls, "none of that should have reached the AI");
+  check(!(await p.isVisible("#results")), "visitors shouldn't see an empty results block");
+});
+
+await step("creating an account with email: mistakes are explained, then a recovery code is shown once", async () => {
+  await p.evaluate(() => goPage("home"));
+  await p.click("#home-topic");
+  await p.click('[data-auth-mode="signup"]');
+  await p.click(".auth-go");
+  check((await p.textContent("#account-status")).includes("first name"), "an empty form should ask for a name first");
+  await p.fill("#auth-name", "Riley");
+  await p.fill("#auth-email", "not-an-email");
+  await p.click(".auth-go");
+  check((await p.textContent("#account-status")).includes("email address"), "a bad email should be explained");
+  await p.fill("#auth-email", email);
+  await p.fill("#auth-password", "short");
+  await p.click(".auth-go");
+  check((await p.textContent("#account-status")).includes("8 characters"), "a short password should be explained");
+  check(await p.getAttribute("#auth-password", "type") === "password", "the password should be hidden by default");
+  await p.click(".pw-show");
+  check(await p.getAttribute("#auth-password", "type") === "text", "Show should reveal the password");
+  await p.fill("#auth-password", password);
+  await p.click(".auth-go");
+  await p.waitForSelector("#recovery-code", { timeout: 8000 });
+  recoveryCode = (await p.textContent("#recovery-code")).trim();
+  check(/^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/.test(recoveryCode), `odd recovery code: ${recoveryCode}`);
+  check(!(await p.evaluate(() => document.documentElement.hasAttribute("data-visitor"))), "should no longer count as a visitor");
+  // A background sync mustn't wipe the code off the screen before it's been saved.
+  await p.waitForTimeout(2200);
+  check(await p.isVisible("#recovery-code"), "the recovery code disappeared before it was acknowledged");
+  check(!(await p.evaluate(() => JSON.stringify(localStorage).includes("maple-rocket"))), "the password must never be stored in the browser");
+  await p.click("#recovery-done");
+  await p.waitForSelector("#onboard[open]", { timeout: 5000 });
+  check(!(await p.isVisible("#account[open]")), "the sign-in popup should close once the account is made");
+});
+
+await step("setting up: grade, subjects, focus, what's coming up and a recent result", async () => {
+  check((await p.textContent(".ob-count")) === "Step 1 of 5", "should start on step 1");
+  await p.click("#ob-next");
+  check((await p.textContent("#ob-status")).includes("grade"), "grade should be required");
+  await p.click('[data-grade="10"]');
+  check(await p.getAttribute('[data-grade="10"]', "aria-checked") === "true", "the grade isn't marked as picked");
+  await p.click("#ob-next");
+  check((await p.textContent("#ob-title")).includes("subjects"), "step 2 should be subjects");
+  await p.click("#ob-next");
+  check((await p.textContent("#ob-status")).includes("at least one"), "a subject should be required");
+  await p.click('[data-course="Biology"]');
+  await p.click('[data-course="Math"]');
+  await p.fill("#ob-course-name", "AP World History");
+  await p.press("#ob-course-name", "Enter");
+  check(await p.isVisible("#onboard[open]"), "Enter in the subject box shouldn't submit the step");
+  check(await p.getAttribute('[data-course="AP World History"]', "aria-pressed") === "true", "the typed subject wasn't added");
+  await p.fill("#ob-course-name", "biology");
+  await p.click("#ob-course-add");
+  check((await p.textContent("#ob-status")).includes("already"), "a duplicate subject should be refused");
+  await p.click("#ob-back");
+  check(await p.getAttribute('[data-grade="10"]', "aria-checked") === "true", "going back lost the grade");
+  await p.click("#ob-next");
+  check(await p.getAttribute('[data-course="Math"]', "aria-pressed") === "true", "going back lost the subjects");
+  await p.click("#ob-next");
+  const bio = await p.evaluate(() => player.profile.courses.find((c) => c.name === "Biology").id);
+  await p.click(`[data-hard="${bio}"]`);
+  await p.click('[data-goal="grades"]');
+  await p.fill("#ob-target", "850");
+  await p.click("#ob-next");
+  check((await p.textContent("#ob-status")).includes("between 1 and 100"), "an impossible target should be refused");
+  await p.fill("#ob-target", "85");
+  await p.click("#ob-next");
+  await p.click("#ob-test-add");
+  check((await p.textContent("#ob-status")).includes("name"), "an upcoming test needs a name");
+  await p.fill("#ob-test-name", "Cells quiz");
+  await p.selectOption("#ob-test-type", "quiz");
+  await p.selectOption("#ob-test-course", bio);
+  await p.fill("#ob-test-date", inDays(5));
+  await p.click("#ob-test-add");
+  check((await p.textContent(".ob-list")).includes("Cells quiz") && (await p.textContent(".ob-list")).includes("Quiz in Biology"), "the upcoming quiz isn't listed");
+  await p.click("#ob-next");
+  await p.click("#ob-result-add");
+  check((await p.textContent("#ob-status")).includes("mark"), "a result needs a mark");
+  await p.selectOption("#ob-result-course", bio);
+  await p.fill("#ob-result-score", "60");
+  await p.fill("#ob-result-total", "50");
+  await p.click("#ob-result-add");
+  check((await p.textContent("#ob-status")).includes("more than the total"), "a mark above the total should be refused");
+  await p.fill("#ob-result-score", "42");
+  await p.click("#ob-result-add");
+  check((await p.textContent(".ob-list")).includes("84%"), "42 out of 50 should show as 84%");
+  check((await p.textContent("#ob-next")) === "Finish", "the last step's button should say Finish");
+  await p.click("#ob-next");
+  await p.waitForSelector("#onboard", { state: "hidden" });
+  const profile = await p.evaluate(() => player.profile);
+  check(profile.grade === "10" && profile.courses.length === 3 && profile.hard.length === 1 && profile.goals[0] === "grades" && profile.target === 85 && profile.onboarded > 0, `profile not saved: ${JSON.stringify(profile)}`);
+  check(await p.evaluate(() => document.body.dataset.page === "home") && !(await p.$("#setup-nudge")), "should land on Home with no reminder to set up");
+  check((await p.textContent("#test-list")).includes("Cells quiz") && (await p.textContent("#test-list .test-kind")) === "Quiz in Biology", `the quiz isn't on Home with its type and subject: ${(await p.textContent("#test-list")).slice(0, 200)}`);
+  check((await p.textContent("#result-list")).includes("84%") && (await p.textContent("#result-list")).includes("42 / 50"), "the result isn't on Home");
+  check((await p.textContent(".results-note")).includes("not official"), "results should say they're self-reported");
+});
+
+await step("signed in: creating works and the AI is told the student's grade", async () => {
+  const calls = stack.aiCalls.length;
+  check(await p.isVisible("#home-limit") && !(await p.isVisible("#create-hero .guest-only")), "the AI counter should be back once signed in");
+  await p.fill("#home-topic", "cell biology");
+  await p.click("#home-create");
+  await p.waitForFunction(() => document.body.dataset.page === "study", null, { timeout: 15000 });
+  const made = stack.aiCalls.slice(calls).filter((c) => !c.url.includes("count_tokens"));
+  check(made.length === 1 && made[0].grade === "grade 10 (high school)", `the grade wasn't passed on: ${JSON.stringify(made)}`);
+});
+
+await step("a test whose date has passed asks how it went, and the answer becomes a result", async () => {
+  await p.evaluate((dates) => {
+    addTest({ name: "Algebra unit test", date: dates[0], source: "manual", type: "test", course: player.profile.courses.find((c) => c.name === "Math").id });
+    addTest({ name: "Essay draft", date: dates[1], source: "manual", type: "assignment", course: "" });
+    savePlayer(); goPage("home"); renderTests();
+  }, [inDays(-1), inDays(-2)]);
+  check((await p.$$(".due-card")).length === 2, "both past tests should ask how they went");
+  const first = p.locator(".due-card", { hasText: "Algebra unit test" });
+  await first.locator("button", { hasText: "Save" }).click();
+  check((await first.locator(".status").textContent()).includes("mark"), "saving with no mark should explain");
+  await first.locator('input[aria-label="Your mark"]').fill("18");
+  await first.locator('input[aria-label="Out of"]').fill("20");
+  await first.locator("button", { hasText: "Save" }).click();
+  await p.waitForFunction(() => document.querySelectorAll(".due-card").length === 1);
+  check((await p.textContent("#result-list")).includes("90%") && (await p.textContent("#result-list")).includes("Test in Math"), "the saved result isn't listed");
+  await p.locator(".due-card", { hasText: "Essay draft" }).locator("button", { hasText: "No mark" }).click();
+  await p.waitForFunction(() => document.querySelectorAll(".due-card").length === 0);
+  check(!(await p.textContent("#result-list")).includes("Essay"), "a skipped one shouldn't become a result");
+  // Add one directly, then remove it.
+  await p.click("#result-add-toggle");
+  await p.fill("#home-result-name", "Vocab quiz");
+  await p.fill("#home-result-score", "7.5");
+  await p.fill("#home-result-total", "10");
+  await p.click("#home-result-add");
+  check((await p.textContent("#result-list")).includes("Vocab quiz") && (await p.textContent("#result-list")).includes("75%"), "a result added directly isn't listed");
+  await p.click('#result-list [aria-label="Remove the result for Vocab quiz"]');
+  check(!(await p.textContent("#result-list")).includes("Vocab quiz"), "the result wasn't removed");
+  check(await p.evaluate(() => player.testsGone.length === 1), "a removed result should be remembered so sync doesn't bring it back");
+});
+
+await step("Settings opens the same screens to change grade and subjects later", async () => {
+  await p.click("#open-settings");
+  check((await p.textContent("#set-school-hint")) === "Grade 10, 3 subjects", `summary: ${await p.textContent("#set-school-hint")}`);
+  await p.click("#set-school");
+  await p.waitForSelector("#onboard[open]");
+  check((await p.textContent("#ob-later")) === "Close", "editing should offer Close, not Finish later");
+  await p.click('[data-grade="11"]');
+  await p.click("#ob-next");
+  await p.click("#ob-later");
+  check(await p.evaluate(() => player.profile.grade === "11" && player.profile.courses.length === 3), "the change of grade wasn't saved");
+});
+
+await step("the account shows it's an email account, with a way to change the password", async () => {
+  await p.waitForTimeout(1800); // let the profile sync
+  await p.click("#open-account");
+  check((await p.textContent("#account-body")).includes("Signed in with email") && (await p.textContent("#account-body")).includes(email), "the account sheet doesn't show the email account");
+  await p.click(".pw-change summary");
+  await p.fill("#pw-current", "not-my-password");
+  await p.fill("#pw-new", password2);
+  await p.click('.pw-change button[type="submit"]');
+  await p.waitForFunction(() => /isn't right/.test(document.querySelector(".pw-change .status").textContent), null, { timeout: 5000 });
+  check(await p.evaluate(() => Boolean(localStorage.getItem("cram-session"))), "a wrong current password shouldn't sign you out");
+  await p.fill("#pw-current", password);
+  await p.click('.pw-change button[type="submit"]');
+  await p.waitForFunction(() => /Password changed/.test(document.querySelector(".pw-change .status").textContent), null, { timeout: 5000 });
+});
+
+await step("signing out and back in with email brings everything back, without setting up again", async () => {
+  await Promise.all([p.waitForNavigation(), p.click("#account-body .btn-quiet")]);
+  await p.waitForFunction(() => document.documentElement.hasAttribute("data-visitor"), null, { timeout: 5000 });
+  check(await p.evaluate(() => !player.profile && !(player.tests || []).length), "signing out should clear this device");
+  await p.click("#open-account");
+  check(!(await p.$("#gate-why")), "opening Sign in from the header shouldn't say you tried to do something");
+  await p.fill("#auth-email", email);
+  await p.fill("#auth-password", password);
+  await p.click(".auth-go");
+  await p.waitForFunction(() => /don't match/.test(document.getElementById("account-status")?.textContent || ""), null, { timeout: 5000 });
+  check(await p.evaluate(() => document.documentElement.hasAttribute("data-visitor")), "the old password shouldn't sign in");
+  await p.fill("#auth-password", password2);
+  await p.click(".auth-go");
+  await p.waitForFunction(() => !document.documentElement.hasAttribute("data-visitor"), null, { timeout: 8000 });
+  check(await p.evaluate(() => player.profile?.grade === "11" && player.tests.some((t) => t.name === "Cells quiz") && player.tests.some((t) => t.result?.pct === 90)), "grade, tests and results didn't come back");
+  check(!(await p.isVisible("#onboard[open]")) && !(await p.$("#recovery-code")), "signing in again shouldn't set up again or show a recovery code");
+  check(await p.evaluate(() => savedSets().some((s) => /cell/i.test(s.title))), "the study set didn't come back");
+  await closeGate();
+});
+
+await step("a forgotten password is reset with the recovery code, which is then replaced", async () => {
+  await p.click("#open-account");
+  await Promise.all([p.waitForNavigation(), p.click("#account-body .btn-quiet")]);
+  await p.waitForFunction(() => document.documentElement.hasAttribute("data-visitor"), null, { timeout: 5000 });
+  await p.click("#open-account");
+  await p.click("#auth-forgot");
+  check((await p.textContent(".email-auth")).includes("doesn't send emails"), "the reset form should be honest that there's no email");
+  await p.fill("#auth-email", email);
+  await p.fill("#auth-code", "AAAA-BBBB-CCCC-DDDD");
+  await p.fill("#auth-password", password);
+  await p.click(".auth-go");
+  await p.waitForFunction(() => /recovery code don't match/.test(document.getElementById("account-status")?.textContent || ""), null, { timeout: 5000 });
+  await p.fill("#auth-code", recoveryCode);
+  await p.click(".auth-go");
+  await p.waitForSelector("#recovery-code", { timeout: 8000 });
+  const fresh = (await p.textContent("#recovery-code")).trim();
+  check(fresh !== recoveryCode && /^[A-Z2-9]{4}(-[A-Z2-9]{4}){3}$/.test(fresh), "a reset should hand over a new recovery code");
+  await p.click("#recovery-done");
+  check((await p.textContent("#account-body")).includes("Signed in with email"), "after saving the code the account should show");
+  check(!(await p.isVisible("#onboard[open]")), "an account that's already set up shouldn't be asked again");
+  await closeGate();
+});
+
+await step("a sign-in that has run out sends you back to the popup instead of failing silently", async () => {
+  await p.evaluate(() => { localStorage.setItem("cram-session", "expired.token"); });
+  await p.evaluate(() => goPage("home"));
+  await p.fill("#home-topic", "volcanoes");
+  await p.click("#home-create");
+  await p.waitForSelector("#account[open] #gate-why", { timeout: 8000 });
+  check((await gateText()).includes("keep going"), `expired popup: "${await gateText()}"`);
+  check(await p.evaluate(() => !localStorage.getItem("cram-session")), "the dead sign-in should be cleared");
+  await closeGate();
+});
+
+await step("a signed-in student who hasn't set up is asked on their next visit, and can put it off", async () => {
+  const q = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+  await q.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));
+  q.on("pageerror", (e) => pageErrors.push(e.message));
+  await q.route("**/accounts.google.com/**", (r) => r.abort());
+  await q.goto(stack.url);
+  await q.waitForFunction(() => document.documentElement.hasAttribute("data-visitor"));
+  // Signed in another way (Google, here), with the popup closed: no surprise dialog, just a reminder on Home.
+  await q.evaluate(async () => { await signIn({ action: "signin", credential: "good-newbie" }); });
+  check(!(await q.isVisible("#onboard[open]")) && await q.isVisible("#setup-nudge"), "signing in outside the popup should leave a reminder, not open a dialog");
+  await q.waitForTimeout(1800);
+  await q.reload();
+  await q.waitForSelector("#onboard[open]", { timeout: 6000 });
+  await q.click("#ob-later");
+  check(!(await q.isVisible("#onboard[open]")) && await q.isVisible("#setup-nudge"), "Finish later should close it and leave the reminder");
+  await q.reload();
+  await q.waitForTimeout(1500);
+  check(!(await q.isVisible("#onboard[open]")), "after Finish later it shouldn't pop up again on the next load");
+  await q.click("#setup-nudge .btn");
+  await q.waitForSelector("#onboard[open]");
+  await q.close();
+});
+
+await step("phone size: the sign-in popup and setup screens fit, with nothing scrolling sideways", async () => {
+  const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await m.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));
+  m.on("pageerror", (e) => pageErrors.push(e.message));
+  await m.route("**/accounts.google.com/**", (r) => r.abort());
+  await m.goto(stack.url);
+  await m.waitForFunction(() => document.documentElement.hasAttribute("data-visitor"));
+  await m.click("#home-topic");
+  await m.click('[data-auth-mode="signup"]');
+  const fits = () => m.evaluate(() => {
+    const d = document.querySelector("dialog[open]");
+    const wide = [...d.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > innerWidth + 1 || e.getBoundingClientRect().left < -1).map((e) => e.className || e.tagName).slice(0, 3);
+    return { ok: d.scrollWidth <= d.clientWidth + 1 && !wide.length, wide };
+  });
+  let f = await fits();
+  check(f.ok, `the sign-in popup overflows on a phone: ${f.wide}`);
+  const small = await m.evaluate(() => [...document.querySelectorAll("#account input")].filter((i) => parseFloat(getComputedStyle(i).fontSize) < 16).length);
+  check(small === 0, "inputs under 16px make iPhones zoom in");
+  await m.fill("#auth-name", "Sam");
+  await m.fill("#auth-email", `phone${Date.now()}@example.test`);
+  await m.fill("#auth-password", "harbor-violet-27");
+  await m.click(".auth-go");
+  await m.waitForSelector("#recovery-code");
+  f = await fits();
+  check(f.ok, `the recovery code overflows on a phone: ${f.wide}`);
+  await m.click("#recovery-done");
+  await m.waitForSelector("#onboard[open]");
+  await m.waitForTimeout(450); // the opening animation scales it slightly
+  const box = await m.evaluate(() => { const r = document.getElementById("onboard").getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+  check(box[0] === 390 && box[1] === 844, `setup should fill a phone screen: ${box}`);
+  for (let i = 0; i < 5; i++) {
+    f = await fits();
+    check(f.ok, `setup step ${i + 1} overflows on a phone: ${f.wide}`);
+    const tiny = await m.evaluate(() => [...document.querySelectorAll("#onboard button, #onboard input, #onboard select")].filter((e) => e.offsetParent && (e.getBoundingClientRect().height < 32)).map((e) => e.id || e.textContent.trim().slice(0, 12)));
+    check(!tiny.length, `step ${i + 1} has controls too small to tap: ${tiny}`);
+    if (i === 0) await m.click('[data-grade="9"]');
+    if (i === 1) await m.click('[data-course="Chemistry"]');
+    if (i < 4) await m.click("#ob-next");
+  }
+  await m.click("#ob-next");
+  await m.waitForSelector("#onboard", { state: "hidden" });
+  check(await m.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Home scrolls sideways on a phone after setting up");
+  await m.close();
+});
+
+await step("no errors in the page", async () => { check(pageErrors.length === 0, pageErrors.slice(0, 3).join(" | ")); });
+
+await browser.close();
+stack.stop();
+console.log(failed ? `\n${failed} check(s) failed.` : "\nAll checks passed.");
+process.exit(failed ? 1 : 0);

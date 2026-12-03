@@ -8,6 +8,7 @@
 // numbers, ordering) are checked in the browser and never come here.
 import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
+import { needsAccount } from "./_gate.js";
 import { LIMITS, AI_ENABLED, PRACTICE, costMicro, originAllowed, clientIp, whoIs, practiceWho, usageFor, reserve, settle } from "./_aiguard.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
@@ -243,6 +244,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
   if (!originAllowed(req)) return res.status(403).json({ error: "Practice can only be built from Cram Arcade." });
+  if (needsAccount(req, res)) return;
   if (!AI_ENABLED) return res.status(503).json({ error: "AI practice is paused right now. Knowledge questions from your set still work.", unavailable: true });
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: "The server is missing its API key." });
 

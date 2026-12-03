@@ -7,6 +7,7 @@
 import { cors } from "./_cors.js";
 import { db } from "./_db.js";
 import { readSession } from "./_session.js";
+import { needsAccount } from "./_gate.js";
 import { AI_ENABLED, VOICE, originAllowed, clientIp, whoIs, voiceWho, reserve, settle } from "./_aiguard.js";
 
 const KEY = process.env.AZURE_SPEECH_KEY || "";
@@ -32,6 +33,7 @@ export default async function handler(req, res) {
   if (cors(req, res)) return;
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST." });
   if (!originAllowed(req)) return res.status(403).json({ error: "Only Cram Arcade can use the teacher's voice." });
+  if (needsAccount(req, res)) return;
   if (!AI_ENABLED || !voiceEnabled()) return res.status(503).json({ error: "The natural voice isn't available right now." });
   const text = String(req.body?.text || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
   if (!text) return res.status(400).json({ error: "Nothing to read." });

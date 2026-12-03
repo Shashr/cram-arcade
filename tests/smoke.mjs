@@ -24,7 +24,15 @@ async function newPage(width = 1200, { tourDone = true } = {}) {
 }
 async function step(name, fn) {
   try { const note = await fn(); console.log(`PASS  ${name}${note ? `  (${note})` : ""}`); }
-  catch (e) { failed++; console.log(`FAIL  ${name}\n      ${String(e.message || e).split("\n")[0]}`); }
+  catch (e) {
+    failed++;
+    console.log(`FAIL  ${name}\n      ${String(e.message || e).split("\n")[0]}`);
+    // DEBUG=1 npm test: also say where it failed and what was on screen.
+    if (process.env.DEBUG) {
+      console.log(String(e.stack).split("\n").filter((l) => l.includes("smoke.mjs")).slice(0, 2).join("\n"));
+      console.log(await p.evaluate(() => JSON.stringify({ page: document.body.dataset.page, dialogs: [...document.querySelectorAll("dialog[open]")].map((d) => d.id), status: [...document.querySelectorAll(".status")].map((x) => x.textContent).filter(Boolean).slice(0, 4) })).catch(() => ""));
+    }
+  }
 }
 const check = (ok, msg) => { if (!ok) throw new Error(msg); };
 

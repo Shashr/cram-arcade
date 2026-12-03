@@ -11,6 +11,7 @@ on:
       - app.js
       - practice.js
       - sets.js
+      - school.js
       - style.css
       - manifest.webmanifest
       - capacitor.config.json

@@ -40,7 +40,8 @@ export function startFakeClaude(port) {
     let body = "";
     for await (const chunk of req) body += chunk;
     const request = JSON.parse(body || "{}");
-    calls.push({ url: req.url, maxTokens: request.max_tokens });
+    // `grade` is the school level the prompt mentions, if any, so tests can check it was passed on.
+    calls.push({ url: req.url, maxTokens: request.max_tokens, grade: /The student is in ([^.]+)\./.exec(JSON.stringify(request.messages || ""))?.[1] || "" });
     res.setHeader("content-type", "application/json");
     if (req.url === "/v1/messages/count_tokens") return res.end(JSON.stringify({ input_tokens: 800 }));
     if (request.tool_choice?.name === "lesson") {

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "www");
-const files = ["index.html", "app.js", "practice.js", "sets.js", "voice-worker.js", "style.css", "manifest.webmanifest", "privacy.html", "terms.html"];
+const files = ["index.html", "app.js", "practice.js", "sets.js", "school.js", "voice-worker.js", "style.css", "manifest.webmanifest", "privacy.html", "terms.html"];
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });

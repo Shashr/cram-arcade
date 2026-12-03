@@ -326,6 +326,7 @@ function quickQuestions(set) {
 // arrive in time they replace plain fact questions the student hasn't reached yet; either
 // way they're kept for next time. A failure here is silent: the session is already running.
 async function deepenQuick(set, level, token) {
+  if (typeof isVisitor === "function" && isVisitor()) return; // AI questions need an account; the set's own questions don't
   let built = [];
   try {
     const data = await practiceApi({ action: "build", title: set.title, material: setMaterial(set), level, counts: { knowledge: 0, thinking: 2, application: 2, communication: 0 } });
@@ -523,6 +524,7 @@ $("ed-title").addEventListener("input", edDirty);
 $("ed-subject").addEventListener("change", edDirty);
 
 function openEditor(title, tab = "cards") {
+  if (typeof needAccount === "function" && !needAccount("edit study sets")) return;
   const set = savedSets().find((s) => s.title === title);
   if (!set || !canEditSet(set.kind, set)) return;
   ed.title = title;

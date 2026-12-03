@@ -9,7 +9,7 @@ import { startFakeClaude, startFakeGoogle, startFakeVoice } from "./fake-service
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export async function startStack({ port = 3000, quiet = false } = {}) {
+export async function startStack({ port = 3000, quiet = false, requireSignIn = false } = {}) {
   // Make sure nothing else (an old copy of the server) is already answering on this port,
   // or the tests would quietly run against it.
   const taken = await fetch(`http://localhost:${port}/api/config`).then(() => true, () => false);
@@ -27,6 +27,8 @@ export async function startStack({ port = 3000, quiet = false } = {}) {
     AZURE_SPEECH_KEY: "fake-voice-key",
     AZURE_SPEECH_URL: `http://localhost:${port + 97}`,
     SESSION_SECRET: "local-test-secret",
+    // Most tests run as a guest, so the sign-in wall is off unless a test asks for it.
+    REQUIRE_SIGN_IN: requireSignIn ? "1" : "0",
     // No database settings, so accounts, crews and classes use memory ("test mode").
     KV_REST_API_URL: "", KV_REST_API_TOKEN: "", UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
   };
@@ -42,7 +44,8 @@ export async function startStack({ port = 3000, quiet = false } = {}) {
 
 // `node tests/stack.mjs` (npm run dev): keep it running until you press Ctrl+C.
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const stack = await startStack({ port: Number(process.env.PORT) || 3000 });
+  // "npm run dev" behaves like the real site (sign-in needed to create) unless REQUIRE_SIGN_IN=0.
+  const stack = await startStack({ port: Number(process.env.PORT) || 3000, requireSignIn: process.env.REQUIRE_SIGN_IN !== "0" });
   console.log(`\nCram Arcade (fake AI, test mode) is running at ${stack.url}`);
   console.log("AI study sets here are free stand-ins (always a small Cell Biology set).");
   console.log("Google sign-in doesn't work in this mode; everything else does. Press Ctrl+C to stop.\n");

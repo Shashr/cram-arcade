@@ -160,6 +160,10 @@
           </select>
         </div>
       </section>
+      <section class="set-group" aria-labelledby="sg-school" id="set-school-group">
+        <h3 class="set-group-title" id="sg-school">School</h3>
+        <button class="set-row set-action" id="set-school" type="button"><span class="set-text"><span class="set-name">Grade, subjects and goals</span><span class="set-hint" id="set-school-hint"></span></span><span class="set-go" aria-hidden="true">›</span></button>
+      </section>
       <section class="set-group" aria-labelledby="sg-help">
         <h3 class="set-group-title" id="sg-help">Help</h3>
         <button class="set-row set-action" id="set-tour" type="button"><span class="set-name">Show the tour again</span><span class="set-go" aria-hidden="true">›</span></button>
@@ -359,6 +363,21 @@
     <div id="crew-body"></div>
   </dialog>
 
+  <dialog id="onboard" class="onboard" aria-labelledby="ob-title">
+    <form id="ob-form" class="ob" novalidate>
+      <header class="ob-head">
+        <ol class="ob-steps" id="ob-steps" aria-label="Setup steps"></ol>
+        <button class="link-btn ob-later" id="ob-later" type="button">Finish later</button>
+      </header>
+      <div class="ob-body" id="ob-body"></div>
+      <footer class="ob-foot">
+        <button class="btn btn-quiet" id="ob-back" type="button">Back</button>
+        <p class="status ob-status" id="ob-status" role="status"></p>
+        <button class="btn btn-primary" id="ob-next" type="submit">Next</button>
+      </footer>
+    </form>
+  </dialog>
+
   <main class="wrap" id="main" tabindex="-1">
     <section class="page" id="page-home" data-page="home" aria-label="Home">
     <div class="home">
@@ -373,6 +392,7 @@
           <input id="home-topic" class="text-input create-input" maxlength="200" autocomplete="off" placeholder="A topic, like photosynthesis or the causes of World War I" enterkeyhint="go">
           <button class="btn btn-primary create-go" id="home-create" type="submit">Create a study set</button>
         </form>
+        <p class="create-limit guest-only">Creating your own sets needs a free account. <button class="link-btn" type="button" data-signin="create study sets">Sign in or create one</button></p>
         <p class="create-limit ai-meter" id="home-limit" role="status">
           <span class="ai-limit-dots" aria-hidden="true"></span>
           <span class="ai-meter-line"><strong class="ai-meter-num">3 of 3</strong> AI study sets left today.</span>
@@ -434,26 +454,49 @@
       <!-- 4. What's coming up -->
       <section id="tests" class="tests" aria-labelledby="tests-title">
         <div class="section-head">
-          <h2 class="section-title" id="tests-title">Upcoming tests</h2>
+          <h2 class="section-title" id="tests-title">Coming up</h2>
           <div class="tests-actions">
             <button id="cal-outlook" class="link-btn" type="button" hidden>Find tests in Outlook</button>
             <button id="cal-connect" class="link-btn" type="button" hidden>Find tests in Google Calendar</button>
             <button id="open-calendar" class="link-btn" type="button">Calendar</button>
-            <button id="test-add-toggle" class="btn btn-small" type="button" aria-expanded="false">Add a test</button>
+            <button id="test-add-toggle" class="btn btn-small" type="button" aria-expanded="false">Add a test or assignment</button>
           </div>
         </div>
         <form id="test-add" class="panel test-add" hidden>
-          <label class="label" for="test-name">Test name</label>
-          <input id="test-name" class="text-input" maxlength="80" placeholder="Bio unit 4 test" autocomplete="off">
+          <label class="label" for="test-name">Name</label>
+          <input id="test-name" class="text-input" maxlength="80" placeholder="Unit 4 test" autocomplete="off">
+          <div class="test-add-pair">
+            <div>
+              <label class="label" for="test-type">What is it?</label>
+              <select id="test-type" class="text-input">
+                <option value="test">Test</option><option value="quiz">Quiz</option><option value="exam">Exam</option><option value="assignment">Assignment</option><option value="project">Project</option><option value="presentation">Presentation</option>
+              </select>
+            </div>
+            <div>
+              <label class="label" for="test-course">Subject</label>
+              <select id="test-course" class="text-input"><option value="">No subject</option></select>
+            </div>
+          </div>
           <label class="label" for="test-date">Date</label>
           <input id="test-date" class="text-input" type="date">
           <div class="maker-row">
             <p id="test-add-status" class="status" role="status"></p>
-            <button class="btn btn-primary" type="submit">Add test</button>
+            <button class="btn btn-primary" type="submit">Add it</button>
           </div>
         </form>
         <div id="cal-pick" class="panel cal-pick" hidden></div>
         <div id="test-list" class="test-list"></div>
+        <!-- Real results, typed in by the student once a test has happened -->
+        <div id="results" class="my-results" hidden>
+          <div id="results-due" class="results-due"></div>
+          <div class="results-head">
+            <h3 class="results-title" id="results-title">Your results</h3>
+            <button id="result-add-toggle" class="link-btn" type="button" aria-expanded="false">Add a result</button>
+          </div>
+          <div id="result-add" class="panel test-add" hidden></div>
+          <ul id="result-list" class="result-list" aria-labelledby="results-title"></ul>
+          <p class="muted small results-note">You type these in yourself, so they're your own record, not official grades. Only you can see them.</p>
+        </div>
       </section>
 
       <!-- 5. Rewards, friends and class: there when you want them -->
@@ -510,6 +553,7 @@
       </div>
 
       <form id="make-form" class="maker">
+        <p class="guest-only gate-note">Making study sets and lessons needs a free account. <button class="link-btn" type="button" data-signin="create study sets">Sign in or create one</button></p>
         <div class="ai-limit" id="ai-limit" role="status">
           <span class="ai-limit-dots" id="ai-limit-dots" aria-hidden="true"></span>
           <span><strong id="ai-left">3 of 3</strong> AI sets left today (study sets or lessons)</span>
@@ -958,5 +1002,6 @@
   <script src="app.js"></script>
   <script src="practice.js"></script>
   <script src="sets.js"></script>
+  <script src="school.js"></script>
 </body>
 </html>

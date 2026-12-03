@@ -73,3 +73,25 @@ and checked on screen. Anything only checked with the fake AI says so.
 | Performance | Measured, not changed | About 200 KB compressed for the whole app (scripts 143 KB, styles 45 KB, page 12 KB), cached by the service worker after the first visit. No build step or minifying was added. |
 | Real devices | Not done | Nothing in this project has been checked on a physical phone or tablet, with a screen reader, or with real audio. |
 | Rounded panels elsewhere | Partly | Practice, Assess and the Create form still use rounded panels. The arcade look (chunky shadows, bouncy motion) is kept on purpose. |
+
+
+# Product evolution brief (December 2026)
+
+Five stages: A accounts and school profile, B progress dashboard, C admin analytics and
+plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
+
+## Stage A: accounts, setting up, real results
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Sign-in needed to create | Done | Visitors can look around and play the example set. Creating, the AI teacher, custom practice, mock exams, tests, classes and crews open a popup saying what needs an account. The AI endpoints return 401 without a valid session, so it can't be skipped from the browser console. |
+| Email and password accounts | Done | Sign up, sign in, change password. Salted scrypt hashes, per-account lockout after 8 wrong tries in 15 minutes, same answer for a wrong password and an unknown email. |
+| Forgotten passwords | Done, with a limit | Reset with a 16-character recovery code shown once at sign-up (and replaceable from the account screen). There is no email service, so there are no emailed reset links and addresses are not verified. Someone who loses both the password and the code can't get back in. |
+| Setting up | Done | Five short steps: grade, subjects, hardest subjects and goals, what's coming up, recent results. Grade and one subject are required; the rest can be skipped. "Finish later" leaves a reminder on Home. Editable later from Settings. |
+| Grade is used | Done | Sent with study-set and lesson requests so the AI writes at that level. Subjects, goals and marks are never sent to the AI. |
+| Tests and assignments | Done | Each has a type and a subject. Removing one now stays removed on other devices (it used to come back on the next sync). |
+| Real results | Done | A test whose date has passed asks how it went; results can also be added directly. Labelled as the student's own record, not official grades. |
+| Hardest subjects, goals and target average | Collected, not used yet | Saved to the profile. Stage B's dashboard is what uses them; until then they only appear when editing the profile. |
+| Existing users | Preserved | Sets and progress on a device stay there and join the account at sign-in. People already signed in with Google are asked to set up on their next visit and can put it off. |
+| Android app | Untested | Google sign-in doesn't work inside the app, so it now offers email sign-in. Not checked on a phone. |
+| Microsoft sign-in with the new popup | Untested | Not configured on the live site. |

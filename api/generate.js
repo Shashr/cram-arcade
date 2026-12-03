@@ -4,6 +4,7 @@
 import { cors } from "./_cors.js";
 
 import { readSession } from "./_session.js";
+import { needsAccount } from "./_gate.js";
 import { LIMITS, AI_ENABLED, costMicro, originAllowed, clientIp, whoIs, usageFor, reserve, settle, chargeExtra } from "./_aiguard.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
@@ -50,13 +51,25 @@ function outputTokensFor({ cards, quiz }) {
 const ATTEMPTS = 2;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
-export function buildPrompt(text, fileCount = 0, size = { cards: 10, quiz: 6, want: "standard" }) {
+// The grade a student gave when they set up their account ("6" to "12", or "college").
+// Anything else is ignored, so this can't be used to slip instructions into a prompt.
+export function gradeLevel(grade) {
+  const g = String(grade ?? "");
+  if (/^[678]$/.test(g)) return `grade ${g} (middle school)`;
+  if (/^(9|10|11|12)$/.test(g)) return `grade ${g} (high school)`;
+  if (g === "college") return "first-year college";
+  return "";
+}
+
+export function buildPrompt(text, fileCount = 0, size = { cards: 10, quiz: 6, want: "standard" }, grade = "") {
+  const level = gradeLevel(grade);
   const source = fileCount
     ? `The student attached ${fileCount === 1 ? "a file" : `${fileCount} files`} (class notes, a lab report, a handout, slides or photos of notes)${text ? " and added the text below" : ""}.
 Create a study set from it. Use only facts from the files${text ? " and text" : ""}.`
     : `The student gave you either a topic or their own notes.
 Create a study set from it. If it is notes, use only facts from the notes.
-If it is a short topic, use accurate, well-established facts at a high-school level.`;
+If it is a short topic, use accurate, well-established facts at a ${level || "high-school"} level.${level ? `
+The student is in ${level}. Use wording and examples that fit that level, but never leave out or water down anything their own notes cover.` : ""}`;
   const depth = size.want === "quick"
     ? `
 This is a QUICK set for a short review: only the most important ideas, the ones a test is
@@ -227,6 +240,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
   if (!originAllowed(req)) return res.status(403).json({ error: "AI study sets can only be made from Cram Arcade." });
+  if (needsAccount(req, res)) return;
   if (!AI_ENABLED) return res.status(503).json({ error: "AI study sets are paused right now. You can still use \"Type my own\"." });
 
   const text = String(req.body?.text || "").trim();
@@ -264,7 +278,7 @@ export default async function handler(req, res) {
   // measured exactly below. The prompt is rebuilt once we know.
   const want = SIZES.includes(req.body?.size) ? req.body.size : "standard";
   let size = setSize(Math.ceil(text.length / 4), want);
-  const buildMessages = () => [{ role: "user", content: [...blocks, { type: "text", text: buildPrompt(text, blocks.length, size) }] }];
+  const buildMessages = () => [{ role: "user", content: [...blocks, { type: "text", text: buildPrompt(text, blocks.length, size, req.body?.grade) }] }];
   let messages = buildMessages();
   let spent = 0; // what the AI calls really cost, in millionths of a dollar
   let setsUsed = 1; // big files count as 2 or 3

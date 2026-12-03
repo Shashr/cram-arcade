@@ -193,6 +193,15 @@ Optional. Without it, everything still works on one device, and tests can be add
    - `SESSION_SECRET` = any long random text (keep it the same once set)
 7. Sign-in sync needs the database from the section above when the site is online.
 
+**Email and password accounts** need no setup beyond `SESSION_SECRET` and the database.
+Passwords are stored only as salted scrypt hashes. There is no email service, so a
+forgotten password is reset with the recovery code shown once at sign-up.
+
+**Who can use what.** Visitors can look around and play the built-in example set. Making
+sets, the AI teacher, AI practice, mock exams, tests, classes and crews need an account,
+and the AI endpoints refuse requests without one. Set `REQUIRE_SIGN_IN=0` to turn this
+off (`npm test` does for most checks; `tests/gate.mjs` and `tests/accounts.mjs` run with it on).
+
 To open the app to everyone (not just test users), Google has to review it because of the
 calendar permission. Sign-in by itself (name, email, picture) doesn't need a review.
 
