@@ -116,6 +116,7 @@ async function similarQuestion(m, button, status) {
     button.disabled = false;
   }
 }
+let mistakesOpen = false; // whether Review mistakes has been chosen from the modes
 function renderMistakes() {
   const all = liveMistakes().sort((a, b) => Number(b.due <= Date.now()) - Number(a.due <= Date.now()) || b.wrong - a.wrong || b.last - a.last);
   const box = $("mistakes");
@@ -126,6 +127,7 @@ function renderMistakes() {
     : due.length ? `${due.length === 1 ? "1 question" : `${due.length} questions`} ready to try again.`
       : `${all.length === 1 ? "1 question" : `${all.length} questions`} saved. None are due yet.`;
   $("mode-mistakes").classList.toggle("is-empty", !all.length);
+  $("mode-mistakes").setAttribute("aria-disabled", String(!all.length));
   if (!all.length) mistakesOpen = false;
   box.hidden = !all.length || !mistakesOpen;
   $("mode-mistakes").setAttribute("aria-expanded", String(!box.hidden));
@@ -253,13 +255,12 @@ function renderProgress() {
   note.hidden = !g;
   if (g) note.append(...g.childNodes);
 }
-let mistakesOpen = false;
 function showMistakes(open = true) {
   mistakesOpen = open;
   renderMistakes();
   if (open && !$("mistakes").hidden) requestAnimationFrame(() => $("mistakes").scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }));
 }
-$("mode-mistakes").addEventListener("click", () => { fx.play("click"); showMistakes(!mistakesOpen); });
+$("mode-mistakes").addEventListener("click", (e) => { if (e.currentTarget.getAttribute("aria-disabled") === "true") return; fx.play("click"); showMistakes(!mistakesOpen); });
 $("mode-custom").addEventListener("click", () => {
   fx.play("click");
   const box = $("custom-practice");
@@ -865,7 +866,7 @@ function startPlanned(session, set) {
   if (what === "learn") return learnFromSet(set);
   if (what === "cards") return goStudy("cards");
   if (what === "exam") { examPick.clear(); examPick.add(set.title); return goPage("assess"); }
-  if (what === "practice") { picks.focus = "application"; goPage("practice"); $("custom-practice").open = true; document.querySelectorAll("#pb-focus .seg-btn").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === picks.focus))); paintBuilder(); return; }
+  if (what === "practice") { picks.focus = "application"; goPage("practice"); const box = $("custom-practice"); box.open = true; document.querySelectorAll("#pb-focus .seg-btn").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === picks.focus))); paintBuilder(); requestAnimationFrame(() => box.scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" })); return; }
   if (what === "review" && liveMistakes().some((m) => m.set === set.title)) return startMistakeSession(liveMistakes().filter((m) => m.set === set.title));
   goPage("practice");
   quickPractice(set, { statusEl: $("quick-status") });

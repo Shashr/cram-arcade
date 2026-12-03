@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy Policy · Cram Arcade</title>
-  <meta name="description" content="What information Cram Arcade keeps, why, and how to get it deleted.">
+  <meta name="description" content="What information Cram Arcade keeps, why, who else handles it, and how to get it deleted.">
   <link rel="preload" href="fonts/bungee-400.woff" as="font" type="font/woff" crossorigin>
   <link rel="stylesheet" href="style.css">
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
@@ -17,60 +17,137 @@
       <h1>Privacy Policy</h1>
       <p class="doc-date">Last updated December 3, 2026</p>
 
-      <p>Cram Arcade is a free study app made by Shashank J Reddy. It's built to collect as little about you as possible. There are no ads, we don't sell or rent anyone's information, and we don't use tracking cookies.</p>
+      <h2>Who we are</h2>
+      <p class="doc-lead">Cram Arcade collects as little as it can: by default your progress stays on your own device, and nothing is sold, rented or used for ads.</p>
+      <p>Cram Arcade is a free study app made and owned by Shashank J Reddy and Kush Gupta ("we", "us"). It turns notes or a topic into flashcards, quizzes, games, practice exams and AI-taught lessons.</p>
+      <p>This policy covers the Cram Arcade website (cram-arcade.vercel.app), the installable web app, the Cram Arcade Android app, and the optional Cram Box desk device. It explains what we collect, why, who else handles it, and how to delete it.</p>
 
-      <h2>Stored only on your device</h2>
-      <p>By default, everything stays in your browser on your own device: your study sets, tickets, power-ups, best times, tests, study sessions and nickname, and also your practice and exam results and the questions you got wrong (kept so they can come back in later practice). Clearing your browser data deletes it.</p>
+      <h2>Information we collect</h2>
+      <p>Most of what you do in Cram Arcade never leaves your device. Data reaches our servers only when you sign in, join or run a class, or join a crew.</p>
 
-      <h2>Stored on our servers, only if you use these features</h2>
-      <ul>
-        <li><strong>Crews:</strong> your nickname, nameplate, tickets earned in that crew, and boss wins, so your crew's leaderboard works. Crews are deleted after 180 days with no activity.</li>
-        <li><strong>Classes:</strong> the first name you enter, when you joined, and your results on the sets your teacher assigned (scores, boss battles, flashcard progress, which quiz questions you got wrong, and for practice sessions and mock exams the marks, the level and the marks by kind of question). What you type in written answers is not sent to your teacher. Your teacher can see these. Classes are deleted after a year with no activity, and teachers can remove students at any time.</li>
-        <li><strong>Signing in with Google:</strong> your name and email address and your Google profile picture link, plus a copy of your progress so it syncs between devices: your study sets, tickets and tests, your recent practice and exam results, and the questions you got wrong. With Google or Microsoft we never see or store your password. Your account stays until you delete it.</li>
-        <li><strong>Signing in with email:</strong> your first name and email address, and the same copy of your progress. Your password is never stored: we keep only a scrambled, one-way version of it (a salted scrypt hash) that can be checked but not read back, and the same for your recovery code. Cram Arcade doesn't send emails, so your address is only used to sign you in.</li>
-        <li><strong>Your school details, if you add them:</strong> your grade, the subjects you take, which ones you find hardest, your goals, your upcoming tests and assignments, and the marks you type in yourself. They are saved with your account so they follow you between devices. Your grade is included with requests to the AI so sets and lessons are written at the right level; your subjects, goals and marks are not. Nobody else, including teachers, can see them.</li>
-      </ul>
-      <h2>Usage counts</h2>
-      <p>So the developers can see which parts of Cram Arcade are used and which aren't, the app counts how many times things happen each day when you're signed in: for example lessons finished, practice sessions, mock exams, game rounds, study sets made and sign-ups. It also counts how many different accounts were active. These are totals for everyone together. They never include your name, email, study sets, answers or marks, and nobody can look up what one person did. An "active account" is stored as a scrambled code that can't be turned back into an account, and is deleted after 45 days. Your grade and the subjects you picked from the built-in list are added to a tally when you finish setting up (a subject you typed in yourself is counted only as "Other"). To measure whether Cram Arcade helps, when you type in a mark and already have an earlier mark in the same subject, only the difference in points is added to a running total (for example "+5"); the marks themselves, the test and the subject are not sent. The scrambled code also records the first day you used the app and the first day you studied, so the developers can see what share of students come back and get going; those two dates are all it's stored with.</p>
-      <p>This information is stored with Vercel (which hosts the app) and Upstash (our database), on Amazon Web Services in Virginia, United States. It is sent over encrypted connections (HTTPS/TLS), and only the app's owner can open the database.</p>
+      <h3>Kept only on your device</h3>
+      <p>Your study sets, tickets, power-ups, best times, tracked tests, study sessions, nickname and nameplate, practice and exam results, and the questions you got wrong are saved in your browser's local storage (or the Android app's storage). The app also makes a random player ID for your device so crews and classes can tell your scores apart. Clearing your browser data, or uninstalling the app, deletes all of it.</p>
 
-      <h2>Make it with AI</h2>
-      <p>When you use "Make it with AI" or "Teach me this," the notes or topic you enter, and any PDFs or photos you attach, are sent to Anthropic's Claude to create your study set or lesson. Questions you ask the teacher during a lesson are sent to Claude too, along with a summary of the lesson so far. The teacher's natural voice is made by Microsoft's Azure Speech service: the words of the lesson (not your notes, files or anything about you) are sent to Microsoft to be turned into audio, under <a href="https://privacy.microsoft.com/privacystatement" rel="noopener">Microsoft's privacy statement</a>. If you pick an "on this device" natural voice, the voice is made in your own browser and the lesson's words aren't sent anywhere; the first time, your browser downloads the open-source voice model from Hugging Face and its code from the jsDelivr network, which see your IP address like any website you visit. If you pick your device's own voice instead, some browsers' voices are also made online by Google or Microsoft. When you start a practice session or a mock exam that needs new questions, the study set's terms and facts are sent to Claude to write them, and when you finish, your written answers (only those, with their questions and marking points) are sent to Claude to be marked. Multiple-choice, true-or-false, fill-in, number and ordering answers are checked on your own device and aren't sent anywhere. Your practice and exam results are kept on your device only: they aren't sent to our servers, your teacher or anyone else. The lesson is saved on your device as a study set. Word documents are read on your own device, and only their text is sent. If you use "Speak," your browser or phone turns your voice into text (on most devices this is done by Google's speech service), and only the text is used. We don't keep your notes or files on our servers. Anthropic handles them under its <a href="https://www.anthropic.com/legal/privacy" rel="noopener">privacy policy</a>. Please don't paste in passwords or private details about yourself or other people.</p>
+      <h3>Kept on our servers, only if you use these features</h3>
+      <table class="doc-table">
+        <thead>
+          <tr><th scope="col">Feature</th><th scope="col">What we store</th><th scope="col">How long</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Sign in with Google or Microsoft</th>
+            <td data-label="What we store">Your name, email address, profile picture link (Google only), which provider you used, and a synced copy of your progress: study sets, tickets, tests, recent practice and exam results, and missed questions</td>
+            <td data-label="How long">Until you delete your account</td>
+          </tr>
+          <tr>
+            <th scope="row">Sign in with email</th>
+            <td data-label="What we store">Your first name, email address and the same synced copy of your progress. Your password and recovery code are never stored: we keep only a scrambled, one-way version of each (a salted scrypt hash) that can be checked but not read back. Cram Arcade doesn't send emails, so your address is only used to sign you in.</td>
+            <td data-label="How long">Until you delete your account</td>
+          </tr>
+          <tr>
+            <th scope="row">School details, if you add them</th>
+            <td data-label="What we store">Your grade, the subjects you take, which ones you find hardest, your goals, your upcoming tests and assignments, and the marks you type in yourself, saved with your account so they follow you between devices. Your grade is sent with requests to the AI so sets and lessons are written at the right level; your subjects, goals and marks are not. Nobody else, including teachers, can see them.</td>
+            <td data-label="How long">Until you delete your account</td>
+          </tr>
+          <tr>
+            <th scope="row">Joining a class</th>
+            <td data-label="What we store">The first name you enter, your random player ID, when you joined, and your results on work the teacher assigned: scores, boss battles, flashcard progress, missed quiz questions, and for assigned practice sessions and mock exams the marks, level and marks by question type (up to 200 recent entries)</td>
+            <td data-label="How long">Until you leave, the teacher removes you, or the class has had no activity for 1 year</td>
+          </tr>
+          <tr>
+            <th scope="row">Creating a class (teachers)</th>
+            <td data-label="What we store">The class name, the name students call you, the assigned study sets and tasks, and a scrambled (hashed) copy of your teacher key</td>
+            <td data-label="How long">Until you delete the class or it has had no activity for 1 year</td>
+          </tr>
+          <tr>
+            <th scope="row">Joining a crew</th>
+            <td data-label="What we store">Your nickname, nameplate, random player ID, tickets earned in the crew, weekly tickets and boss wins</td>
+            <td data-label="How long">Until you leave, or the crew has had no activity for 180 days</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>What you type in written answers is never sent to your teacher. We never see or store your Google or Microsoft password.</p>
 
-      <h2>Your calendar</h2>
-      <p>If you choose "Find tests in Outlook" or "Find tests in Google Calendar," the app reads your upcoming calendar events in your browser, read-only, to look for tests. Only the tests you choose to track are saved (their name, date, and any short notes on the event). We never change your calendar.</p>
-      <p>Cram Arcade's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. Google calendar data is used only to show you your upcoming tests. It isn't shared with anyone, used for ads, or used to train AI models.</p>
+      <h3>Technical information</h3>
+      <p>Our hosting provider receives your IP address whenever you load the app, as with any website. We use it, and your random player ID or account, only to count requests so no one can overload the app (for example, making too many AI study sets, guessing class codes or adding fake students). These counters delete themselves within 3 minutes to 40 days, depending on the limit; most are gone within 3 days. We don't use your IP address to identify or track you.</p>
 
-      <h2>Cookies, storage and tracking</h2>
-      <ul>
-        <li><strong>No cookies from Cram Arcade.</strong> The app saves your progress in your browser's local storage, which stays on your device and isn't sent anywhere unless you sign in, join a class or join a crew.</li>
-        <li><strong>No analytics, ads or tracking.</strong> We don't use tracking pixels, analytics services or ad networks, so there's no cookie banner to accept.</li>
-        <li><strong>Fonts and pictures</strong> are served from this site, not from other companies.</li>
-        <li><strong>Google sign-in:</strong> Google's sign-in button only loads when you open "Sign in". Google may set its own cookies while you sign in, under <a href="https://policies.google.com/privacy" rel="noopener">Google's privacy policy</a>.</li>
-      </ul>
+      <h3>Usage counts</h3>
+      <p>So we can see which parts of Cram Arcade are used and which aren't, the app counts how many times things happen each day when you're signed in: for example lessons finished, practice sessions, mock exams, game rounds, study sets made and sign-ups. It also counts how many different accounts were active. These are totals for everyone together. They never include your name, email, study sets, answers or marks, and nobody can look up what one person did. An "active account" is stored as a scrambled code that can't be turned back into an account, and is deleted after 45 days. Your grade and the subjects you picked from the built-in list are added to a tally when you finish setting up (a subject you typed in yourself is counted only as "Other"). To measure whether Cram Arcade helps, when you type in a mark and already have an earlier mark in the same subject, only the difference in points is added to a running total (for example "+5"); the marks themselves, the test and the subject are not sent. The scrambled code also records the first day you used the app and the first day you studied, so we can see what share of students come back and get going; those two dates are all it's stored with.</p>
 
-      <h2>Technical information</h2>
-      <p>Like any website, our hosting provider receives your IP address when you load the app. We use it briefly to stop one computer from sending too many requests, such as making too many AI study sets, guessing class codes or adding fake students (these counters delete themselves within a few days), and we don't use it to identify you.</p>
+      <h3>Where it's stored</h3>
+      <p>Server data is kept with Vercel (which hosts the app) and Upstash (our Redis database), on Amazon Web Services in Virginia, United States. It travels over encrypted HTTPS/TLS connections, and only the app's owners can open the database. Sign-ins are signed tokens that last 60 days.</p>
 
-      <h2>Students</h2>
-      <p>Cram Arcade is meant for students 13 and older. Teachers using it with a class should follow their school's rules for student apps. Looking around and playing the example set needs no account. Making your own study sets and using the AI teacher needs one, which asks for a first name and an email address (or a Google or Microsoft sign-in), never a last name, birthday, school name or phone number.</p>
+      <h2>How we use it and who else sees it</h2>
+      <p>We use your information only to run the features you choose: syncing your progress, showing leaderboards and teacher dashboards, making AI study material, and keeping the app safe from abuse. We don't sell or rent it, show ads, or use it to build profiles. We share it only with the services below, and only for that feature.</p>
+      <table class="doc-table">
+        <thead>
+          <tr><th scope="col">Service</th><th scope="col">When it's used</th><th scope="col">What it receives</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row">Anthropic (Claude)</th>
+            <td data-label="When it's used">"Make it with AI", "Teach me this", lesson questions, practice sessions and mock exams</td>
+            <td data-label="What it receives">The notes or topic you enter and any PDFs or photos you attach; your lesson questions with a summary of the lesson so far; a set's terms and facts to write practice questions; your written answers, with their questions and marking points, to be marked. Word documents are read on your device and only their text is sent.</td>
+          </tr>
+          <tr>
+            <th scope="row">Microsoft Azure Speech</th>
+            <td data-label="When it's used">The AI teacher's natural voice</td>
+            <td data-label="What it receives">Only the words of the lesson, not your notes, files or anything about you</td>
+          </tr>
+          <tr>
+            <th scope="row">Google</th>
+            <td data-label="When it's used">Sign in with Google; "Find tests in Google Calendar"</td>
+            <td data-label="What it receives">Google confirms who you are; the app reads your calendar read-only, in your browser. Google may set its own cookies while you sign in.</td>
+          </tr>
+          <tr>
+            <th scope="row">Microsoft</th>
+            <td data-label="When it's used">Sign in with Microsoft; "Find tests in Outlook"</td>
+            <td data-label="What it receives">Microsoft confirms who you are; the app reads your calendar read-only, in your browser</td>
+          </tr>
+          <tr>
+            <th scope="row">Hugging Face and jsDelivr</th>
+            <td data-label="When it's used">The first time you pick an "on this device" voice</td>
+            <td data-label="What it receives">Your IP address, as with any download; the voice model and its code. After that, the voice runs entirely in your browser.</td>
+          </tr>
+          <tr>
+            <th scope="row">Vercel, Upstash, Amazon Web Services</th>
+            <td data-label="When it's used">Always, to host the app and store server data</td>
+            <td data-label="What it receives">The data described above</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>Multiple-choice, true-or-false, fill-in, number and ordering answers are checked on your own device and aren't sent anywhere. We don't keep your notes or files on our servers; Anthropic handles them under its <a href="https://www.anthropic.com/legal/privacy" rel="noopener">privacy policy</a>. Please don't paste in passwords or private details about yourself or other people.</p>
+      <p><strong>Speech input.</strong> If you use "Speak", your browser or phone turns your voice into text, often through Google's speech service. Only the text is used by Cram Arcade, and we never record or store audio.</p>
+      <p><strong>Your calendar.</strong> Calendar access is read-only and happens in your browser. Only the tests you choose to track are saved (name, date and any short notes on the event). We never change your calendar. Cram Arcade's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy" rel="noopener">Google API Services User Data Policy</a>, including the Limited Use requirements. Google calendar data is used only to show you your upcoming tests; it isn't shared, used for ads, or used to train AI models.</p>
+      <p><strong>Android app.</strong> If you allow notifications, study reminders are scheduled on your phone itself; we don't send push messages. The microphone permission is used only for "Speak". The app checks our site for a newer version, which sends nothing about you beyond what any web request does.</p>
+      <p><strong>Cram Box.</strong> The optional desk device downloads study sets from the Cram Arcade website and saves your decks and spaced-repetition progress on its own memory card. It doesn't send your answers back to us.</p>
+      <p><strong>Legal reasons.</strong> We may disclose information if the law requires it, or to protect the safety of users or the app.</p>
+
+      <h2>Cookies and tracking</h2>
+      <p>Cram Arcade sets no cookies of its own and uses no third-party analytics, tracking pixels or ad networks (the usage counts above are kept on our own servers), so there is no cookie banner. Fonts and images are served from our own site. Google's sign-in button loads only when you open "Sign in".</p>
+
+      <h2>Students and children</h2>
+      <p>Cram Arcade is meant for students aged 13 and older. Looking around and playing the example set needs no account. Making your own study sets and using the AI teacher needs one, which asks for a first name and an email address (or a Google or Microsoft sign-in), never a last name, birthday, school name or phone number. Teachers using it with a class should follow their school's rules for student apps. If you believe a child under 13 has given us personal information, contact us and we will delete it.</p>
+
+      <h2>Security</h2>
+      <p>All data travels over HTTPS, sign-ins are signed and expire after 60 days, passwords, recovery codes and teacher keys are stored only in scrambled (hashed) form, and request limits block code guessing and spam. The app was given an AI-assisted security review in November 2026. No system is perfectly secure, so please don't store sensitive personal information in study sets.</p>
 
       <h2>Deleting your information</h2>
       <ul>
-        <li><strong>Your account:</strong> open your account (your name at the top of the app) and choose <strong>Delete my account</strong>. This deletes your name, email and synced progress right away and signs you out on every device (for 60 days we keep only the time the account was deleted, with no name or email, so old sign-ins stop working), along with your results in any class, your crew scores, and any classes you teach.</li>
-        <li><strong>A class or crew:</strong> choosing <strong>Leave class</strong> or <strong>Leave crew</strong> deletes your name and results from it. Teachers can also remove a student, or delete a whole class with all its results, from the class dashboard.</li>
-        <li><strong>Without an account:</strong> clearing your browser data deletes everything kept on your device.</li>
-        <li>You can also contact us below and we'll delete anything for you.</li>
+        <li><strong>Your account:</strong> open your account (your name at the top of the app) and choose <strong>Delete my account</strong>. Your name, email and synced progress are deleted right away and you're signed out on every device. Your results in any class, your crew scores and any classes you teach are removed too. For 60 days we keep only the time of deletion, with no name or email, so old sign-ins stop working. Today's AI usage counter expires on its own within 3 days.</li>
+        <li><strong>A class or crew:</strong> <strong>Leave class</strong> or <strong>Leave crew</strong> deletes your name and results from it. Teachers can remove a student, or delete a whole class with its results, from the class dashboard.</li>
+        <li><strong>Without an account:</strong> clear your browser data or uninstall the app.</li>
+        <li><strong>Anything else:</strong> email us and we'll delete it for you.</li>
       </ul>
 
       <h2>Your rights</h2>
-      <p>Under Canadian privacy law (PIPEDA) you can ask what information we hold about you, ask us to correct it, or ask us to delete it. Most of this you can do yourself in the app (see above); for anything else, email us and we'll reply within 30 days.</p>
+      <p>Under Canadian privacy law (PIPEDA), and similar laws where you live, you can ask what information we hold about you, ask us to correct it, or ask us to delete it. Most of this you can do yourself in the app. For anything else, email us and we'll reply within 30 days. You can also complain to the <a href="https://www.priv.gc.ca/" rel="noopener">Office of the Privacy Commissioner of Canada</a>.</p>
 
-      <h2>Changes</h2>
-      <p>If this policy changes in a meaningful way, we'll update the date at the top and note it in the app.</p>
+      <h2>Changes to this policy</h2>
+      <p>If this policy changes in a meaningful way, we'll update the date at the top and note the change in the app.</p>
 
       <h2>Contact</h2>
-      <p>Questions or deletion requests: <a href="mailto:shashank.j.reddy@gmail.com">shashank.j.reddy@gmail.com</a></p>
+      <p>Questions, access requests or deletion requests: email Shashank J Reddy at <a href="mailto:shashank.j.reddy@gmail.com">shashank.j.reddy@gmail.com</a> or Kush Gupta at <a href="mailto:kushk77@gmail.com">kushk77@gmail.com</a>.</p>
     </article>
     <p class="foot">© 2026 Shashank J Reddy. All rights reserved. · <a href="terms.html">Terms of Use</a></p>
   </main>

@@ -357,7 +357,20 @@ function answerInput(q, i, locked) {
   input.readOnly = locked;
   input.setAttribute("aria-label", "Your answer");
   input.addEventListener("input", () => set(input.value));
-  if (!long) input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); $("session-primary")?.click(); } });
+  // Enter checks the answer in practice. In a mock exam the main button is Hand in, so Enter moves to the
+  // next question instead, and on the last one it only moves focus to Hand in (handing in stays a deliberate press).
+  if (!long) input.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter" || e.isComposing) return;
+    e.preventDefault();
+    const next = $("session-next");
+    if (!next) $("session-primary")?.click();
+    else if (!next.disabled) {
+      next.click();
+      // Keep the keyboard flowing: land in the new question's answer box, or on its first option.
+      ($("session-answer") || $("session-body").querySelector(".q-card button, .q-card input, .q-card select"))?.focus();
+    }
+    else $("session-primary")?.focus();
+  });
   wrap.append(input);
   if (q.format === "number" && q.unit) wrap.append(el("span", "unit", q.unit));
   // Speaking a written answer, where the browser can listen.
@@ -427,7 +440,7 @@ function showQuestion(i) {
       renderNav();
     });
     const next = el("button", "btn", "Next");
-    next.type = "button"; next.disabled = last;
+    next.type = "button"; next.id = "session-next"; next.disabled = last;
     next.addEventListener("click", () => showQuestion(i + 1));
     const hand = el("button", "btn btn-primary", "Hand in");
     hand.type = "button"; hand.id = "session-primary";
