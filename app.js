@@ -4071,13 +4071,59 @@ function bossKey(type = boss.type || "exam") {
 }
 function bossName(type = boss.type || "exam") { return BOSS_TYPES[type].name(); }
 
-// Quiz questions plus a multiple-choice question for every flashcard.
+// Three levels of question. 0: match a flashcard to its answer. 1: the set's own quiz
+// questions. 2: reasoning and applying questions, if practice has built some for this set.
 function bossQuestions() {
   const fromQuiz = state.set.quiz.filter((q) => !q.fromCard)
-    .map((q) => ({ kind: "quiz", prompt: q.question, options: q.options, answer: q.answer, explain: q.explanation }));
+    .map((q) => ({ kind: "quiz", tier: 1, prompt: q.question, options: q.options, answer: q.answer, explain: q.explanation || "" }));
   const fromCards = cardQuestions(state.set.cards)
-    .map((q) => ({ kind: "card", prompt: q.question, options: q.options, answer: q.answer, explain: "" }));
-  return shuffle([...fromQuiz, ...fromCards]);
+    .map((q) => ({ kind: "card", tier: 0, prompt: q.question, options: q.options, answer: q.answer, explain: "" }));
+  const harder = (Array.isArray(state.set.bank) ? state.set.bank : [])
+    .filter((q) => q.format === "mc" && ["thinking", "application"].includes(q.cat) && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer))
+    .map((q) => ({ kind: "hard", tier: 2, prompt: q.prompt, options: q.options, answer: q.answer, explain: q.explanation || "" }));
+  return shuffle([...fromQuiz, ...fromCards, ...harder]);
+}
+// The fight follows how you're doing. A question you missed comes back a few questions
+// later, until you get it. Otherwise the next one is from the level you're at: two right in
+// a row moves up a level, a miss moves down one.
+function pickBossQuestion() {
+  const due = boss.retry.findIndex((r) => r.at <= boss.round + 1);
+  if (due >= 0) { const q = boss.retry.splice(due, 1)[0].q; q.back = true; return q; }
+  let fresh = boss.pool.filter((q) => !boss.seen.has(q) && !boss.retry.some((r) => r.q === q));
+  if (!fresh.length) {
+    boss.seen.clear(); // every question has been asked: go round again
+    fresh = boss.pool.filter((q) => q !== boss.q && !boss.retry.some((r) => r.q === q));
+    if (!fresh.length) fresh = boss.pool;
+  }
+  const nearest = Math.min(...fresh.map((q) => Math.abs(q.tier - boss.level)));
+  const q = fresh.find((x) => Math.abs(x.tier - boss.level) === nearest);
+  boss.seen.add(q);
+  q.back = false;
+  return q;
+}
+// After a miss the fight stops until you've read the answer. Nothing counts down meanwhile.
+function bossReview(q, last, then) {
+  document.querySelector(".boss-review")?.remove();
+  boss.paused = true;
+  const box = el("div", "boss-review");
+  box.setAttribute("role", "group");
+  box.setAttribute("aria-label", "The answer to the question you missed");
+  box.append(el("p", "br-label", "The answer"), el("p", "br-answer", q.options[q.answer]));
+  if (q.explain) box.append(el("p", "br-why", q.explain));
+  box.append(el("p", "br-note", last ? "That was your last heart." : "This one comes back in a few questions, so you can get it right."));
+  const go = el("button", "btn btn-primary", last ? "See how it went" : "Got it");
+  go.type = "button";
+  go.id = "boss-continue";
+  go.addEventListener("click", () => {
+    box.remove();
+    boss.paused = false;
+    boss.clockLast = performance.now();
+    then();
+  });
+  box.append(go);
+  document.querySelector("#arena .console-foot").before(box);
+  bringIntoView(box);
+  go.focus({ preventScroll: true });
 }
 
 function el(tag, className, text) {
@@ -4176,6 +4222,8 @@ function startBoss(type = boss.next || "exam") {
   Object.assign(boss, {
     type, active: true, pool, qi: 0, max, hp: max, hearts, maxHearts: hearts, combo: 0, maxCombo: 0,
     right: 0, answered: 0, missed: new Map(), asked: new Set(), start: Date.now(), locked: false, enraged: false,
+    // Following how it's going: the level of question, misses waiting to come back, and what was learned.
+    level: 0, retry: [], seen: new Set(), ease: 0, paused: false, first: new Set(), fixed: new Set(),
     heartUsed: false, frozen: false, fiftyUsed: false,
     // The Deadline
     energy: 0, clockLeft: CLOCK.ms, clockLast: performance.now(), clockFrozenUntil: 0, attacks: 0,
@@ -4440,7 +4488,7 @@ function runClock() {
     const dt = now - boss.clockLast;
     boss.clockLast = now;
     const frozen = now < boss.clockFrozenUntil;
-    if (!frozen) boss.clockLeft = Math.max(0, boss.clockLeft - dt);
+    if (!frozen && !boss.paused) boss.clockLeft = Math.max(0, boss.clockLeft - dt);
     timer.classList.toggle("frozen", frozen);
     const frac = boss.clockLeft / CLOCK.ms;
     fill.style.width = `${Math.min(1, frac) * 100}%`;
@@ -4568,8 +4616,7 @@ function bossDefeated(sprite) {
 
 function nextBossQuestion() {
   if (!boss.active) return;
-  if (boss.qi >= boss.pool.length) { boss.pool = shuffle(boss.pool); boss.qi = 0; }
-  const q = boss.pool[boss.qi++];
+  const q = pickBossQuestion();
   boss.asked.add(q.prompt);
   boss.q = q;
   boss.locked = false;
@@ -4577,7 +4624,9 @@ function nextBossQuestion() {
   boss.fiftyUsed = false;
   boss.round++;
   if (boss.type !== "clock") $("timer").classList.remove("frozen");
-  $("boss-kind").textContent = q.kind === "card" ? "Which answer matches this?" : "Question";
+  const eased = boss.ease > 0;
+  $("boss-kind").textContent = (q.back ? "Back again: you missed this one" : q.kind === "hard" ? "A harder one" : q.kind === "card" ? "Which answer matches this?" : "Question")
+    + (eased && boss.type !== "clock" ? ". Extra time on this one." : "");
   $("boss-q").textContent = q.prompt;
   $("boss-round").textContent = `Question ${boss.round}`;
   $("boss-log").textContent = boss.type === "clock" && boss.energy === 0 && boss.right === 0 ? "Answer to charge energy, then pick an attack." : "";
@@ -4598,7 +4647,10 @@ function nextBossQuestion() {
   if (boss.type === "clock") return; // The Deadline uses one clock for the whole fight
   // Longer questions get a bit more reading time.
   const chars = q.prompt.length + q.options.join("").length;
-  boss.limit = (boss.enraged ? BOSS.enragedMs : BOSS.calmMs) + Math.min(6000, chars * 30);
+  // A miss buys more time on the next two questions; a run of three right tightens it a little.
+  const pace = eased ? 1.3 : boss.combo >= 3 ? 0.85 : 1;
+  if (eased) boss.ease--;
+  boss.limit = ((boss.enraged ? BOSS.enragedMs : BOSS.calmMs) + Math.min(6000, chars * 30)) * pace;
   const fill = $("timer-fill");
   const timer = $("timer");
   const tick = (now) => {
@@ -4718,6 +4770,8 @@ function bossAnswer(choice) {
     boss.right++;
     boss.combo++;
     boss.maxCombo = Math.max(boss.maxCombo, boss.combo);
+    if (boss.missed.has(q.prompt)) boss.fixed.add(q.prompt); else boss.first.add(q.prompt);
+    if (boss.combo >= 2) boss.level = Math.min(2, boss.level + 1);
     const comboText = boss.combo >= 2 ? `Combo x${boss.combo}.` : "";
 
     if (boss.type === "clock") {
@@ -4803,16 +4857,18 @@ function bossAnswer(choice) {
   // Wrong answer, or out of time.
   boss.combo = 0;
   boss.missed.set(q.prompt, q);
-  boss.pool.splice(Math.min(boss.qi + 3, boss.pool.length), 0, q); // it comes back soon
+  boss.fixed.delete(q.prompt);
+  boss.retry.push({ q, at: boss.round + 3 }); // it comes back soon
+  boss.level = Math.max(0, boss.level - 1);
+  boss.ease = 2;
   bossStrike();
   if (Math.random() < 0.6) bossSay(pickLine(BOSS_FLAVOR[boss.type].taunts));
   fx.play("hurt");
-  const answerText = `Answer: ${q.options[q.answer]}. ${q.explain}`;
   if (boss.type === "clock") {
     boss.clockLeft = Math.max(0, boss.clockLeft - CLOCK.wrongPenaltyMs);
-    say(false, `-${CLOCK.wrongPenaltyMs / 1000} seconds!`, answerText);
+    say(false, `-${CLOCK.wrongPenaltyMs / 1000} seconds!`, "");
     updateBossHud();
-    boss.wait = setTimeout(nextBossQuestion, 1800);
+    if (boss.clockLeft > 0) bossReview(q, false, nextBossQuestion); // at zero the clock ends the fight itself
     return;
   }
   boss.hearts--;
@@ -4830,14 +4886,11 @@ function bossAnswer(choice) {
       banner("It grew another head!");
     }
   }
-  say(false, head, answerText);
+  say(false, head, "");
   updateBossHud();
-  if (boss.hearts <= 0) {
-    boss.active = false;
-    boss.wait = setTimeout(() => endBoss(false), 2000);
-    return;
-  }
-  boss.wait = setTimeout(nextBossQuestion, 2200);
+  const last = boss.hearts <= 0;
+  if (last) boss.active = false;
+  bossReview(q, last, () => (last ? endBoss(false) : nextBossQuestion()));
 }
 
 function endBoss(won) {
@@ -4913,6 +4966,17 @@ function endBoss(won) {
   }
   if (record) card.append(el("p", "record", "New best time against this boss!"));
   if (!boss.missed.size && won) card.append(el("p", "", "Flawless: you didn't miss a single question."));
+  // What the fight taught, in questions: right first time, missed then fixed, still to learn.
+  const still = [...boss.missed.keys()].filter((k) => !boss.fixed.has(k)).length;
+  if (boss.answered) {
+    const learned = el("dl", "boss-learned");
+    for (const [n, label] of [[boss.first.size, "right first time"], [boss.fixed.size, "missed, then fixed"], [still, "still to learn"]]) {
+      const d = el("div", n && label === "still to learn" ? "is-open" : "");
+      d.append(el("dd", "", String(n)), el("dt", "", label));
+      learned.append(d);
+    }
+    card.append(learned);
+  }
   const row = el("div", "card-controls");
   const again = el("button", "btn btn-primary", won ? "Fight it again" : "Rematch");
   again.type = "button";
@@ -4930,7 +4994,7 @@ function endBoss(won) {
   if (typeof gameFeedback === "function") {
     gameFeedback(card, {
       game: "boss", right: boss.right, total: boss.answered, secs,
-      missed: [...boss.missed.values()].map((q) => ({ prompt: q.prompt, answer: q.options[q.answer], why: q.explanation || "", q: fromQuiz(q) })),
+      missed: [...boss.missed.values()].map((q) => ({ prompt: q.prompt, answer: q.options[q.answer], why: q.explain || "", q: fromQuiz({ ...q, explanation: q.explain }) })),
     });
   }
   const body = $("boss-body");

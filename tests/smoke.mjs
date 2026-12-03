@@ -417,6 +417,14 @@ await step("boss arena: all four bosses fight, react, change phase and can be wo
     await p.evaluate(() => bossAnswer((boss.q.answer + 1) % 4));
     check(await p.evaluate(() => document.querySelector("#fx-layer .fx-shot") !== null), `${type}: the boss didn't attack on a wrong answer`);
     const after = await p.evaluate(() => ({ hearts: boss.hearts, clock: boss.clockLeft, hp: boss.hp, shield: boss.shield }));
+    // The fight stops on the answer until it's been read, and nothing counts down meanwhile.
+    const review = await p.evaluate(() => ({ answer: document.querySelector(".br-answer")?.textContent, right: boss.q.options[boss.q.answer], paused: boss.paused, missed: boss.q.prompt }));
+    check(review.answer === review.right && review.paused, `${type}: a miss should show the answer and wait (${JSON.stringify(review)})`);
+    await p.waitForTimeout(700);
+    check(await p.evaluate((c) => boss.locked && Math.abs(boss.clockLeft - c) < 50 && Boolean(document.getElementById("boss-continue")), after.clock), `${type}: the fight should wait on the answer, with the clock stopped`);
+    await p.click("#boss-continue");
+    check(await p.evaluate(() => !boss.paused && !document.querySelector(".boss-review") && boss.ease > 0 && boss.level === 0), `${type}: Got it should carry on, with an easier next question`);
+    let cameBack = false;
     if (type === "clock") check(before.clock - after.clock >= 5000, "clock: a wrong answer didn't cost 5 seconds");
     else check(after.hearts === before.hearts - 1, `${type}: a wrong answer didn't cost a heart`);
     if (type === "hydra") check(after.hp === startHp + 1 && await p.evaluate(() => document.querySelectorAll(".hy-head:not(.chopped)").length === boss.hp), "hydra: a new head wasn't drawn");
@@ -429,9 +437,10 @@ await step("boss arena: all four bosses fight, react, change phase and can be wo
         if (boss.type === "clock" && boss.energy >= 5) useAttack("blast");
         else if (boss.type === "clock" && boss.energy >= 1 && boss.hp <= 60 * boss.energy) useAttack("jab");
         else if (!boss.locked && boss.q) bossAnswer(boss.q.answer);
-        return { phase: boss.phase, shield: boss.shield, rings: document.querySelectorAll("#barrier i:not(.down)").length, heads: document.querySelectorAll(".hy-head:not(.chopped)").length, hp: boss.hp, attr: document.getElementById("arena")?.dataset.phase };
+        return { back: boss.q?.back && boss.q.prompt, level: boss.level, phase: boss.phase, shield: boss.shield, rings: document.querySelectorAll("#barrier i:not(.down)").length, heads: document.querySelectorAll(".hy-head:not(.chopped)").length, hp: boss.hp, attr: document.getElementById("arena")?.dataset.phase };
       });
       if (st) {
+        if (st.back === review.missed) cameBack = true;
         sawPhase = Math.max(sawPhase, st.phase);
         if (type === "shield") check(st.rings === st.shield, `shield: ${st.rings} rings drawn for ${st.shield} layers`);
         if (type === "hydra") check(st.heads === st.hp, `hydra: ${st.heads} heads drawn for ${st.hp}`);
@@ -441,6 +450,9 @@ await step("boss arena: all four bosses fight, react, change phase and can be wo
     }
     await p.waitForSelector(".boss-end.won", { timeout: 8000 });
     check(sawPhase === 3, `${type}: never reached the final phase (got ${sawPhase})`);
+    check(cameBack, `${type}: the missed question never came back`);
+    const learned = await p.$$eval(".boss-learned div", (n) => Object.fromEntries(n.map((x) => [x.querySelector("dt").textContent, Number(x.querySelector("dd").textContent)])));
+    check(learned["missed, then fixed"] === 1 && learned["still to learn"] === 0 && learned["right first time"] >= 3, `${type}: the end screen should say what was learned: ${JSON.stringify(learned)}`);
     const end = await p.textContent(".boss-end");
     check(/defeated/i.test(end) && end.includes(type === "hydra" ? "Heads chopped" : "Damage dealt") && end.includes("Right answers"), `${type}: the victory screen is missing stats`);
     check(await p.isVisible(".end-battle .boss-sprite.ko"), `${type}: no beaten boss on the victory screen`);
@@ -450,7 +462,10 @@ await step("boss arena: all four bosses fight, react, change phase and can be wo
   await p.evaluate(() => startBoss("exam"));
   for (let i = 0; i < 8 && !(await p.$(".boss-end")); i++) {
     await p.evaluate(() => { if (boss.active && !boss.locked) bossAnswer((boss.q.answer + 1) % 4); });
-    await p.waitForTimeout(1200);
+    await p.waitForTimeout(300);
+    if (i === 2) check((await p.textContent("#boss-continue")) === "See how it went" && (await p.textContent(".br-note")).includes("last heart"), "the last miss should still show its answer before the defeat screen");
+    await p.evaluate(() => document.getElementById("boss-continue")?.click());
+    await p.waitForTimeout(300);
   }
   await p.waitForSelector(".boss-end.lost", { timeout: 9000 });
   check((await p.textContent(".boss-end")).includes("Rematch") && await p.isVisible(".end-battle .fighter.down"), "the defeat screen is missing the rematch or the fallen fighter");

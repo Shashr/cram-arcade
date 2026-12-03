@@ -105,3 +105,14 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | Which set belongs to which subject | Partly | A set made for a test takes that test's subject; otherwise it's matched only when exactly one of the student's subjects fits. Sets can't be assigned to a subject by hand yet, so "Practice here" can read "No study set" for a subject the student has studied. |
 | Activity counts | Done, with a limit | Lessons, practice sessions, mock exams and game rounds are counted per day and sync with the account. After a sync between two devices the larger count for a day is kept, so the same day studied on two devices is under-counted rather than doubled. |
 | Games and tickets | Done | Three game rounds a day earn tickets; each practice session, lesson or mock exam adds three more (up to twelve). Games are never locked, only their tickets. |
+
+## Stage D: study first, games second
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Tickets follow studying | Done (shipped with Stage B) | See "Games and tickets" above. The week's mix on Progress and the "only games this week" suggestion on Home use the same counts. |
+| Boss Battle: the answer after a miss | Done | The fight stops on a card with the right answer and the explanation, and waits for "Got it". Nothing counts down while it's open, including The Deadline's clock. It used to flash for two seconds. |
+| Boss Battle: missed questions come back | Done | A missed question returns three questions later and is labelled as one you missed. The end screen counts right first time, missed then fixed, and still to learn. |
+| Boss Battle: follows how you're doing | Done, within limits | Three levels of question: flashcard matches, the set's quiz questions, and reasoning questions if practice has already built some for the set. Two right in a row moves up, a miss moves down and gives 30% more time on the next two questions; three in a row trims the time by 15%. A set with only flashcards has one level, so only the timer adapts. |
+| Other question types in Boss Battle | Not built | Still multiple choice only. Typed and ordering questions would need a different pace of fight. |
+| Compared with competitors | Judgement, not measured | Blooket and Gimkit keep asking missed questions and Quizlet's games show the answer after a miss; this now does both. They have live multiplayer; this doesn't. |

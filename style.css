@@ -3305,3 +3305,26 @@ body.has-dash .create-title { font-size: clamp(1.35rem, 3vw, 1.7rem); }
   .my-hello-link { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .mp-dot { transition: none; } }
+
+/* ---------- Boss battle: the answer after a miss, and what the fight taught ---------- */
+/* Reading happens on paper here, like the flashcards: the fight waits while you read it. */
+.boss-review {
+  display: grid; gap: 4px; justify-items: start; margin: 4px 0 10px; padding: 14px 16px;
+  border-radius: var(--r-sm); background: #fdf8ec; color: #1c1240; border: 2px solid var(--line); box-shadow: 0 4px 0 var(--line);
+  animation: review-in 0.22s ease-out;
+}
+.boss-review p { margin: 0; }
+.br-label { font-size: 0.82rem; font-weight: 700; color: #5b4f8f; }
+.br-answer { font-size: 1.12rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+.br-why { color: #2f2560; max-width: 60ch; }
+.br-note { margin-top: 4px !important; font-size: 0.88rem; color: #5b4f8f; }
+.boss-review .btn { margin-top: 8px; }
+@keyframes review-in { from { opacity: 0; transform: translateY(6px); } }
+.boss-learned { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 2px 0; border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
+.boss-learned div { display: grid; gap: 1px; padding: 10px 12px; border-left: 1px solid var(--edge); }
+.boss-learned div:first-child { border-left: 0; padding-left: 0; }
+.boss-learned dd { margin: 0; font-family: var(--sign); font-size: 1.3rem; line-height: 1.1; }
+.boss-learned dt { font-size: 0.86rem; color: var(--carpet-muted); }
+.boss-learned .is-open dd { color: var(--yellow); }
+@media (prefers-reduced-motion: reduce) { .boss-review { animation: none; } }
+html[data-motion="reduce"] .boss-review { animation: none; }
