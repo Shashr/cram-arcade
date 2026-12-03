@@ -952,6 +952,25 @@ await step("settings: erasing this device removes sets, results and settings, an
   await e.close();
 });
 
+await step("full screen: a session can fill the screen and go back, and closing leaves it", async () => {
+  const f = await newPage();
+  await f.evaluate(() => goPage("practice"));
+  await f.click("#quick-start");
+  await f.waitForSelector("#session[open] .q-card");
+  const before = await f.evaluate(() => document.getElementById("session").getBoundingClientRect().width);
+  await f.click("#session-full");
+  await f.waitForFunction(() => document.getElementById("session").getBoundingClientRect().width >= innerWidth - 1);
+  check((await f.getAttribute("#session-full", "aria-label")) === "Leave full screen" && await f.evaluate(() => sess.on && document.getElementById("session").getBoundingClientRect().height >= innerHeight - 1), "full screen didn't fill the screen");
+  await f.click("#session-full");
+  await f.waitForFunction((w) => Math.abs(document.getElementById("session").getBoundingClientRect().width - w) < 2, before);
+  check(await f.evaluate(() => sess.on && !document.fullscreenElement), "leaving full screen should keep the session going");
+  await f.click("#session-full");
+  await f.evaluate(() => closeSession());
+  await f.waitForFunction(() => !document.fullscreenElement, null, { timeout: 3000 }).catch(() => {});
+  check(await f.evaluate(() => !document.fullscreenElement && !document.getElementById("session").classList.contains("is-full")), "closing the session should leave full screen");
+  await f.close();
+});
+
 await step("sign in and delete the account (fake Google)", async () => {
   await p.evaluate(async () => { await signIn({ action: "signin", credential: "good-tester" }); });
   check((await p.textContent("#open-account")).includes("Tester"), "not signed in");

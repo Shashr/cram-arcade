@@ -512,6 +512,24 @@ function askHandIn() {
     yes: "Hand it in", no: "Keep working", onYes: () => finishSession(),
   });
 }
+// Full screen: the session fills the whole screen (or the whole window, on browsers that
+// don't allow real full screen, like Safari on iPhone). Leaving it never ends the session.
+function setSessionFull(on) {
+  sessionEl.classList.toggle("is-full", on);
+  $("session-full").setAttribute("aria-pressed", String(on));
+  $("session-full").setAttribute("aria-label", on ? "Leave full screen" : "Full screen");
+  $("session-full").title = on ? "Leave full screen" : "Full screen";
+  if (on && sessionEl.requestFullscreen && !document.fullscreenElement) sessionEl.requestFullscreen().catch(() => {});
+  if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+$("session-full").addEventListener("click", () => setSessionFull(!sessionEl.classList.contains("is-full")));
+// Esc or the browser's own control left full screen: go back to the normal size.
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && sessionEl.classList.contains("is-full")) setSessionFull(false);
+  // Full screen arrived after the session was already closed or switched back: leave it again.
+  if (document.fullscreenElement === sessionEl && (!sessionEl.open || !sessionEl.classList.contains("is-full"))) document.exitFullscreen().catch(() => {});
+});
+sessionEl.addEventListener("close", () => setSessionFull(false));
 function closeSession() {
   clearInterval(sess.timer);
   sess.on = false;
