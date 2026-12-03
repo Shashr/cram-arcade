@@ -63,7 +63,7 @@ await step("first visit: a welcome card, then the tour walks through every featu
   return `${steps} steps`;
 });
 
-await step("screens: Home leads to Learn, Practice and Assess; the nav has five places", async () => {
+await step("screens: Home leads to Learn, Practice and Assess; the nav has six places", async () => {
   // The first thing on Home is creating a study set, and it's above the fold.
   const hero = await p.evaluate(() => { const r = document.getElementById("home-create").getBoundingClientRect(); return { bottom: r.bottom, first: document.querySelector(".home > section:not([hidden])").id }; });
   check(hero.first === "create-hero" && hero.bottom < 700, `Create should lead the home page (first: ${hero.first}, button at ${Math.round(hero.bottom)})`);
@@ -74,7 +74,7 @@ await step("screens: Home leads to Learn, Practice and Assess; the nav has five 
     check(await p.isVisible(`#page-${page}`), `${card} didn't open ${page}`);
   }
   const tabs = await p.$$eval(".tabbar .tab-btn span", (n) => n.map((x) => x.textContent));
-  check(tabs.join(",") === "Home,Learn,Practice,Assess,Library", `nav is ${tabs.join(",")}`);
+  check(tabs.join(",") === "Home,Learn,Practice,Assess,Progress,Library", `nav is ${tabs.join(",")}`);
   await p.click("#nav-practice");
   await p.click('.game-row[data-game="quiz"]');
   check(await p.isVisible("#page-study") && await p.isVisible("#view-quiz"), "a game on Practice didn't open");
@@ -140,7 +140,7 @@ await step("wide screens: navigation rail on the side; the AI set limit is visib
     limit: document.querySelector("#sidenav .ai-meter").textContent.replace(/\s+/g, " ").trim(),
     overlap: document.getElementById("main").getBoundingClientRect().left < document.getElementById("sidenav").getBoundingClientRect().right,
   }));
-  check(rail.shown && rail.tabs === "Home,Learn,Practice,Assess,Library" && rail.inHeader === 0, `the side rail should hold the five places (and the top bar none): ${JSON.stringify(rail)}`);
+  check(rail.shown && rail.tabs === "Home,Learn,Practice,Assess,Progress,Library" && rail.inHeader === 0, `the side rail should hold the five places (and the top bar none): ${JSON.stringify(rail)}`);
   check(rail.more === "Prize counter,Crew,Class,Settings,Calendar", `the side rail's extras are ${rail.more}`);
   check(rail.limit.startsWith("3 of 3 AI sets left today") && !rail.overlap, `the rail should show the limit and not cover the page: ${JSON.stringify(rail)}`);
   await wide.click("#sidenav #nav-practice");
@@ -151,7 +151,7 @@ await step("wide screens: navigation rail on the side; the AI set limit is visib
   // Narrower: the same buttons go back to the top bar and Home's last row.
   await wide.setViewportSize({ width: 900, height: 800 });
   await wide.waitForTimeout(200);
-  check(await wide.evaluate(() => document.querySelectorAll(".appbar .tab-btn").length === 5 && document.querySelectorAll(".more .more-link").length === 4 && document.getElementById("sidenav").hidden), "the navigation didn't move back to the top bar on a narrower screen");
+  check(await wide.evaluate(() => document.querySelectorAll(".appbar .tab-btn").length === 6 && document.querySelectorAll(".more .more-link").length === 4 && document.getElementById("sidenav").hidden), "the navigation didn't move back to the top bar on a narrower screen");
   await wide.close();
 });
 
@@ -575,7 +575,7 @@ await step("stage 1: set size is sent, the set can be edited, renamed and found 
   await s1.setViewportSize({ width: 800, height: 900 });
   await s1.waitForTimeout(200);
   const labels = await s1.$$eval(".appbar .tab-btn", (tabs) => tabs.map((t) => { const sp = t.querySelector("span"); return sp.offsetWidth > 0 ? sp.textContent : ""; }));
-  check(labels.join() === "Home,Learn,Practice,Assess,Library", `tablet navigation lost its labels: ${labels.join()}`);
+  check(labels.join() === "Home,Learn,Practice,Assess,Progress,Library", `tablet navigation lost its labels: ${labels.join()}`);
   check(await s1.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the tablet header overflows");
   await s1.close();
 });
@@ -933,7 +933,7 @@ await step("stage 4: a teacher assigns practice and a mock exam, a student does 
     const d = new Date(Date.now() + 4 * 86400000);
     addTest({ name: "Bio unit test", date: isoOf(d), setTitle: "Organelles" });
     planSessions(player.tests.at(-1));
-    goPage("home"); renderTests();
+    goPage("progress");
   });
   await student.click("#test-list .plan summary");
   const plan = await student.$$eval("#test-list .plan-pick", (n) => n.map((x) => x.value));
@@ -942,7 +942,7 @@ await step("stage 4: a teacher assigns practice and a mock exam, a student does 
   check(await student.evaluate(() => sessionsFor(player.tests.at(-1).id)[0].activity === "cards"), "changing a session's activity wasn't kept");
   await student.click("#test-list .plan-row:nth-child(3) .btn");
   check(await student.isVisible("#page-assess") && await student.evaluate(() => examPick.has("Organelles") && examPick.size === 1), "starting the mock-exam session should open Assess on that set");
-  await student.evaluate(() => goPage("home"));
+  await student.evaluate(() => goPage("progress"));
   await student.click("#test-list .plan-row:nth-child(4) .plan-drop");
   check(await student.$$eval("#test-list .plan-row", (n) => n.length) === 3, "removing a session from the plan didn't work");
   await student.close();

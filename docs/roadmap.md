@@ -95,3 +95,13 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | Existing users | Preserved | Sets and progress on a device stay there and join the account at sign-in. People already signed in with Google are asked to set up on their next visit and can put it off. |
 | Android app | Untested | Google sign-in doesn't work inside the app, so it now offers email sign-in. Not checked on a phone. |
 | Microsoft sign-in with the new popup | Untested | Not configured on the live site. |
+
+## Stage B: progress
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Progress page | Done | A sixth place in the navigation. Marks over time with the student's target, one block per subject with its own chart, the last 7 days' mix of studying, then upcoming tests and results (moved here from the bottom of Home). |
+| Focus next on Home | Done | Up to three suggestions from plain rules (a mark to add, a test within a week, mistakes due, only games this week, the subject with the lowest recent marks, no mock exam in two weeks). Each one quotes the numbers it came from. No AI involved. |
+| Which set belongs to which subject | Partly | A set made for a test takes that test's subject; otherwise it's matched only when exactly one of the student's subjects fits. Sets can't be assigned to a subject by hand yet, so "Practice here" can read "No study set" for a subject the student has studied. |
+| Activity counts | Done, with a limit | Lessons, practice sessions, mock exams and game rounds are counted per day and sync with the account. After a sync between two devices the larger count for a day is kept, so the same day studied on two devices is under-counted rather than doubled. |
+| Games and tickets | Done | Three game rounds a day earn tickets; each practice session, lesson or mock exam adds three more (up to twelve). Games are never locked, only their tickets. |

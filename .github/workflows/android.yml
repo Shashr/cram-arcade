@@ -12,6 +12,7 @@ on:
       - practice.js
       - sets.js
       - school.js
+      - progress.js
       - style.css
       - manifest.webmanifest
       - capacitor.config.json

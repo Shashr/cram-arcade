@@ -153,11 +153,30 @@ body::before {
 .section-title { margin: 0; font-family: var(--body); font-weight: 700; font-size: var(--fs-section); line-height: 1.2; color: var(--carpet-text); letter-spacing: -0.005em; }
 .maker-section { display: grid; gap: 12px; }
 
-@media (max-width: 980px) {
+@media (max-width: 1099px) {
   /* Narrow bars keep every label: it sits under its icon instead of disappearing. */
   .tabbar { gap: 2px; margin-left: 6px; }
   .tab-btn { flex-direction: column; gap: 1px; padding: 5px 8px; font-size: 0.74rem; }
   .ticket-word { display: none; }
+}
+/* Six places in the bar: on a small tablet they sit closer and Create becomes its plus sign. */
+@media (max-width: 860px) and (min-width: 641px) {
+  .tabbar { gap: 0; margin-left: 2px; }
+  .tab-btn { padding: 5px 5px; font-size: 0.72rem; }
+  .appbar-inner { gap: 6px; }
+  .nav-create span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .nav-create { padding-inline: 11px; }
+}
+@media (max-width: 720px) and (min-width: 641px) {
+  .tab-btn { padding: 5px 2px; font-size: 0.68rem; }
+  .brand { padding: 5px 8px 6px; }
+  .brand-word { font-size: 0.9rem; }
+}
+/* The smallest phones: Create keeps its plus sign and loses the word, so the header fits. */
+@media (max-width: 380px) {
+  .nav-create span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .nav-create { padding-inline: 11px; }
+  .appbar-inner { gap: 6px; }
 }
 @media (max-width: 640px) {
   /* No blur on the header here: a blurred parent traps the fixed tab bar inside it, which
@@ -169,12 +188,12 @@ body::before {
   .ticket-word { display: none; }
   .tabbar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; margin: 0;
-    display: grid; grid-template-columns: repeat(5, 1fr); gap: 0;
+    display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0;
     padding: 6px max(6px, env(safe-area-inset-left, 0px)) calc(6px + env(safe-area-inset-bottom, 0px)) max(6px, env(safe-area-inset-right, 0px));
     background: color-mix(in srgb, var(--carpet) 88%, transparent); border-top: 1px solid var(--edge);
     -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
   }
-  .tab-btn { flex-direction: column; gap: 2px; font-size: 0.72rem; padding: 6px 2px; border-radius: 12px; }
+  .tab-btn { flex-direction: column; gap: 2px; font-size: 0.7rem; padding: 6px 1px; border-radius: 12px; min-width: 0; }
   .tab-btn span { display: inline; }
   .tab-btn svg { width: 24px; height: 24px; }
   body { padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px)); }
@@ -3204,3 +3223,85 @@ html[data-visitor] .ai-meter, html[data-visitor] #ai-limit { display: none; }
 @media (max-width: 400px) { .test-add-pair { grid-template-columns: minmax(0, 1fr); } }
 .result-row .test-remove, .ob-item .test-remove { position: static; flex: none; }
 #account:is([data-view="gate"], [data-view="code"]) .account-prefs, #account:is([data-view="gate"], [data-view="code"]) #account-settings { display: none; }
+
+/* ---------- Home's top for someone set up, and the Progress page ---------- */
+.my-top { display: grid; gap: 14px; }
+.my-hello { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 6px; }
+.my-hello p { margin: 0; }
+.my-hello-name { font-size: clamp(1.5rem, 3.4vw, 1.9rem); font-weight: 700; letter-spacing: -0.015em; line-height: 1.15; }
+.my-hello-next { color: var(--carpet-muted); }
+.my-hello-link { margin-left: auto; }
+/* In order of urgency, so the numbers mean something. Rows with rules, not cards. */
+.focus-list { list-style: none; margin: 0; padding: 0; counter-reset: focus; border-top: 1px solid var(--edge); }
+.focus-item { counter-increment: focus; display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 6px 14px; padding: 14px 0; border-bottom: 1px solid var(--edge); }
+.focus-item::before { content: counter(focus); font-family: var(--sign); font-size: 1.15rem; line-height: 1; color: var(--yellow); }
+.focus-text { display: grid; gap: 2px; min-width: 0; }
+.focus-text strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+.focus-text span { color: var(--carpet-muted); font-size: 0.93rem; }
+.focus-item:first-child .btn { background: var(--yellow); color: var(--ink); }
+.focus-none { padding: 14px 0; color: var(--carpet-muted); border-bottom: 1px solid var(--edge); }
+/* With the next steps on top, the create box doesn't need to shout as well. */
+body.has-dash .create-title { font-size: clamp(1.35rem, 3vw, 1.7rem); }
+
+#page-progress { max-width: 920px; width: 100%; margin: 0 auto; gap: 30px; }
+#page-progress .page-intro { margin-top: -16px; }
+.my-progress { display: grid; gap: 22px; }
+.my-progress .section-head { margin-bottom: 0; }
+.mp-target { margin: 0; color: var(--carpet-muted); font-weight: 700; font-size: 0.93rem; }
+.mp-h { margin: 0; font-size: 1.02rem; }
+.mp-grid { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 22px 32px; align-items: start; }
+.mp-chart { display: grid; gap: 10px; padding: 16px 18px 14px; border-radius: var(--r-md); background: var(--panel); border: 1.5px solid var(--edge); min-width: 0; }
+.mp-chart-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 14px; }
+.mp-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.mp-filter[hidden] { display: none; }
+.mp-plot { position: relative; min-width: 0; }
+.mp-plot.is-empty { padding: 34px 8px; text-align: center; }
+.mp-plot.is-empty p { margin: 0 auto; max-width: 44ch; }
+.mp-note { margin: 0; }
+.mp-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.mp-grid-line { stroke: var(--edge); stroke-width: 1; opacity: 0.55; }
+.mp-axis { stroke: var(--edge); stroke-width: 1.5; }
+.mp-tick { fill: var(--muted); font-size: 11px; font-family: var(--body); }
+.mp-target-line { stroke: var(--carpet-muted); stroke-width: 1.5; stroke-dasharray: 5 5; opacity: 0.8; }
+/* The label keeps a rim of the surface colour, so it stays readable where the line passes behind it. */
+.mp-target-text { fill: var(--carpet-muted); font-size: 11px; font-weight: 700; font-family: var(--body); paint-order: stroke; stroke: var(--panel); stroke-width: 5px; stroke-linejoin: round; }
+.mp-line { fill: none; stroke: var(--chart-quiz); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.mp-dot { fill: var(--chart-quiz); stroke: var(--panel); stroke-width: 2; transition: r 0.12s ease-out; }
+.mp-dot.on { r: 7; stroke: #ffffff; }
+.mp-hit { fill: transparent; cursor: pointer; outline: none; }
+.mp-hit:focus-visible { stroke: var(--focus); stroke-width: 2; }
+.mp-tip { position: absolute; z-index: 2; display: grid; gap: 1px; max-width: 220px; padding: 7px 11px; border-radius: 9px; background: var(--panel-3); border: 1.5px solid var(--edge); box-shadow: 0 4px 0 var(--line); font-size: 0.86rem; pointer-events: none; }
+.mp-tip[hidden] { display: none; }
+.mp-tip strong { font-family: var(--sign); font-weight: 400; font-size: 1rem; }
+.mp-tip-meta { color: var(--carpet-muted); font-size: 0.8rem; }
+.mp-week { display: grid; gap: 8px; align-content: start; }
+.mp-week-list { margin: 0; }
+.mp-week-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--edge); }
+.mp-week-row dt { color: var(--carpet-muted); }
+.mp-week-row dd { margin: 0; font-family: var(--sign); font-size: 1.15rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.mp-week-row.is-game dd { color: var(--carpet-muted); }
+.mp-week-note { margin: 2px 0 0; color: var(--carpet-muted); }
+.mp-subjects { display: grid; gap: 4px; }
+.mp-subject-list { border-top: 1px solid var(--edge); margin-top: 8px; }
+.subj { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 340px); grid-template-areas: "head chart" "facts chart"; gap: 10px 28px; align-items: start; padding: 18px 0; border-bottom: 1px solid var(--edge); }
+.subj-head { grid-area: head; display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.subj-name { margin: 0; font-size: 1.12rem; overflow-wrap: anywhere; }
+.subj-tag { font-size: 0.82rem; font-weight: 700; color: var(--yellow); }
+.subj-facts { grid-area: facts; margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
+.subj-facts dt { font-size: 0.82rem; color: var(--muted); }
+.subj-facts dd { margin: 0; display: grid; gap: 0; }
+.subj-main { font-weight: 700; overflow-wrap: anywhere; }
+.subj-sub { font-size: 0.84rem; color: var(--carpet-muted); }
+.subj-chart { grid-area: chart; position: relative; min-width: 0; align-self: center; }
+.subj-chart .mp-dot { stroke: var(--carpet); }
+.subj-chart > p { margin: 0; }
+.rounds-note { margin: -4px 0 2px; font-size: 0.9rem; color: var(--carpet-muted); }
+.rounds-note.is-out { color: var(--yellow); }
+@media (max-width: 760px) {
+  .mp-grid { grid-template-columns: minmax(0, 1fr); }
+  .subj { grid-template-columns: minmax(0, 1fr); grid-template-areas: "head" "facts" "chart"; }
+  .focus-item { grid-template-columns: 24px minmax(0, 1fr); }
+  .focus-item .btn { grid-column: 2; justify-self: start; }
+  .my-hello-link { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .mp-dot { transition: none; } }

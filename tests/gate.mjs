@@ -95,11 +95,16 @@ await step("a visitor who tries to create, learn, build practice, sit an exam, a
   await p.click("#eb-start");
   check((await gateText()).includes("sit a mock exam"), `Mock exam: "${await gateText()}"`);
   await closeGate();
-  await p.evaluate(() => goPage("home"));
+  await p.click("#nav-progress");
+  check(await p.isVisible("#progress-setup") && !(await p.isVisible("#my-progress")), "Progress should tell a visitor it needs an account, not show empty charts");
+  await p.click("#progress-setup .btn");
+  check((await gateText()).includes("track your progress"), `Progress sign-in button: "${await gateText()}"`);
+  await closeGate();
   await p.click("#test-add-toggle");
   check((await gateText()).includes("track your tests"), `Add a test: "${await gateText()}"`);
   check(!(await p.isVisible("#test-add")), "the add-a-test form shouldn't open for a visitor");
   await closeGate();
+  await p.evaluate(() => goPage("home"));
   await p.click("#open-class");
   check((await gateText()).includes("class") && !(await p.isVisible("#classroom[open]")), "Class should ask to sign in");
   // The way out for someone just looking.
@@ -217,7 +222,7 @@ await step("a test whose date has passed asks how it went, and the answer become
   await p.evaluate((dates) => {
     addTest({ name: "Algebra unit test", date: dates[0], source: "manual", type: "test", course: player.profile.courses.find((c) => c.name === "Math").id });
     addTest({ name: "Essay draft", date: dates[1], source: "manual", type: "assignment", course: "" });
-    savePlayer(); goPage("home"); renderTests();
+    savePlayer(); goPage("progress");
   }, [inDays(-1), inDays(-2)]);
   check((await p.$$(".due-card")).length === 2, "both past tests should ask how they went");
   const first = p.locator(".due-card", { hasText: "Algebra unit test" });
@@ -241,6 +246,58 @@ await step("a test whose date has passed asks how it went, and the answer become
   await p.click('#result-list [aria-label="Remove the result for Vocab quiz"]');
   check(!(await p.textContent("#result-list")).includes("Vocab quiz"), "the result wasn't removed");
   check(await p.evaluate(() => player.testsGone.length === 1), "a removed result should be remembered so sync doesn't bring it back");
+});
+
+await step("Home says what to do next from real data, and Progress charts every subject", async () => {
+  await p.evaluate(() => goPage("home"));
+  check(await p.isVisible("#my-top") && (await p.textContent("#my-hello")).includes("Riley"), "Home should greet a set-up student by name");
+  check((await p.textContent("#my-next")) === "Cells quiz is in 5 days.", `next line: ${await p.textContent("#my-next")}`);
+  const focus = await p.$$eval(".focus-item", (n) => n.map((x) => ({ id: x.dataset.focus, title: x.querySelector("strong").textContent, why: x.querySelector(".focus-text span").textContent })));
+  check(focus[0]?.id === "make" && focus[0].title === "Make a study set for Cells quiz" && focus[0].why.includes("5 days"), `first focus item: ${JSON.stringify(focus[0])}`);
+  check(focus.some((f) => f.id === "exam") && focus.every((f) => f.why.length > 20), `every item should say why: ${JSON.stringify(focus)}`);
+  // Progress: all marks together, with the target the student set.
+  await p.click(".my-hello-link");
+  check(await p.evaluate(() => document.body.dataset.page === "progress") && await p.isVisible("#my-progress"), "the link should open Progress");
+  check((await p.$$("#mp-plot .mp-dot")).length === 2 && (await p.$$("#mp-plot .mp-line")).length === 1, "two marks should draw two dots and a line");
+  check((await p.textContent("#mp-plot .mp-target-text")) === "Your target 85%" && (await p.textContent("#mp-target")) === "Aiming for 85%", "the target isn't on the chart");
+  check((await p.textContent("#mp-note")).startsWith("Average 87% over 2 marks. Latest 84%, 2 points above"), `chart note: ${await p.textContent("#mp-note")}`);
+  await p.hover("#mp-plot .mp-hit >> nth=0");
+  check(await p.isVisible("#mp-plot .mp-tip") && (await p.textContent("#mp-plot .mp-tip")).includes("90%") && (await p.textContent("#mp-plot .mp-tip")).includes("Algebra unit test"), "hovering a dot should say which mark it is");
+  await p.focus("#mp-plot .mp-hit >> nth=1");
+  check((await p.textContent("#mp-plot .mp-tip")).includes("84%"), "the dots should work from the keyboard too");
+  const chips = await p.$$eval("#mp-filter .chip", (n) => n.map((x) => x.textContent));
+  check(chips.join() === "All,Biology,Math", `subject filter: ${chips}`);
+  await p.click('#mp-filter .chip >> text="Biology"');
+  check((await p.$$("#mp-plot .mp-dot")).length === 1 && (await p.textContent("#mp-note")).startsWith("One mark so far"), "filtering to Biology should leave its one mark");
+  await p.click('#mp-filter .chip >> text="All"');
+  // One block per subject, each with its own chart and numbers.
+  const subjects = await p.$$eval(".subj", (n) => n.map((x) => ({ name: x.dataset.course, text: x.textContent, dots: x.querySelectorAll(".mp-dot").length })));
+  check(subjects.map((x) => x.name).join() === "Biology,Math,AP World History", `subjects: ${subjects.map((x) => x.name)}`);
+  check(subjects[0].text.includes("84%") && subjects[0].text.includes("One of your hardest") && subjects[0].text.includes("Cells quiz") && subjects[0].text.includes("in 5 days") && subjects[0].dots === 1, `Biology block: ${subjects[0].text}`);
+  check(subjects[1].text.includes("90%") && subjects[1].dots === 1, `Math block: ${subjects[1].text}`);
+  check(subjects[2].text.includes("None yet") && subjects[2].text.includes("starts with your first mark") && subjects[2].dots === 0, `a subject with no marks should say so: ${subjects[2].text}`);
+  check(await p.isVisible("#tests") && await p.isVisible("#result-list"), "tests and results should live on Progress now");
+  check(await p.evaluate(() => !document.getElementById("page-home").contains(document.getElementById("tests"))), "tests shouldn't still be on Home");
+});
+
+await step("games earn tickets only alongside real study, and the week's mix is counted", async () => {
+  // Three game rounds earn; the fourth doesn't until something is practised.
+  const got = await p.evaluate(() => { localStorage.removeItem("cram-plays"); localStorage.removeItem("cram-activity"); return [award(20, "", "quiz"), award(20, "", "match"), award(20, "", "boss"), award(20, "", "cards")]; });
+  check(got[0] > 0 && got[1] > 0 && got[2] > 0 && got[3] === 0, `the fourth game round of the day shouldn't earn tickets: ${got}`);
+  await p.evaluate(() => goPage("practice"));
+  check((await p.textContent("#rounds-note")).includes("stopped earning tickets"), `rounds note: ${await p.textContent("#rounds-note")}`);
+  await p.evaluate(() => goPage("home"));
+  const focus = await p.$$eval(".focus-item", (n) => n.map((x) => x.dataset.focus));
+  check(focus.includes("balance"), `after only games, Home should suggest real practice: ${focus}`);
+  check((await p.textContent('.focus-item[data-focus="balance"]')).includes("4 game rounds"), "the suggestion should quote the real count");
+  const after = await p.evaluate(() => [award(10, "", "practice"), award(20, "", "quiz"), gameRoundsLeft()]);
+  check(after[0] > 0 && after[1] > 0 && after[2] === 2, `a practice session should unlock three more game rounds: ${after}`);
+  await p.evaluate(() => goPage("progress"));
+  const week = await p.$$eval(".mp-week-row", (n) => Object.fromEntries(n.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent])));
+  check(week["Practice sessions"] === "1" && week["Game rounds"] === "5" && week["Mock exams"] === "0" && week.Lessons === "0", `week: ${JSON.stringify(week)}`);
+  check((await p.textContent("#mp-week-note")).includes("No mock exam this week"), `week note: ${await p.textContent("#mp-week-note")}`);
+  await p.evaluate(() => goPage("home"));
+  check(!(await p.$('.focus-item[data-focus="balance"]')), "once there's real practice the suggestion should go");
 });
 
 await step("Settings opens the same screens to change grade and subjects later", async () => {

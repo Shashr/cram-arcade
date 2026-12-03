@@ -250,7 +250,7 @@ function cardQuestions(cards) {
    Library (everything you've saved). The address bar shows which one (#learn, #library …),
    so the browser's back button works. The notes box is shared: it moves between Learn
    and Create, so anything typed or attached stays when you switch. */
-const PAGES = ["home", "learn", "practice", "assess", "create", "study", "library"];
+const PAGES = ["home", "learn", "practice", "assess", "progress", "create", "study", "library"];
 let currentPage = "home";
 const makeForm = $("make-form");
 const createHome = { parent: makeForm.parentElement, before: makeForm.nextElementSibling };
@@ -270,6 +270,7 @@ function goPage(name, { fromHash = false } = {}) {
     makeForm.hidden = own;
   }
   if (name === "home") renderHome();
+  if (name === "progress") renderTests(); // also redraws the charts
   if (name === "learn" || name === "create") renderFormNote();
   // On Learn the big box is for notes; the topic has its own line.
   $("source-label").textContent = name === "learn" ? "Paste your notes" : "Topic or notes";
@@ -342,6 +343,7 @@ function renderHome() {
   $("create-try").hidden = recent.length > 0; // the example set is only offered to someone new
   $("continue").hidden = !recent.length;
   $("recent-list").replaceChildren(...recent.map((s, i) => resumeCard(s, i === 0)));
+  if (typeof renderDash === "function") renderDash();
 }
 // The most recent result on a set (practice, exam or game), read straight from this device.
 function lastResultFor(title) {
@@ -840,11 +842,15 @@ function flapTo(node, value) {
 
 // Repeat plays of the same set on the same day earn fewer tickets (100%, 50%, then 25%),
 // so the leaderboard rewards studying, not replaying the easiest set forever.
-function repeatFactor(game) {
+function playLog() {
   const today = new Date().toDateString();
   let log = {};
   try { log = JSON.parse(safeGet("cram-plays") || "{}"); } catch { /* ignore */ }
   if (log.day !== today) log = { day: today, plays: {} };
+  return log;
+}
+function repeatFactor(game) {
+  const log = playLog();
   const key = `${game}:${state.set.title}`;
   const count = log.plays[key] || 0;
   log.plays[key] = count + 1;
@@ -852,10 +858,27 @@ function repeatFactor(game) {
   return [1, 0.5, 0.25][Math.min(count, 2)];
 }
 
+// Games are here to help you study, not instead of it. Each day the first few game rounds
+// earn tickets; after that, a practice session, a lesson or a mock exam earns more rounds.
+// The games themselves are never locked: only their tickets wait for some real study.
+const GAME_KINDS = ["cards", "quiz", "match", "boss"], STUDY_KINDS = ["lesson", "practice", "exam"];
+const FREE_ROUNDS = 3, ROUNDS_PER_STUDY = 3, MAX_ROUNDS = 12;
+function gameRoundsLeft(log = playLog()) {
+  return Math.max(0, Math.min(MAX_ROUNDS, FREE_ROUNDS + ROUNDS_PER_STUDY * (log.study || 0)) - (log.games || 0));
+}
+function countRound(game) {
+  const log = playLog();
+  if (GAME_KINDS.includes(game)) log.games = (log.games || 0) + 1;
+  else if (STUDY_KINDS.includes(game)) log.study = (log.study || 0) + 1;
+  safeSet("cram-plays", JSON.stringify(log));
+  if (typeof paintRounds === "function") paintRounds();
+}
+
 let toastTimer = 0;
-function ticketToast(amount, reason) {
+function ticketToast(amount, reason) { showToast(`+${amount} tickets ${reason}`); }
+function showToast(text) {
   const toast = $("ticket-toast");
-  toast.textContent = `+${amount} tickets ${reason}`;
+  toast.textContent = text;
   toast.classList.remove("show");
   void toast.offsetWidth;
   toast.classList.add("show");
@@ -866,6 +889,12 @@ function ticketToast(amount, reason) {
 
 // Give the player tickets. Returns how many they actually got after repeat-play scaling.
 function award(base, reason, game, { win = false } = {}) {
+  if (typeof noteActivity === "function") noteActivity(game);
+  if (GAME_KINDS.includes(game) && gameRoundsLeft() <= 0) {
+    setTimeout(() => showToast("No tickets for this round. A practice session, lesson or mock exam earns game tickets again."), 400);
+    return 0;
+  }
+  countRound(game);
   const amount = Math.round(base * repeatFactor(game));
   if (amount <= 0) return 0;
   player.tickets += amount;
@@ -1229,10 +1258,10 @@ function localData() {
   return { player: { ...player }, sets: savedSets().map(({ bank, ...s }) => s), bests: bestTimes(), study: studyData() };
 }
 // Learning progress: recent results, the last few exams in full, and remembered mistakes.
-const STUDY_KEYS = { results: "cram-results", exams: "cram-exams", memory: "cram-memory" };
+const STUDY_KEYS = { results: "cram-results", exams: "cram-exams", memory: "cram-memory", activity: "cram-activity" };
 function readJson(key, fallback) { try { return JSON.parse(safeGet(key) || "null") ?? fallback; } catch { return fallback; } }
 function studyData({ exams = true } = {}) {
-  return { results: readJson(STUDY_KEYS.results, []), exams: exams ? readJson(STUDY_KEYS.exams, []).slice(0, 3) : [], memory: readJson(STUDY_KEYS.memory, {}) };
+  return { results: readJson(STUDY_KEYS.results, []), exams: exams ? readJson(STUDY_KEYS.exams, []).slice(0, 3) : [], memory: readJson(STUDY_KEYS.memory, {}), activity: readJson(STUDY_KEYS.activity, {}) };
 }
 // Results and exams from both sides are combined by id (so nothing is counted twice); for a
 // remembered question, whichever side saw it most recently wins.
@@ -1244,7 +1273,16 @@ function mergeStudy(local = {}, cloud = {}) {
   };
   const memory = { ...(cloud.memory || {}) };
   for (const [id, m] of Object.entries(local.memory || {})) if (!memory[id] || (m.last || 0) >= (memory[id].last || 0)) memory[id] = m;
-  return { results: byId(local.results, cloud.results, 30), exams: byId(local.exams, cloud.exams, 5), memory };
+  // Activity is a count per day and kind. Two devices can't be added up without counting the
+  // same day twice after a sync, so the larger count for each day and kind is kept.
+  const activity = {};
+  for (const side of [cloud.activity || {}, local.activity || {}]) {
+    for (const [day, kinds] of Object.entries(side)) {
+      activity[day] ||= {};
+      for (const [k, n] of Object.entries(kinds || {})) activity[day][k] = Math.max(activity[day][k] || 0, Number(n) || 0);
+    }
+  }
+  return { results: byId(local.results, cloud.results, 30), exams: byId(local.exams, cloud.exams, 5), memory, activity };
 }
 
 // Combine this device's progress with the account's. The side that has earned more
@@ -1313,6 +1351,7 @@ function applyData(data) {
     safeSet(STUDY_KEYS.results, JSON.stringify(data.study.results || []));
     safeSet(STUDY_KEYS.exams, JSON.stringify(data.study.exams || []));
     safeSet(STUDY_KEYS.memory, JSON.stringify(data.study.memory || {}));
+    safeSet(STUDY_KEYS.activity, JSON.stringify(data.study.activity || {}));
     if (typeof renderProgress === "function") renderProgress();
   }
   renderTickets();
@@ -1403,7 +1442,7 @@ async function signIn(payload, status = $("account-status")) {
 // fresh guest (so the next person on this phone or computer doesn't see your tickets).
 // Signing in again brings it all back. If the session expired we can't save, so we keep
 // the progress here and merge it when you sign in again.
-const LOCAL_KEYS = [PLAYER_KEY, SAVED_KEY, "cram-plays", "cram-asked-notify", "cram-hide-promo", "cram-results", "cram-exams", "cram-memory", "cram-seen-questions"];
+const LOCAL_KEYS = [PLAYER_KEY, SAVED_KEY, "cram-plays", "cram-asked-notify", "cram-hide-promo", "cram-results", "cram-exams", "cram-memory", "cram-seen-questions", "cram-activity"];
 async function signOut(expired = false) {
   if (!expired && safeGet(SESSION_KEY)) {
     const status = $("account-status");
@@ -1809,6 +1848,7 @@ function renderTests() {
   const list = $("test-list");
   list.innerHTML = "";
   if (typeof renderResults === "function") renderResults();
+  if (typeof renderDash === "function") renderDash();
   const tests = upcomingTests();
   if (!tests.length) {
     list.append(el("p", "tests-none", "Nothing added yet. Add a test and Cram Arcade counts down and reminds you to study."));
@@ -7531,9 +7571,9 @@ const TOUR_STEPS = [
   { target: "#mode-learn", title: "1. Learn", text: "The AI teacher explains a topic on a whiteboard, checks you're following, and answers your questions." },
   { target: "#mode-practice", title: "2. Practice", text: "Practice sessions at your level with different kinds of questions, plus flashcards, a quiz, a match game and boss battles. You get feedback on every answer." },
   { target: "#mode-assess", title: "3. Assess", text: "Sit a mock exam, timed or not. You get marks, a breakdown by topic and question type, and what to work on next." },
-  { target: "#tests", title: "Upcoming tests", text: "Add your tests and Cram Arcade counts down, plans study sessions and reminds you when it's time." },
+  { target: "#nav-progress", title: "Tests and progress", text: "Add your tests and Cram Arcade counts down and plans study sessions. Afterwards, type in your mark and watch each subject over time." },
   { target: ".more", title: "Rewards, friends and class", text: "Studying earns tickets and levels. The prize counter, your crew's leaderboard, your class and the calendar are one tap away." },
-  { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess and your Library of saved sets." },
+  { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess, Progress and your Library of saved sets." },
   { target: "#nav-create", title: "Create is always here", text: "Wherever you are, this starts a new study set." },
   { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in to save your tickets and sets on every device. Sound and this tour are in here too." },
 ];
