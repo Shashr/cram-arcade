@@ -119,10 +119,17 @@ async function similarQuestion(m, button, status) {
 function renderMistakes() {
   const all = liveMistakes().sort((a, b) => Number(b.due <= Date.now()) - Number(a.due <= Date.now()) || b.wrong - a.wrong || b.last - a.last);
   const box = $("mistakes");
-  box.hidden = !all.length;
-  if (!all.length) return;
   const now = Date.now();
   const due = all.filter((m) => m.due <= now);
+  // The row in the list of modes says how many are waiting; the list itself opens when it's chosen.
+  $("mode-mistakes-desc").textContent = !all.length ? "Nothing to review yet. Questions you get wrong are kept here to try again."
+    : due.length ? `${due.length === 1 ? "1 question" : `${due.length} questions`} ready to try again.`
+      : `${all.length === 1 ? "1 question" : `${all.length} questions`} saved. None are due yet.`;
+  $("mode-mistakes").classList.toggle("is-empty", !all.length);
+  if (!all.length) mistakesOpen = false;
+  box.hidden = !all.length || !mistakesOpen;
+  $("mode-mistakes").setAttribute("aria-expanded", String(!box.hidden));
+  if (!all.length) return;
   $("mistakes-sub").textContent = due.length
     ? `${all.length === 1 ? "1 question" : `${all.length} questions`} you got wrong. ${due.length === all.length ? "All ready" : `${due.length} ready`} to try again.`
     : `${all.length === 1 ? "1 question" : `${all.length} questions`} you got wrong. None are due yet: they come back a few days after you get them right.`;
@@ -248,7 +255,21 @@ function renderProgress() {
   note.hidden = !g;
   if (g) note.append(...g.childNodes);
 }
-$("home-mistakes").addEventListener("click", () => { goPage("practice"); requestAnimationFrame(() => $("mistakes").scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" })); });
+let mistakesOpen = false;
+function showMistakes(open = true) {
+  mistakesOpen = open;
+  renderMistakes();
+  if (open && !$("mistakes").hidden) requestAnimationFrame(() => $("mistakes").scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }));
+}
+$("mode-mistakes").addEventListener("click", () => { fx.play("click"); showMistakes(!mistakesOpen); });
+$("mode-custom").addEventListener("click", () => {
+  fx.play("click");
+  const box = $("custom-practice");
+  box.open = !box.open;
+  if (box.open) requestAnimationFrame(() => box.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }));
+});
+$("custom-practice").addEventListener("toggle", () => $("mode-custom").setAttribute("aria-expanded", String($("custom-practice").open)));
+$("home-mistakes").addEventListener("click", () => { goPage("practice"); showMistakes(true); });
 sessionEl.addEventListener("close", renderProgress);
 
 /* ---------- Quick practice ---------- */

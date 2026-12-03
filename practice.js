@@ -956,7 +956,7 @@ segment("pb-level", "level", paintBuilder);
 segment("pb-focus", "focus", paintBuilder);
 segment("pb-length", "length");
 $("pb-start").addEventListener("click", () => startPractice({ set: state.set, level: picks.level, focus: picks.focus, count: Number(picks.length), statusEl: $("pb-status"), button: $("pb-start") }));
-document.querySelectorAll(".game-row").forEach((b) => b.addEventListener("click", () => { goStudy(b.dataset.game); fx.play("click"); }));
+document.querySelectorAll(".game-row[data-game]").forEach((b) => b.addEventListener("click", () => { goStudy(b.dataset.game); fx.play("click"); }));
 
 /* ---------- The Assess page ---------- */
 const examPick = new Set();

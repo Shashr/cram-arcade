@@ -597,6 +597,10 @@ await step("stage 2: mistakes can be reviewed, retried and cleared; weak areas c
   check(!(await m.isVisible("#session .guest-note")), "someone signed in shouldn't be told their progress is device-only");
   await m.evaluate(() => closeSession());
   // Review mistakes: both are listed with the student's answer, the right one and why.
+  // The list stays out of the way until Review mistakes is chosen from the modes.
+  await m.waitForFunction(() => document.getElementById("mode-mistakes-desc").textContent.includes("ready to try again"), null, { timeout: 3000 }).catch(() => {});
+  check(!(await m.isVisible("#mistakes")) && (await m.textContent("#mode-mistakes-desc")).includes("2 questions ready to try again"), "the Review mistakes mode should say how many are waiting");
+  await m.click("#mode-mistakes");
   await m.waitForSelector("#mistakes:not([hidden])");
   check(await m.$$eval("#mistakes-list .mistake", (n) => n.length) === 2, "both wrong answers should be listed");
   check((await m.textContent("#mistakes-sub")).includes("2 questions you got wrong") && (await m.textContent("#mistakes-go")).includes("these 2"), "the mistakes summary is wrong");
@@ -647,6 +651,7 @@ await step("stage 2: mistakes can be reviewed, retried and cleared; weak areas c
   const got = await d2.evaluate((ids) => ({ results: pastResults().length, sets: savedSets().map((s) => s.title), live: Object.values(memory()).filter((x) => !x.retired).map((x) => x.id), cleared: memory()[ids[0]]?.retired === true }), wrongIds);
   check(got.results >= 4 && got.sets.includes("Cells") && got.live.join() === wrongIds[1] && got.cleared, `progress didn't sync to the second device: ${JSON.stringify(got)}`);
   await d2.evaluate(() => goPage("practice"));
+  await d2.click("#mode-mistakes");
   check(await d2.isVisible("#mistakes") && (await d2.$$eval("#workon-list .workon-row", (n) => n.length)) >= 2, "the second device should show the same mistakes and weak areas");
   // Syncing twice doesn't double anything.
   const before = got.results;
@@ -671,7 +676,7 @@ await step("practice: every question format, instant feedback, AI marking, resul
   // Easy + Knowledge needs no AI at all: the questions come from the set.
   const calls = stack.aiCalls.length;
   check(!(await p.isVisible("#pb-level")), "the practice options should be tucked away until asked for");
-  await p.click("#custom-practice summary");
+  await p.click("#mode-custom");
   await p.click('#pb-level [data-value="easy"]');
   await p.click('#pb-focus [data-value="knowledge"]');
   await p.click('#pb-length [data-value="5"]');
@@ -966,6 +971,7 @@ await step("full screen: a session can fill the screen and go back, and closing 
   check(await f.evaluate(() => sess.on && !document.fullscreenElement), "leaving full screen should keep the session going");
   await f.click("#session-full");
   await f.evaluate(() => closeSession());
+  await f.waitForTimeout(600); // a full screen request still in flight lands, and is undone
   await f.waitForFunction(() => !document.fullscreenElement, null, { timeout: 3000 }).catch(() => {});
   check(await f.evaluate(() => !document.fullscreenElement && !document.getElementById("session").classList.contains("is-full")), "closing the session should leave full screen");
   await f.close();

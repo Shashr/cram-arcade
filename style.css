@@ -3039,3 +3039,18 @@ html[data-motion="reduce"] *, html[data-motion="reduce"] *::before, html[data-mo
 .session-full[aria-pressed="true"] .fs-out { display: block; }
 .session.is-full, .session:fullscreen { width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; border: 0; border-radius: 0; }
 @media (max-width: 640px) { .session-full { display: none; } } /* already fills the screen on phones */
+
+/* Practice opens on a menu of its modes: question sessions on one side, games on the other. */
+.practice-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 32px; align-items: start; }
+.mode-group { display: grid; gap: 10px; align-content: start; }
+.mode-group .section-title { margin: 0; }
+.mode-group-sub { margin: -6px 0 2px; color: var(--carpet-muted); font-size: 0.95rem; }
+.mode-group .status:empty { display: none; }
+.mode-group .status { margin: 0; }
+.game-row.is-main { border-color: color-mix(in srgb, var(--yellow) 60%, var(--edge)); background: color-mix(in srgb, var(--yellow) 8%, var(--panel)); }
+.game-row.is-empty strong { color: var(--carpet-muted); }
+.game-row[aria-expanded="true"] { border-color: var(--blue); }
+.gd-quick { background: var(--yellow); } .gd-custom { background: var(--blue); } .gd-mistakes { background: #ff7a7a; }
+/* Custom practice is one of the modes: its options appear when it's chosen. */
+#custom-practice:not([open]) { display: none; }
+@media (max-width: 860px) { .practice-modes { grid-template-columns: minmax(0, 1fr); } }
