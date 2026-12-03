@@ -68,7 +68,8 @@ window.fetch = async (input, init) => {
   if (res.status === 401 && init?.method === "POST" && /\/api\/(generate|lesson|practice)$/.test(String(input))) {
     res.clone().json().then((d) => {
       if (!d.signIn) return;
-      if (safeGet(SESSION_KEY)) signOut(true);
+      // Only a request that carried the sign-in can prove the sign-in has ended.
+      if (init.headers?.authorization && safeGet(SESSION_KEY)) signOut(true);
       paintVisitor();
       openGate("keep going");
     }).catch(() => { /* not ours to explain */ });
