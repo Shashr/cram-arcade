@@ -104,3 +104,10 @@ Practice page needs two sessions at that level, not one.
 
 Adaptive practice that changes level mid-session, more interactive formats (diagrams to
 label, drag to match), exam results in class reports, and syncing results across devices.
+
+### Settings
+
+One sheet, opened from Home's last row (the side rail on wide screens) or from the account
+panel: sound effects, the teacher's voice, text size, reduce motion, the default size for new
+AI sets, timed or untimed mock exams, the tour, the policies, where your data is kept, and
+"Erase this device" (asks twice; keeps only the device id that counts the day's AI use).

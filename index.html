@@ -105,13 +105,82 @@
     </div>
     <div id="account-body"></div>
     <div class="account-prefs">
-      <button id="sound-btn" class="pref-row sound-btn" type="button" aria-pressed="true" aria-label="Sound on">
-        <svg class="snd-on" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
-        <svg class="snd-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
-        <span>Sound effects</span><span class="pref-state" id="sound-state">On</span>
+      <button id="account-settings-open" class="pref-row" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
+        <span>Settings</span><span class="pref-state pref-go" aria-hidden="true">›</span>
       </button>
     </div>
     <div id="account-settings" class="account-settings"></div>
+  </dialog>
+
+  <dialog id="settings" class="sheet" aria-labelledby="settings-title">
+    <div class="sheet-head">
+      <h2 id="settings-title">Settings</h2>
+      <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
+    </div>
+    <div class="settings">
+      <section class="set-group" aria-labelledby="sg-sound">
+        <h3 class="set-group-title" id="sg-sound">Sound</h3>
+        <div class="set-row">
+          <div class="set-text"><span class="set-name" id="sn-sound">Sound effects</span><span class="set-hint">Clicks, right and wrong answers, and the games.</span></div>
+          <button id="sound-btn" class="switch-btn sound-btn" type="button" aria-pressed="true" aria-labelledby="sn-sound"><span class="switch-track" aria-hidden="true"></span><span class="switch-state" id="sound-state">On</span></button>
+        </div>
+        <div class="set-row">
+          <div class="set-text"><span class="set-name" id="sn-voice">Teacher's voice</span><span class="set-hint">The AI teacher reads each step out loud. Off shows the words only.</span></div>
+          <button id="set-voice" class="switch-btn" type="button" aria-pressed="true" aria-labelledby="sn-voice"><span class="switch-track" aria-hidden="true"></span><span class="switch-state">On</span></button>
+        </div>
+      </section>
+      <section class="set-group" aria-labelledby="sg-display">
+        <h3 class="set-group-title" id="sg-display">Display</h3>
+        <div class="set-row set-row-stack">
+          <div class="set-text"><span class="set-name" id="sn-size">Text size</span></div>
+          <div class="seg" role="radiogroup" aria-labelledby="sn-size" id="set-size-text">
+            <button type="button" class="seg-btn" role="radio" aria-checked="true" data-value="normal">Normal</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="large">Large</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="largest">Largest</button>
+          </div>
+        </div>
+        <div class="set-row">
+          <div class="set-text"><span class="set-name" id="sn-motion">Reduce motion</span><span class="set-hint" id="set-motion-hint">Turns off most animation and screen shake.</span></div>
+          <button id="set-motion" class="switch-btn" type="button" aria-pressed="false" aria-labelledby="sn-motion"><span class="switch-track" aria-hidden="true"></span><span class="switch-state">Off</span></button>
+        </div>
+      </section>
+      <section class="set-group" aria-labelledby="sg-study">
+        <h3 class="set-group-title" id="sg-study">Studying</h3>
+        <div class="set-row">
+          <div class="set-text"><label class="set-name" for="set-default-size">New AI study sets</label><span class="set-hint" id="set-default-size-hint"></span></div>
+          <select id="set-default-size" class="text-input set-select set-pick-input">
+            <option value="quick">Quick</option><option value="standard">Standard</option><option value="comprehensive">Comprehensive</option>
+          </select>
+        </div>
+        <div class="set-row">
+          <div class="set-text"><label class="set-name" for="set-exam-timed">Mock exams</label><span class="set-hint">Timed gives about a minute and a half per mark.</span></div>
+          <select id="set-exam-timed" class="text-input set-select set-pick-input">
+            <option value="untimed">Untimed</option><option value="timed">Timed</option>
+          </select>
+        </div>
+      </section>
+      <section class="set-group" aria-labelledby="sg-help">
+        <h3 class="set-group-title" id="sg-help">Help</h3>
+        <button class="set-row set-action" id="set-tour" type="button"><span class="set-name">Show the tour again</span><span class="set-go" aria-hidden="true">›</span></button>
+        <a class="set-row set-action" href="privacy.html"><span class="set-name">Privacy Policy</span><span class="set-go" aria-hidden="true">›</span></a>
+        <a class="set-row set-action" href="terms.html"><span class="set-name">Terms of Use</span><span class="set-go" aria-hidden="true">›</span></a>
+      </section>
+      <section class="set-group" aria-labelledby="sg-data">
+        <h3 class="set-group-title" id="sg-data">Your data</h3>
+        <p class="set-note" id="set-data-note"></p>
+        <button class="set-row set-action" id="set-account" type="button"><span class="set-name" id="set-account-name">Account</span><span class="set-go" aria-hidden="true">›</span></button>
+        <div class="set-row set-row-stack">
+          <div class="set-text"><span class="set-name">Erase this device</span><span class="set-hint" id="set-erase-hint">Removes every study set, result and setting saved in this browser.</span></div>
+          <div class="set-erase">
+            <button class="btn btn-small btn-danger" id="set-erase" type="button">Erase this device</button>
+            <button class="btn btn-small" id="set-erase-no" type="button" hidden>Keep everything</button>
+          </div>
+          <p class="status" id="set-erase-status" role="status"></p>
+        </div>
+      </section>
+      <p class="set-version" id="set-version"></p>
+    </div>
   </dialog>
 
   <dialog id="getapp" class="sheet" aria-labelledby="getapp-title">
@@ -406,6 +475,9 @@
           </button>
           <button class="more-link" id="open-class" type="button" data-sheet="classroom" aria-label="Class: for teachers and students">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg>Class
+          </button>
+          <button class="more-link" id="open-settings" type="button" data-sheet="settings">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings
           </button>
         </nav>
       </section>

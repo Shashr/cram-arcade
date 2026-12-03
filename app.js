@@ -49,7 +49,17 @@ function safeGet(key) { try { return localStorage.getItem(key); } catch { return
 function safeSet(key, value) { try { localStorage.setItem(key, value); } catch { /* storage blocked */ } }
 
 /* ---------- Sound and effects ---------- */
-const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+// Display settings (Settings sheet). Applied as early as possible so the page doesn't jump.
+const TEXT_SIZES = { normal: "", large: "112.5%", largest: "125%" };
+function applyDisplay() {
+  const size = safeGet("cram-text-size");
+  document.documentElement.style.fontSize = TEXT_SIZES[size] || "";
+  if (TEXT_SIZES[size]) document.documentElement.dataset.text = size; else delete document.documentElement.dataset.text;
+  if (safeGet("cram-motion") === "reduce") document.documentElement.dataset.motion = "reduce"; else delete document.documentElement.dataset.motion;
+}
+applyDisplay();
+// True when the device asks for less motion, or the student turned it on in Settings.
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.dataset.motion === "reduce";
 
 // Tiny synth sound effects made with the Web Audio API (no sound files needed).
 const SOUNDS = {
@@ -115,7 +125,6 @@ if (NATIVE && PHONE.Haptics) {
   };
 }
 function renderSoundBtn() {
-  $("sound-btn").setAttribute("aria-label", fx.on ? "Sound on" : "Sound off");
   $("sound-btn").setAttribute("aria-pressed", String(fx.on));
   $("sound-state").textContent = fx.on ? "On" : "Off";
 }
@@ -3397,7 +3406,8 @@ function openSheet(id) {
   const sheet = $(id);
   if (id === "shop") renderShop();
   if (id === "crew") renderCrew(true);
-  if (id === "account") { renderAccount(); renderAccountSettings(); }
+  if (id === "account") renderAccount();
+  if (id === "settings") renderSettings();
   if (id === "calendar") renderCalendar();
   if (id === "classroom") renderClassroom();
   if (sheet.showModal) sheet.showModal(); else sheet.setAttribute("open", "");
@@ -3406,6 +3416,8 @@ function openSheet(id) {
 }
 $("open-shop").addEventListener("click", () => openSheet("shop"));
 $("open-crew").addEventListener("click", () => openSheet("crew"));
+$("open-settings").addEventListener("click", () => openSheet("settings"));
+$("account-settings-open").addEventListener("click", () => { $("account").close(); openSheet("settings"); });
 $("ticket-count").addEventListener("click", () => openSheet("shop"));
 
 
@@ -7581,14 +7593,90 @@ function showTourStep(i) {
 }
 
 // Account panel extras: replaying the tour.
-function renderAccountSettings() {
-  const box = $("account-settings");
-  box.replaceChildren();
-  const replay = el("button", "link-btn", "Show the tour again");
-  replay.type = "button";
-  replay.addEventListener("click", () => { $("account").close(); startTour({ welcome: false }); });
-  box.append(replay);
+/* ---------- Settings ---------- */
+// One place for the choices that used to be scattered: sound, the teacher's voice, text size,
+// motion, study defaults, the tour, and what's stored on this device.
+function setSwitch(id, on) {
+  const b = $(id);
+  b.setAttribute("aria-pressed", String(on));
+  b.querySelector(".switch-state").textContent = on ? "On" : "Off";
 }
+function renderSettings() {
+  renderSoundBtn();
+  setSwitch("set-voice", lesson.voiceOn);
+  const size = TEXT_SIZES[safeGet("cram-text-size")] !== undefined ? safeGet("cram-text-size") : "normal";
+  document.querySelectorAll("#set-size-text .seg-btn").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === size)));
+  // If the device itself asks for less motion, that always applies, so the switch shows it and is locked.
+  const system = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  setSwitch("set-motion", system || safeGet("cram-motion") === "reduce");
+  $("set-motion").disabled = system;
+  $("set-motion-hint").textContent = system ? "On, because your device is set to reduce motion." : "Turns off most animation and screen shake.";
+  $("set-default-size").value = setSizePick();
+  $("set-default-size-hint").textContent = SIZE_INFO[setSizePick()];
+  $("set-exam-timed").value = picks.timed === "timed" ? "timed" : "untimed";
+  const signedIn = Boolean(safeGet(SESSION_KEY));
+  $("set-data-note").textContent = signedIn
+    ? "You're signed in, so your study sets, results and mistakes are saved to your account as well as in this browser."
+    : "You're not signed in, so what you make is saved in this browser only. The exceptions are what you give the AI to work from, and your name and results in any class or crew you join.";
+  $("set-account-name").textContent = signedIn ? "Account: sign out or delete it" : "Sign in to save your progress";
+  $("set-erase-hint").textContent = signedIn
+    ? "Removes every study set, result and setting saved in this browser and signs you out. What's saved in your account stays there."
+    : "Removes every study set, result and setting saved in this browser. This can't be undone.";
+  eraseArmed(false);
+  if (window.caches) caches.keys().then((keys) => { $("set-version").textContent = keys.length ? `Version ${keys.at(-1).replace("cram-v", "")}` : ""; }).catch(() => {});
+}
+$("set-voice").addEventListener("click", () => {
+  lesson.voiceOn = !lesson.voiceOn;
+  safeSet("cram-lesson-voice", lesson.voiceOn ? "on" : "off");
+  setSwitch("set-voice", lesson.voiceOn);
+  renderVoiceToggle();
+  fx.play("click");
+});
+document.querySelectorAll("#set-size-text .seg-btn").forEach((b) => b.addEventListener("click", () => {
+  safeSet("cram-text-size", b.dataset.value);
+  applyDisplay();
+  renderSettings();
+  setBarHeight();
+  fx.play("click");
+}));
+$("set-size-text").addEventListener("keydown", (e) => {
+  if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)) return;
+  const all = [...document.querySelectorAll("#set-size-text .seg-btn")], at = all.indexOf(document.activeElement);
+  if (at < 0) return;
+  e.preventDefault();
+  const to = all[(at + (e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1) + all.length) % all.length];
+  to.focus(); to.click();
+});
+$("set-motion").addEventListener("click", () => {
+  safeSet("cram-motion", safeGet("cram-motion") === "reduce" ? "full" : "reduce");
+  applyDisplay();
+  renderSettings();
+});
+$("set-default-size").addEventListener("change", (e) => { safeSet("cram-set-size", e.target.value); paintSize(); renderSettings(); });
+$("set-exam-timed").addEventListener("change", (e) => {
+  picks.timed = e.target.value;
+  safeSet("cram-practice-picks", JSON.stringify(picks));
+  document.querySelectorAll("#eb-timed .seg-btn").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.value === picks.timed)));
+  paintExam();
+});
+$("set-tour").addEventListener("click", () => { $("settings").close(); goPage("home"); startTour({ welcome: false }); });
+$("set-account").addEventListener("click", () => { $("settings").close(); openSheet("account"); });
+// Erasing asks twice: the first press arms it and explains, the second does it.
+function eraseArmed(on) {
+  $("set-erase").dataset.armed = on ? "yes" : "";
+  $("set-erase").textContent = on ? "Yes, erase it all" : "Erase this device";
+  $("set-erase-no").hidden = !on;
+  $("set-erase-status").textContent = on ? "This removes everything saved in this browser. Press again to confirm." : "";
+}
+$("set-erase-no").addEventListener("click", () => eraseArmed(false));
+$("set-erase").addEventListener("click", () => {
+  if (!$("set-erase").dataset.armed) { eraseArmed(true); return; }
+  try {
+    // The device id stays: it only counts today's AI use, and removing it would reset the daily limit.
+    for (const key of Object.keys(localStorage)) if (key.startsWith("cram-") && key !== "cram-device") localStorage.removeItem(key);
+  } catch { /* storage blocked: nothing was saved anyway */ }
+  location.href = location.pathname;
+});
 
 // Puts the spotlight around the feature and the card next to it (below, or above if there's
 // no room), kept on screen.

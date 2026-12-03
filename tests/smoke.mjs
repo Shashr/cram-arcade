@@ -82,12 +82,40 @@ await step("screens: Home leads to Learn, Practice and Assess; the nav has five 
     await p.evaluate((pg) => goPage(pg), page);
     check(await p.isVisible("#nav-create"), `Create isn't in the header on ${page}`);
   }
+  // Settings: reached from the account panel, and from Home's last row.
   await p.click("#open-account");
-  check(await p.isVisible("#sound-btn"), "the sound setting should be in the account panel");
+  await p.click("#account-settings-open");
+  check(await p.isVisible("#settings[open]") && !(await p.isVisible("#account")), "Settings didn't open from the account panel");
   await p.click("#sound-btn");
   check((await p.textContent("#sound-state")) === "Off" && await p.evaluate(() => !fx.on), "the sound setting didn't switch off");
   await p.click("#sound-btn");
-  await p.click("#account [data-close]");
+  await p.click("#set-voice");
+  check(await p.evaluate(() => lesson.voiceOn === false && localStorage.getItem("cram-lesson-voice") === "off") && (await p.getAttribute("#set-voice", "aria-pressed")) === "false", "the teacher's voice setting didn't switch off");
+  await p.click("#set-voice");
+  const basePx = await p.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  await p.click('#set-size-text [data-value="largest"]');
+  check(await p.evaluate((b) => parseFloat(getComputedStyle(document.documentElement).fontSize) === b * 1.25, basePx), "Largest text didn't make the text bigger");
+  await p.click('#set-size-text [data-value="normal"]');
+  await p.click("#set-motion");
+  check(await p.evaluate(() => document.documentElement.dataset.motion === "reduce" && reducedMotion() && parseFloat(getComputedStyle(document.querySelector(".btn")).transitionDuration) < 0.001), "Reduce motion didn't turn animation off");
+  await p.click("#set-motion");
+  check(await p.evaluate(() => !document.documentElement.dataset.motion), "Reduce motion didn't turn back off");
+  await p.selectOption("#set-default-size", "comprehensive");
+  check(await p.evaluate(() => setSizePick() === "comprehensive" && document.querySelector('#size-seg [data-size="comprehensive"]').getAttribute("aria-checked") === "true"), "the default set size didn't reach the Create form");
+  await p.selectOption("#set-default-size", "standard");
+  await p.selectOption("#set-exam-timed", "untimed");
+  check(await p.evaluate(() => picks.timed === "untimed" && document.querySelector('#eb-timed [data-value="untimed"]').getAttribute("aria-checked") === "true"), "the exam timing default didn't reach Assess");
+  await p.selectOption("#set-exam-timed", "timed");
+  check((await p.textContent("#set-data-note")).includes("saved in this browser only"), "Settings should say where a guest's data lives");
+  // Erase asks twice, and backing out keeps everything.
+  await p.click("#set-erase");
+  check((await p.textContent("#set-erase")) === "Yes, erase it all" && (await p.textContent("#set-erase-status")).includes("Press again to confirm"), "erase should ask before doing anything");
+  await p.click("#set-erase-no");
+  check((await p.textContent("#set-erase")) === "Erase this device" && await p.evaluate(() => Boolean(localStorage.getItem("cram-player"))), "backing out of erase should keep everything");
+  await p.click("#settings [data-close]");
+  await p.evaluate(() => { goPage("home"); document.getElementById("open-settings").click(); });
+  check(await p.isVisible("#settings[open]"), "Settings didn't open from Home");
+  await p.click("#settings [data-close]");
   await p.click("#go-home");
 });
 
@@ -105,7 +133,7 @@ await step("wide screens: navigation rail on the side; the AI set limit is visib
     overlap: document.getElementById("main").getBoundingClientRect().left < document.getElementById("sidenav").getBoundingClientRect().right,
   }));
   check(rail.shown && rail.tabs === "Home,Learn,Practice,Assess,Library" && rail.inHeader === 0, `the side rail should hold the five places (and the top bar none): ${JSON.stringify(rail)}`);
-  check(rail.more === "Prize counter,Crew,Class,Calendar", `the side rail's extras are ${rail.more}`);
+  check(rail.more === "Prize counter,Crew,Class,Settings,Calendar", `the side rail's extras are ${rail.more}`);
   check(rail.limit.startsWith("3 of 3 AI sets left today") && !rail.overlap, `the rail should show the limit and not cover the page: ${JSON.stringify(rail)}`);
   await wide.click("#sidenav #nav-practice");
   check(await wide.isVisible("#page-practice") && await wide.getAttribute("#nav-practice", "aria-current") === "page", "the rail didn't navigate");
@@ -115,7 +143,7 @@ await step("wide screens: navigation rail on the side; the AI set limit is visib
   // Narrower: the same buttons go back to the top bar and Home's last row.
   await wide.setViewportSize({ width: 900, height: 800 });
   await wide.waitForTimeout(200);
-  check(await wide.evaluate(() => document.querySelectorAll(".appbar .tab-btn").length === 5 && document.querySelectorAll(".more .more-link").length === 3 && document.getElementById("sidenav").hidden), "the navigation didn't move back to the top bar on a narrower screen");
+  check(await wide.evaluate(() => document.querySelectorAll(".appbar .tab-btn").length === 5 && document.querySelectorAll(".more .more-link").length === 4 && document.getElementById("sidenav").hidden), "the navigation didn't move back to the top bar on a narrower screen");
   await wide.close();
 });
 
@@ -905,6 +933,23 @@ await step("stage 4: a teacher assigns practice and a mock exam, a student does 
   await student.click("#test-list .plan-row:nth-child(4) .plan-drop");
   check(await student.$$eval("#test-list .plan-row", (n) => n.length) === 3, "removing a session from the plan didn't work");
   await student.close();
+});
+
+await step("settings: erasing this device removes sets, results and settings, and keeps the device id", async () => {
+  const e = await newPage();
+  await e.evaluate(() => {
+    saveSet({ title: "To be erased", cards: [1, 2, 3, 4].map((n) => ({ front: `T${n}`, back: `A${n}` })), quiz: [] }, "own");
+    localStorage.setItem("cram-text-size", "large");
+    localStorage.setItem("cram-results", JSON.stringify([{ id: "x", when: 1, title: "To be erased", mode: "practice", marks: 4, earned: 2, pct: 50 }]));
+    document.getElementById("open-settings").click();
+  });
+  const device = await e.evaluate(() => localStorage.getItem("cram-device"));
+  await e.click("#set-erase");
+  await Promise.all([e.waitForNavigation(), e.click("#set-erase")]);
+  await e.waitForFunction(() => typeof savedSets === "function");
+  const after = await e.evaluate(() => ({ sets: savedSets().length, results: localStorage.getItem("cram-results"), size: localStorage.getItem("cram-text-size"), device: localStorage.getItem("cram-device"), font: document.documentElement.style.fontSize }));
+  check(after.sets === 0 && !after.results && !after.size && !after.font && after.device === device, `erase left something behind or lost the device id: ${JSON.stringify(after)}`);
+  await e.close();
 });
 
 await step("sign in and delete the account (fake Google)", async () => {
