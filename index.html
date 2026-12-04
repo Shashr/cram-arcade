@@ -43,17 +43,32 @@
       </nav>
       <div class="appbar-right">
         <button id="install-btn" class="chip-btn install-chip" type="button" hidden>Get the app</button>
-        <button class="btn btn-primary nav-create" id="nav-create" type="button" data-go="create" data-make="ai">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Create</span>
+        <button class="btn btn-primary nav-create" id="nav-create" type="button" data-go="create" data-make="ai" aria-label="New study set">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>New study set</span>
         </button>
-        <button class="ticket-count" id="ticket-count" type="button" aria-label="Your tickets. Open the prize counter">
+        <button class="ticket-count" id="ticket-count" type="button" aria-label="Your tickets and level. Open the prize counter" title="Tickets: earned by studying, spent at the prize counter">
           <svg class="ticket-icon" viewBox="0 0 32 20" aria-hidden="true"><path d="M2 3h28v4a3 3 0 0 0 0 6v4H2v-4a3 3 0 0 0 0-6z"/><path class="ticket-dash" d="M21 4v12"/></svg>
           <strong id="ticket-num">0</strong><span class="ticket-word">tickets</span>
+          <span class="chip-level" id="chip-level">Level 1</span>
+          <span class="chip-xp" aria-hidden="true"><i id="chip-xp"></i></span>
         </button>
         <button id="open-account" class="chip-btn account-chip" type="button">Sign in</button>
       </div>
     </div>
   </header>
+
+  <!-- Prize counter, Crew and Class. app.js puts this in the side rail on wide screens and in the profile menu otherwise. -->
+  <nav class="more-links" aria-label="More">
+          <button class="more-link" id="open-shop" type="button" data-sheet="shop">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4H3zM5 11h14v10H5zM12 7v14M12 7c-2-4-6-4-6-1.5S9 7 12 7c3 0 6-.5 6-1.5S14 3 12 7z"/></svg>Prize counter
+          </button>
+          <button class="more-link" id="open-crew" type="button" data-sheet="crew">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c3 0 5 1.6 5.5 5"/></svg>Crew
+          </button>
+          <button class="more-link" id="open-class" type="button" data-sheet="classroom" aria-label="Class: for teachers and students">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg>Class
+          </button>
+  </nav>
 
   <!-- Wide screens: the places move here from the top bar, with the extras and today's AI limit -->
   <aside class="sidenav" id="sidenav" aria-label="Sections" hidden>
@@ -108,6 +123,7 @@
     </div>
     <div id="account-body"></div>
     <div class="account-prefs">
+      <div id="account-links"></div>
       <button id="account-settings-open" class="pref-row" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
         <span>Settings</span><span class="pref-state pref-go" aria-hidden="true">›</span>
@@ -362,7 +378,15 @@
       <span class="sheet-tickets shop-balance"><svg class="ticket-icon" viewBox="0 0 26 16" aria-hidden="true"><path d="M2 3h22v3a2 2 0 0 0 0 4v3H2v-3a2 2 0 0 0 0-4z"/><path class="ticket-dash" d="M17 4v8"/></svg><strong id="shop-tickets">0</strong> tickets to spend</span>
       <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
     </div>
-    <p class="muted small shop-intro">Every game you play earns tickets. Spend them here.</p>
+    <div class="me shop-level">
+          <div class="hud-avatar" id="hud-avatar" aria-hidden="true">?</div>
+          <div class="me-main">
+            <p class="me-line"><span class="hud-name" id="hud-name">Guest player</span><span class="hud-lvl" id="hud-lvl">Level 1</span></p>
+            <span class="xp-bar" role="progressbar" aria-labelledby="hud-xp-text" aria-valuemin="0" aria-valuemax="100" id="hud-xp-bar"><span class="xp-fill" id="hud-xp"></span></span>
+            <p class="hud-xp-text" id="hud-xp-text">0 of 100 tickets to level 2</p>
+          </div>
+    </div>
+    <p class="muted small shop-intro">Studying earns tickets and levels. Spend tickets here.</p>
     <h3 class="sheet-sub">Power-ups</h3>
     <p class="muted small">Use them during a boss battle.</p>
     <div id="shop-powerups" class="shop-grid"></div>
@@ -399,25 +423,43 @@
     <div class="home">
       <div id="reminders" class="reminders" aria-live="polite"></div>
 
-      <!-- For someone signed in and set up: where they stand and what to do next -->
-      <section id="my-top" class="my-top" hidden aria-labelledby="focus-title">
-        <div class="my-hello">
-          <p class="my-hello-name" id="my-hello"></p>
-          <p class="my-hello-next" id="my-next"></p>
-          <button class="link-btn my-hello-link" type="button" data-go="progress">See your progress</button>
+
+
+
+      <!-- 1. Greeting -->
+      <header class="page-head" id="home-head">
+        <div class="page-head-text">
+          <h1 class="page-title" id="my-hello">Welcome to Cram Arcade.</h1>
+          <p class="page-sub" id="my-next">Make a study set, then learn it, practise it and test yourself.</p>
         </div>
+        <div class="page-head-action">
+          <button class="btn btn-small" id="home-progress" type="button" data-go="progress" hidden>See your progress</button>
+        </div>
+      </header>
+
+      <!-- 2. Focus next: what to do now, from real activity -->
+      <section id="my-top" class="my-top" hidden aria-labelledby="focus-title">
         <h2 class="section-title" id="focus-title">Focus next</h2>
         <ol id="focus-list" class="focus-list"></ol>
       </section>
 
-      <!-- 1. The main thing: make a study set -->
+      <!-- 3. The sets opened most recently, each with its last real score -->
+      <section class="resume" id="continue" hidden aria-labelledby="continue-heading">
+        <div class="section-head">
+          <h2 class="section-title" id="continue-heading">Recent sets</h2>
+          <button class="link-btn" type="button" data-go="library">All sets in Library</button>
+        </div>
+        <div class="resume-list" id="recent-list"></div>
+      </section>
+
+      <!-- 4. A new study set: a compact bar once there are sets, the big welcome for someone new -->
       <section class="create-hero" id="create-hero" aria-labelledby="create-hero-title">
-        <h1 class="create-title" id="create-hero-title">What are you studying today?</h1>
+        <h2 class="create-title" id="create-hero-title">What are you studying today?</h2>
         <p class="create-sub">Type a topic or add your notes. Cram Arcade turns it into flashcards, a quiz, practice questions and a mock exam.</p>
         <form class="create-form" id="home-create-form">
           <label class="visually-hidden" for="home-topic">Topic or notes</label>
           <input id="home-topic" class="text-input create-input" maxlength="200" autocomplete="off" placeholder="A topic, like photosynthesis or the causes of World War I" enterkeyhint="go">
-          <button class="btn btn-primary create-go" id="home-create" type="submit">Create a study set</button>
+          <button class="btn btn-primary create-go" id="home-create" type="submit">Make study set</button>
         </form>
         <p class="create-limit guest-only">Creating your own sets needs a free account. <button class="link-btn" type="button" data-signin="create study sets">Sign in or create one</button></p>
         <p class="create-limit ai-meter" id="home-limit" role="status">
@@ -440,18 +482,8 @@
         <p class="create-try" id="create-try">New here? <button class="link-btn" id="try-example" type="button" data-go="practice">Try the example set first</button>.</p>
       </section>
 
-      <!-- 2. Pick up where you left off (only when there is something to pick up) -->
-      <section class="resume" id="continue" hidden aria-labelledby="continue-heading">
-        <div class="section-head">
-          <h2 class="section-title" id="continue-heading">Continue studying</h2>
-          <button class="link-btn" type="button" data-go="library">All sets in Library</button>
-        </div>
-        <div class="resume-list" id="recent-list"></div>
-        <button class="btn btn-small home-mistakes" id="home-mistakes" type="button" hidden>Review mistakes</button>
-      </section>
-
-      <!-- 3. What you can do with a set -->
-      <section class="modes" aria-labelledby="modes-title">
+      <!-- 5. What you can do with a set (for someone still finding their way around) -->
+      <section class="modes" id="home-modes" aria-labelledby="modes-title">
         <div class="section-head">
           <h2 class="section-title" id="modes-title">Study it three ways</h2>
           <ol class="cycle" aria-label="The study cycle"><li>Learn</li><li>Practice</li><li>Assess</li><li>Improve</li></ol>
@@ -461,7 +493,7 @@
             <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 9h7M7 12h4M16 8.5l2 2-2 2M9 20l3-4 3 4"/></svg></span>
             <span class="mode-name">Learn</span>
             <span class="mode-desc">An AI teacher explains the topic on a whiteboard and answers your questions.</span>
-            <span class="mode-has">AI lessons, understanding checks, your own questions</span>
+            <span class="mode-has">Lessons, understanding checks, your own questions</span>
           </button>
           <button class="mode-card mode-play" id="mode-practice" type="button" data-go="practice">
             <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="ring" cx="12" cy="12" r="9"/><circle class="ring" cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6"/></svg></span>
@@ -478,37 +510,17 @@
         </div>
       </section>
 
-      <!-- 5. Rewards, friends and class: there when you want them -->
-      <section class="more" aria-label="Your progress, rewards and class">
-        <div class="me">
-          <div class="hud-avatar" id="hud-avatar" aria-hidden="true">?</div>
-          <div class="me-main">
-            <p class="me-line"><span class="hud-name" id="hud-name">Guest player</span><span class="hud-lvl" id="hud-lvl">Level 1</span></p>
-            <span class="xp-bar" role="progressbar" aria-labelledby="hud-xp-text" aria-valuemin="0" aria-valuemax="100" id="hud-xp-bar"><span class="xp-fill" id="hud-xp"></span></span>
-            <p class="hud-xp-text" id="hud-xp-text">0 of 100 tickets to level 2</p>
-          </div>
-        </div>
-        <nav class="more-links" aria-label="More">
-          <button class="more-link" id="open-shop" type="button" data-sheet="shop">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v4H3zM5 11h14v10H5zM12 7v14M12 7c-2-4-6-4-6-1.5S9 7 12 7c3 0 6-.5 6-1.5S14 3 12 7z"/></svg>Prize counter
-          </button>
-          <button class="more-link" id="open-crew" type="button" data-sheet="crew">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c3 0 5 1.6 5.5 5"/></svg>Crew
-          </button>
-          <button class="more-link" id="open-class" type="button" data-sheet="classroom" aria-label="Class: for teachers and students">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c0 1.5 3 3 6 3s6-1.5 6-3v-5M22 9v6"/></svg>Class
-          </button>
-          <button class="more-link" id="open-settings" type="button" data-sheet="settings">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>Settings
-          </button>
-        </nav>
-      </section>
     </div>
     </section>
 
     <section class="page" id="page-progress" data-page="progress" hidden aria-labelledby="progress-title">
-      <h2 class="page-title" id="progress-title">Progress</h2>
-      <p class="page-intro">Your real marks, how practice is going in each subject, and what's coming up.</p>
+      <header class="page-head">
+        <div class="page-head-text">
+          <h2 class="page-title" id="progress-title">Progress</h2>
+          <p class="page-sub">Your real marks, how each subject is going, and what's coming up.</p>
+        </div>
+        <div class="page-head-action"></div>
+      </header>
       <div id="progress-setup" class="setup-nudge" hidden></div>
       <!-- Real marks, practice and the week's mix of studying -->
       <section id="my-progress" class="my-progress" hidden aria-labelledby="mp-title">
@@ -587,19 +599,32 @@
       </section>
     </section>
     <section class="page" id="page-learn" data-page="learn" hidden aria-labelledby="learn-title">
-      <h2 class="page-title" id="learn-title">Learn</h2>
-      <p class="page-intro">Understand it first. Tell the AI teacher what you want to learn: it explains step by step on a whiteboard, checks you're following, and answers your questions.</p>
-      <div class="panel maker-wrap learn-panel" id="learn-slot"></div>
+      <header class="page-head" data-mode="learn">
+        <span class="page-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20l4-4 4 4M7 9h6M7 12h4"/></svg></span><div class="page-head-text">
+          <h2 class="page-title" id="learn-title">Learn</h2>
+          <p class="page-sub">A teacher explains it on a whiteboard, checks you're following and answers your questions.</p>
+        </div>
+        <div class="page-head-action"><button class="btn btn-primary btn-small" id="lesson-new" type="button">New lesson</button></div>
+      </header>
       <section class="lessons-list" id="lessons-section" hidden aria-labelledby="lessons-title">
         <h3 class="section-title" id="lessons-title">Your lessons</h3>
         <div class="recent-list" id="lessons-list"></div>
+      </section>
+      <section class="new-lesson" aria-labelledby="new-lesson-title">
+        <h3 class="section-title" id="new-lesson-title">New lesson</h3>
+        <div class="panel maker-wrap learn-panel" id="learn-slot"></div>
       </section>
     </section>
 
     <section class="page" id="page-create" data-page="create" hidden aria-labelledby="maker-title">
     <section class="maker-section" aria-labelledby="maker-title">
-      <h2 class="page-title" id="maker-title">Create a study set</h2>
-      <p class="page-intro">Give it a topic, your notes or a file. AI writes the flashcards and quiz, you check them, then you study.</p>
+      <header class="page-head">
+        <div class="page-head-text">
+          <h2 class="page-title" id="maker-title">New study set</h2>
+          <p class="page-sub">Give it a topic, your notes or a file. You get flashcards and a quiz to check, then study.</p>
+        </div>
+        <div class="page-head-action"></div>
+      </header>
       <ol class="how-steps" aria-label="How it works">
         <li><strong>Add your material</strong><span>A topic, pasted notes, a PDF, a Word file, a photo or your voice.</span></li>
         <li><strong>AI builds the set</strong><span>Flashcards and quiz questions, in about 10 seconds.</span></li>
@@ -619,10 +644,14 @@
           <span class="muted small" id="ai-limit-note">Guests get 3 a day (sign in for 5), and they refill at midnight. Files over about 4 pages use 2 or 3. "Type my own" has no limit.</span>
         </div>
         <div class="learn-only learn-topic-group">
-          <label for="learn-topic" class="label learn-q">What do you want to learn?</label>
+          <label for="learn-topic" class="label learn-q">What would you like to learn today?</label>
           <input id="learn-topic" class="text-input learn-topic" maxlength="200" autocomplete="off" placeholder="How electric motors work" enterkeyhint="go">
           <div class="topic-ideas" id="topic-ideas" role="group" aria-label="Topic ideas"></div>
         </div>
+        <button class="learn-only more-toggle" id="more-toggle" type="button" aria-expanded="false" aria-controls="more-fields">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add notes or options</span>
+        </button>
+        <div class="more-fields" id="more-fields">
         <div class="learn-only learn-knows-group">
           <label for="learn-knows" class="label">What do you already know about it? <span class="opt">optional</span></label>
           <textarea id="learn-knows" rows="2" maxlength="600" placeholder="A sentence or two is plenty. The teacher skips what you know and starts where you get stuck."></textarea>
@@ -643,6 +672,11 @@
           </button>
         </div>
         <ul id="file-list" class="file-list" aria-label="Attached files"></ul>
+        <div class="pick-group subject-pick">
+          <label class="label" for="make-subject">Subject</label>
+          <select id="make-subject" class="text-input set-select"></select>
+          <p class="pick-desc">Left on "pick for me", it's filed under whichever of your subjects fits.</p>
+        </div>
         <fieldset class="create-only pick-group set-size">
           <legend>Set size</legend>
           <div class="seg" role="radiogroup" aria-label="Set size" id="size-seg">
@@ -671,6 +705,7 @@
             </div>
           </fieldset>
         </details>
+        </div>
         <div class="lesson-making" id="lesson-making" hidden role="status">
           <svg class="making-bot" viewBox="0 0 80 80" aria-hidden="true"><path class="t-antenna" d="M40 6v9"/><circle class="t-bulb" cx="40" cy="6" r="4"/><rect class="t-head" x="12" y="15" width="56" height="46" rx="14"/><circle class="t-eye" cx="29" cy="36" r="5"/><circle class="t-eye" cx="51" cy="36" r="5"/><rect class="t-mouth" x="31" y="49" width="18" height="5" rx="2.5"/></svg>
           <div class="making-text">
@@ -687,7 +722,7 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20l4-4 4 4M7 9h6M7 12h4"/></svg>
               <span id="teach-label">Teach me this</span>
             </button>
-            <button id="make-btn" class="btn btn-primary" type="submit">Create my study set</button>
+            <button id="make-btn" class="btn btn-primary" type="submit">Make study set</button>
           </div>
         </div>
         <p id="status" class="status" role="status"></p>
@@ -697,6 +732,8 @@
       <form id="own-form" class="maker" hidden>
         <label for="own-title" class="label">Set name</label>
         <input id="own-title" class="text-input" maxlength="80" placeholder="Unit 3 vocab" autocomplete="off">
+        <label for="own-subject" class="label">Subject</label>
+        <select id="own-subject" class="text-input set-select"></select>
         <div class="own-head">
           <span class="label">Cards</span>
           <span id="own-count" class="muted small"></span>
@@ -843,13 +880,29 @@
     </section>
 
     <section class="page" id="page-practice" data-page="practice" hidden aria-labelledby="practice-title">
-      <h2 class="page-title" id="practice-title">Practice</h2>
-      <p class="page-intro">Strengthen what you've learned, with feedback on every answer.</p>
+      <header class="page-head" data-mode="practice">
+        <span class="page-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/></svg></span><div class="page-head-text">
+          <h2 class="page-title" id="practice-title">Practice</h2>
+          <p class="page-sub">Strengthen what you've learned, with feedback on every answer.</p>
+        </div>
+        <div class="page-head-action"></div>
+      </header>
       <div class="set-pick">
         <label class="label" for="practice-set">Study set</label>
         <select id="practice-set" class="text-input set-select"></select>
-        <button class="link-btn" type="button" data-go="create" data-make="ai">Create a new set</button>
+        <button class="link-btn" type="button" data-go="create" data-make="ai">New study set</button>
       </div>
+      <section class="workon" id="workon" hidden aria-labelledby="workon-title">
+        <div class="progress-head">
+          <div>
+            <h3 class="section-title" id="workon-title">Work on these</h3>
+            <p class="progress-sub">From your own practice sessions and exams.</p>
+          </div>
+        </div>
+        <ul class="workon-list" id="workon-list"></ul>
+        <p class="muted-on-dark" id="workon-empty" hidden></p>
+        <p class="status" id="workon-status" role="status"></p>
+      </section>
       <div class="practice-modes">
         <section class="mode-group" aria-labelledby="pm-sessions">
           <h3 class="section-title" id="pm-sessions">Question sessions</h3>
@@ -926,17 +979,6 @@
         <div class="review-list" id="mistakes-list"></div>
         <p class="muted small" id="mistakes-more" hidden></p>
       </section>
-      <section class="workon" id="workon" hidden aria-labelledby="workon-title">
-        <div class="progress-head">
-          <div>
-            <h3 class="section-title" id="workon-title">Work on these</h3>
-            <p class="progress-sub">From your own practice sessions and exams.</p>
-          </div>
-        </div>
-        <ul class="workon-list" id="workon-list"></ul>
-        <p class="muted-on-dark" id="workon-empty" hidden></p>
-        <p class="status" id="workon-status" role="status"></p>
-      </section>
       <p class="guest-note" id="practice-guest" hidden></p>
       <section class="history" id="practice-history" hidden aria-labelledby="ph-title">
         <h3 class="section-title" id="ph-title">Recent practice</h3>
@@ -945,14 +987,24 @@
     </section>
 
     <section class="page" id="page-assess" data-page="assess" hidden aria-labelledby="assess-title">
-      <h2 class="page-title" id="assess-title">Assess</h2>
-      <p class="page-intro">Sit a mock exam on what you've studied. You get marks, a breakdown by topic and question type, and a clear list of what to work on.</p>
+      <header class="page-head" data-mode="assess">
+        <span class="page-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16l1.5 1.5L14 14"/></svg></span><div class="page-head-text">
+          <h2 class="page-title" id="assess-title">Assess</h2>
+          <p class="page-sub">Sit a mock exam, then see your marks by topic and what to work on.</p>
+        </div>
+        <div class="page-head-action"></div>
+      </header>
       <section class="panel builder exam-builder" aria-labelledby="eb-title">
         <h3 class="builder-title" id="eb-title">Mock exam</h3>
         <p class="builder-sub">No feedback until you hand it in, like the real thing.</p>
         <fieldset class="pick-group">
           <legend>What it covers <span class="opt">up to 3 sets</span></legend>
-          <div class="check-list" id="exam-sets"></div>
+          <div class="exam-chosen" id="exam-chosen" aria-live="polite"></div>
+          <div class="exam-search" id="exam-search-wrap" hidden>
+            <label class="visually-hidden" for="exam-search">Search your study sets</label>
+            <input id="exam-search" class="text-input" type="search" placeholder="Search your study sets" autocomplete="off" enterkeyhint="search">
+          </div>
+          <div class="exam-sets" id="exam-sets"></div>
         </fieldset>
         <div class="pick-row">
           <fieldset class="pick-group">
@@ -992,31 +1044,42 @@
     </section>
 
     <section class="page" id="page-library" data-page="library" hidden aria-labelledby="library-title">
-      <div class="page-head">
-        <h2 class="page-title" id="library-title">Library</h2>
-        <button class="btn btn-primary btn-small" id="library-new" type="button" data-go="create" data-make="ai">New study set</button>
-      </div>
-      <p class="page-intro">Every set and lesson you make is saved here.</p>
+      <header class="page-head">
+        <div class="page-head-text">
+          <h2 class="page-title" id="library-title">Library</h2>
+          <p class="page-sub">Every study set and lesson you make, by subject.</p>
+        </div>
+        <div class="page-head-action"><button class="btn btn-primary btn-small" id="library-new" type="button" data-go="create" data-make="ai">New study set</button></div>
+      </header>
     <section id="saved" class="saved" aria-labelledby="library-title">
       <div class="library-tools">
-        <label class="visually-hidden" for="library-search">Search your sets</label>
-        <input id="library-search" class="text-input library-search" type="search" placeholder="Search your sets" autocomplete="off" enterkeyhint="search">
-        <label class="visually-hidden" for="library-sort">Sort by</label>
-        <select id="library-sort" class="text-input set-select library-sort">
-          <option value="recent">Newest first</option>
-          <option value="az">A to Z</option>
-          <option value="size">Most cards first</option>
-          <option value="weak">Lowest score first</option>
-        </select>
+        <label class="visually-hidden" for="library-search">Search your library</label>
+        <input id="library-search" class="text-input library-search" type="search" placeholder="Search by name, subject or term" autocomplete="off" enterkeyhint="search">
+        <div class="library-filters">
+          <div class="seg" role="radiogroup" aria-label="Type" id="library-type">
+            <button type="button" class="seg-btn" role="radio" aria-checked="true" data-type="all">All</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-type="lesson">Lessons</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-type="set">Study sets</button>
+          </div>
+          <label class="visually-hidden" for="library-source">Source</label>
+          <select id="library-source" class="text-input set-select">
+            <option value="all">Any source</option>
+            <option value="ai">AI-generated</option>
+            <option value="own">Your own</option>
+            <option value="class">Class</option>
+          </select>
+          <label class="visually-hidden" for="library-subject">Subject</label>
+          <select id="library-subject" class="text-input set-select" hidden></select>
+          <label class="visually-hidden" for="library-sort">Sort by</label>
+          <select id="library-sort" class="text-input set-select library-sort">
+            <option value="recent">Newest first</option>
+            <option value="az">A to Z</option>
+            <option value="size">Most cards first</option>
+            <option value="weak">Lowest score first</option>
+          </select>
+        </div>
+        <p class="library-meta"><span id="library-count"></span><button class="link-btn" id="library-clear" type="button" hidden>Clear filters</button></p>
       </div>
-      <div class="library-filters" role="group" aria-label="Show">
-        <button class="chip-btn" type="button" data-filter="all" aria-pressed="true">All</button>
-        <button class="chip-btn" type="button" data-filter="lesson" aria-pressed="false">Lessons</button>
-        <button class="chip-btn" type="button" data-filter="ai" aria-pressed="false">Made with AI</button>
-        <button class="chip-btn" type="button" data-filter="own" aria-pressed="false">Made by you</button>
-        <button class="chip-btn" type="button" data-filter="class" aria-pressed="false">From classes</button>
-      </div>
-      <div class="library-filters" id="library-subjects" role="group" aria-label="Subject" hidden></div>
       <p class="muted-on-dark" id="saved-empty" hidden>Nothing here yet. Sets you make or lessons you take are saved here automatically.</p>
       <div id="saved-list" class="saved-list"></div>
     </section>

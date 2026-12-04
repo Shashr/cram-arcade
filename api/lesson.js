@@ -14,7 +14,7 @@ import { needsAccount } from "./_gate.js";
 import { planOf } from "./_plans.js";
 import { count, seen, studied } from "./_analytics.js";
 import { LIMITS, AI_ENABLED, QUESTIONS, costMicro, originAllowed, clientIp, whoIs, questionsWho, usageFor, reserve, settle, chargeExtra } from "./_aiguard.js";
-import { fileBlocks, UserError, setsForMaterial, gradeLevel } from "./generate.js";
+import { fileBlocks, UserError, setsForMaterial, gradeLevel, subjectChoices, pickedSubject } from "./generate.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5"; // quick answers to questions, and the backup for lessons
 // Lessons can be written by a stronger model by setting LESSON_MODEL (e.g. claude-sonnet-5-5).
@@ -186,6 +186,7 @@ const LESSON_TOOL = {
         items: { type: "object", properties: { front: { type: "string" }, back: { type: "string" } }, required: ["front", "back"] },
       },
       takeaways: { type: "array", items: { type: "string" }, description: "The 2-4 big ideas to remember, one short sentence each." },
+      subject: { type: "string", description: "The school subject this lesson belongs to, chosen from the list in the request." },
       quiz: {
         type: "array",
         description: "4 check-your-understanding questions about the lesson.",
@@ -661,7 +662,7 @@ export function parseLesson(data) {
   let checks = 0;
   steps.forEach((s, i) => { if (s.check && (i < 2 || ++checks > 5)) delete s.check; });
   const takeaways = list(data.takeaways, 4, 200);
-  return { title: str(data.title, 80) || "Lesson", steps, takeaways, cards, quiz };
+  return { title: str(data.title, 80) || "Lesson", steps, takeaways, cards, quiz, subject: str(data.subject, 40) };
 }
 
 // ---------- Calling Claude ----------
@@ -821,6 +822,8 @@ export default async function handler(req, res) {
   }
 
   const prefs = cleanPrefs(req.body?.prefs);
+  const subjects = subjectChoices(req.body?.subjects);
+  const chosen = pickedSubject(req.body?.subject);
   const messages = [{ role: "user", content: [...blocks, { type: "text", text: lessonPrompt(text, blocks.length, prefs, str(req.body?.knows, 600), req.body?.grade) }] }];
   let out = { result: null, spent: 0 };
   let setsUsed = 1;
@@ -842,7 +845,7 @@ export default async function handler(req, res) {
       }
     }
     // One try with the strong model (given up on after 85 s), then the quick model as a backup.
-    const body = { max_tokens: LESSON_OUTPUT_TOKENS, messages, tools: [LESSON_TOOL] };
+    const body = { max_tokens: LESSON_OUTPUT_TOKENS, messages, tools: [{ ...LESSON_TOOL, input_schema: { ...LESSON_TOOL.input_schema, properties: { ...LESSON_TOOL.input_schema.properties, subject: { type: "string", enum: subjects } } } }] };
     if (LESSON_MODEL !== MODEL) {
       out = await askClaude(headers, body, "lesson", parseLesson, { model: LESSON_MODEL, attempts: 1, cost: lessonCostMicro, timeoutMs: 85_000, force: false });
       if (out.result) provider = LESSON_MODEL;
@@ -855,7 +858,11 @@ export default async function handler(req, res) {
     console.error(err);
   }
   await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
-  if (out.result) { count("ai_lesson"); seen(session?.sub); studied(session?.sub); }
+  if (out.result) {
+    count("ai_lesson"); seen(session?.sub); studied(session?.sub);
+    // Filed under the student's choice, or the AI's pick from their list (nothing if it said "Other").
+    out.result.subject = chosen || (subjects.includes(out.result.subject) && out.result.subject !== "Other" ? out.result.subject : "");
+  }
   console.log("AI lesson", { ok: Boolean(out.result), provider, steps: out.result?.steps.length, cost_usd: out.spent / 1_000_000, files: blocks.length, signedIn: who.signedIn });
   const u = await usageFor(who).catch(() => null);
   if (!out.result) return res.status(502).json({ error: "Couldn't make a lesson from that. Try again, or reword it. (This one didn't count toward your limit.)", ...(u || {}) });

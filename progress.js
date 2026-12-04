@@ -47,6 +47,9 @@ function paintRounds() {
    so a Science set isn't guessed into either). */
 function setCourseId(set) {
   if (!set) return "";
+  // Filed under one of the student's subjects by name: that's the answer.
+  const named = myCourses().find((c) => sameSubject(tidySubject(c.name), subjectOf(set)));
+  if (named) return named.id;
   const linked = (player.tests || []).find((t) => t.setTitle === set.title && t.course && courseName(t.course));
   if (linked) return linked.course;
   const fits = myCourses().filter((c) => c.subject && c.subject !== "Other" && c.subject === set.subject);
@@ -84,7 +87,7 @@ function focusNext() {
     const when = inDaysText(daysUntil(test.date));
     const set = sets.find((s) => s.title === test.setTitle);
     if (!set) {
-      add({ id: `make:${test.id}`, title: `Make a study set for ${test.name}`, why: `It's ${when} and there's nothing to practise from yet.`, go: "Create",
+      add({ id: `make:${test.id}`, title: `Make a study set for ${test.name}`, why: `It's ${when} and there's nothing to practise from yet.`, go: "New study set",
         run: () => { linkingTestId = test.id; goPage("create"); $("source").focus(); } });
     } else {
       const last = lastOn(set.title);
@@ -110,15 +113,15 @@ function focusNext() {
   const weak = stats.filter((s) => s.marks.length >= 2).map((s) => ({ ...s, recent: avg(s.marks.slice(0, 3).map((t) => t.result.pct)) })).sort((a, b) => a.recent - b.recent)[0];
   const target = Number(player.profile?.target) || 0;
   const toCreate = () => { goPage("create"); $("source").focus(); };
-  if (weak && (weak.recent < (target || 70) || weak.hard)) {
+  if (weak && weak.recent < (target || 70)) {
     const set = weak.sets[0];
-    add({ id: `weak:${weak.course.id}`, title: `Work on ${weak.course.name}`, why: `Your last ${Math.min(3, weak.marks.length)} marks there average ${whole(weak.recent)}${target ? `, and you're aiming for ${target}%` : ""}.`, go: set ? "Quick practice" : "Create a set",
+    add({ id: `weak:${weak.course.id}`, title: `Work on ${weak.course.name}`, why: `Your last ${Math.min(3, weak.marks.length)} marks there average ${whole(weak.recent)}${target ? `, and you're aiming for ${target}%` : ""}.`, go: set ? "Quick practice" : "New study set",
       run: (button) => (set ? quickPractice(set, { button }) : toCreate()) });
   }
   const untouched = stats.find((s) => s.hard && !s.marks.length && !s.sessions.length);
   if (untouched) {
     const set = untouched.sets[0];
-    add({ id: `hard:${untouched.course.id}`, title: `Start on ${untouched.course.name}`, why: "You said it's one of your hardest, and there's no practice or marks for it yet.", go: set ? "Quick practice" : "Create a set",
+    add({ id: `hard:${untouched.course.id}`, title: `Start on ${untouched.course.name}`, why: "You said it's one of your hardest, and there's no practice or marks for it yet.", go: set ? "Quick practice" : "New study set",
       run: (button) => (set ? quickPractice(set, { button }) : toCreate()) });
   }
 
@@ -145,13 +148,13 @@ function drawMarks(host, marks, target, small = false) {
   host.replaceChildren();
   // Drawn at the size it's shown, so the labels stay a readable 11px on a phone instead of shrinking with it.
   const W = Math.max(260, Math.round(host.clientWidth) || (small ? 340 : 640));
-  const H = small ? 132 : W < 460 ? 200 : 236, L = 34, R = 14, T = small ? 12 : 16, B = small ? 24 : 30;
+  const H = small ? 120 : W < 460 ? 170 : 190, L = 34, R = 14, T = small ? 12 : 16, B = small ? 24 : 30;
   const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "mp-svg", role: "group", "aria-label": `${marks.length} ${marks.length === 1 ? "mark" : "marks"}, oldest first: ${marks.map((t) => `${t.name} ${showPct(t.result.pct)}`).join(", ")}` });
   const time = (t) => new Date(`${t.date}T12:00:00`).getTime();
   const t0 = time(marks[0]), t1 = time(marks[marks.length - 1]);
   const x = (t, i) => (t1 === t0 ? L + ((W - L - R) * (i + 1)) / (marks.length + 1) : L + ((W - L - R) * (time(t) - t0)) / (t1 - t0));
   const y = (pct) => T + ((H - T - B) * (100 - pct)) / 100;
-  for (const tick of small ? [0, 50, 100] : [0, 25, 50, 75, 100]) {
+  for (const tick of [0, 50, 100]) {
     svg.append(svgEl("line", { x1: L, x2: W - R, y1: y(tick), y2: y(tick), class: tick === 0 ? "mp-axis" : "mp-grid-line" }));
     if (tick % 50 === 0) svg.append(svgEl("text", { x: L - 8, y: y(tick) + 4, class: "mp-tick", "text-anchor": "end" }, String(tick)));
   }
@@ -198,7 +201,7 @@ function renderDash() {
   if (!top || typeof isSignedIn !== "function") return;
   paintRounds();
   const on = isSignedIn() && Boolean(player.profile?.onboarded);
-  top.hidden = prog.hidden = !on;
+  prog.hidden = !on;
   document.body.classList.toggle("has-dash", on);
   // Progress, for someone who can't see theirs yet: say why, with the way in.
   const setup = $("progress-setup");
@@ -216,13 +219,16 @@ function renderDash() {
     }
     setup.replaceChildren(text, go);
   }
-  if (!on) return;
 
-  $("my-hello").textContent = helloLine();
-  const next = upcomingTests()[0];
-  $("my-next").textContent = next ? `${next.name} is ${inDaysText(daysUntil(next.date))}.` : "Nothing coming up yet.";
-
+  // Home: the greeting, then what to do next. Both are for everyone; the suggestions come
+  // from whatever this person has actually done.
   const focus = focusNext();
+  const next = upcomingTests()[0];
+  $("my-hello").textContent = isSignedIn() ? helloLine() : "Welcome to Cram Arcade.";
+  $("my-next").textContent = next ? `${next.name} is ${inDaysText(daysUntil(next.date))}.`
+    : focus.length ? "Here's what to do next." : savedSets().length ? "Pick up where you left off." : "Make a study set, then learn it, practise it and test yourself.";
+  $("home-progress").hidden = !on;
+  top.hidden = !focus.length && !on;
   const list = $("focus-list");
   list.replaceChildren(...focus.map((f) => {
     const li = el("li", "focus-item");
@@ -235,7 +241,8 @@ function renderDash() {
     li.append(text, go);
     return li;
   }));
-  if (!focus.length) list.append(el("li", "focus-none", "Nothing is overdue or slipping. Pick something to study below, or add a test in Progress so there's something to aim at."));
+  if (!focus.length) list.append(el("li", "focus-none", "Nothing is overdue or slipping. Pick a set below, or add a test in Progress so there's something to aim at."));
+  if (!on) return;
 
   // Marks over time, all subjects together
   const target = Number(player.profile?.target) || 0;
@@ -256,23 +263,25 @@ function renderDash() {
   }));
   const marks = markFilter ? everything.filter((t) => t.course === markFilter) : everything;
   const plot = $("mp-plot"), note = $("mp-note");
-  plot.classList.toggle("is-empty", !marks.length);
-  if (!marks.length) {
-    plot.replaceChildren(el("p", "", "No marks yet."), el("p", "muted small", "After a test or assignment, add what you got under “Your results” below. Two or more and you'll see the line."));
+  // A trend needs at least two points. With fewer, say so instead of drawing a chart of one dot.
+  plot.classList.toggle("is-empty", marks.length < 2);
+  if (marks.length < 2) {
+    plot.replaceChildren(el("p", "mp-empty-title", "Add 2 marks to see your trend."),
+      el("p", "mp-empty-text", marks.length ? `You have one so far: ${showPct(marks[0].result.pct)} on ${marks[0].name}. After your next test or assignment, add what you got under “Your results” below.`
+        : "After each test or assignment, add what you got under “Your results” below. Your marks are plotted here against your target, so you can see whether studying is working."));
     note.textContent = "";
   } else {
     drawMarks(plot, marks, target);
     const pcts = marks.map((t) => t.result.pct);
     const mean = avg(pcts);
-    note.textContent = marks.length === 1 ? "One mark so far. The line starts with your second."
-      : `Average ${whole(mean)} over ${marks.length} marks. Latest ${showPct(pcts[pcts.length - 1])}${target ? `, ${Math.abs(Math.round(mean - target))} points ${mean >= target ? "above" : "below"} your target on average` : ""}.`;
+    note.textContent = `Average ${whole(mean)} over ${marks.length} marks. Latest ${showPct(pcts[pcts.length - 1])}${target ? `, ${Math.abs(Math.round(mean - target))} points ${mean >= target ? "above" : "below"} your target on average` : ""}.`;
   }
 
   // The week's mix
   const week = weekActivity();
   const rows = [["learn", "Lessons"], ["practice", "Practice sessions"], ["exam", "Mock exams"], ["game", "Game rounds"]];
   $("mp-week-list").replaceChildren(...rows.map(([k, label]) => {
-    const d = el("div", `mp-week-row${k === "game" ? " is-game" : ""}`);
+    const d = el("div", `mp-week-row is-${k}`);
     d.append(el("dt", "", label), el("dd", "", String(week[k])));
     return d;
   }));
@@ -282,14 +291,13 @@ function renderDash() {
       : week.exam === 0 ? "No mock exam this week. One before a test shows what still needs work."
         : "A good mix: you practised and tested yourself.";
 
-  // One block per subject: its own chart, and the numbers behind it
-  $("mp-subject-list").replaceChildren(...courses.map((c) => {
-    const s = subjectStats(c);
-    const block = el("article", "subj");
-    block.dataset.course = c.name;
-    const head = el("div", "subj-head");
-    head.append(el("h5", "subj-name", c.name));
-    if (s.hard) head.append(el("span", "subj-tag", "One of your hardest"));
+  // One block per subject: its own chart and the numbers behind it. A subject with nothing
+  // recorded yet is a single line that opens, so the ones with real progress stand out.
+  const goal = target || 75;
+  const blocks = courses.map((c) => {
+    const st = subjectStats(c);
+    const pcts = st.marks.map((t) => t.result.pct);
+    const mean = avg(pcts);
     const facts = el("dl", "subj-facts");
     const fact = (label, main, sub) => {
       const d = el("div", "");
@@ -299,21 +307,39 @@ function renderDash() {
       d.append(el("dt", "", label), dd);
       facts.append(d);
     };
-    const pcts = s.marks.map((t) => t.result.pct);
-    fact("Your marks", pcts.length ? whole(avg(pcts)) : "None yet", pcts.length > 1 ? `average of ${pcts.length}, latest ${showPct(pcts[0])}` : pcts.length ? "1 mark" : "");
-    fact("Practice here", s.sessions.length ? whole(avg(s.sessions.map((r) => r.pct))) : s.sets.length ? "Not yet" : "No study set", s.sessions.length ? `${s.sessions.length} ${s.sessions.length === 1 ? "session" : "sessions"}` : "");
-    fact("To review", String(s.review), s.review === 1 ? "mistake due" : "mistakes due");
-    fact("Next", s.next ? s.next.name : "Nothing added", s.next ? inDaysText(daysUntil(s.next.date)) : "");
+    fact("Your marks", pcts.length ? whole(mean) : "None yet", pcts.length > 1 ? `average of ${pcts.length}, latest ${showPct(pcts[0])}` : pcts.length ? "1 mark" : "");
+    fact("Practice here", st.sessions.length ? whole(avg(st.sessions.map((r) => r.pct))) : st.sets.length ? "Not yet" : "No study set", st.sessions.length ? `${st.sessions.length} ${st.sessions.length === 1 ? "session" : "sessions"}` : "");
+    fact("To review", String(st.review), st.review === 1 ? "mistake due" : "mistakes due");
+    fact("Next", st.next ? st.next.name : "Nothing added", st.next ? inDaysText(daysUntil(st.next.date)) : "");
+    // "Hard" is what the student said when setting up. It's only repeated while their own
+    // marks don't contradict it: a subject averaging at or above their target isn't "hard".
+    const tag = !st.hard ? "" : !pcts.length ? "You marked this as hard" : mean < goal ? "You marked this as hard" : "";
+    const empty = !pcts.length && !st.sessions.length && !st.next && !st.review;
+    if (empty) {
+      const fold = document.createElement("details");
+      fold.className = "subj subj-empty";
+      fold.dataset.course = c.name;
+      const sum = el("summary", "");
+      sum.append(el("span", "subj-name", c.name), el("span", "subj-empty-note", tag ? `${tag}. Nothing recorded yet` : "Nothing recorded yet"));
+      fold.append(sum, facts);
+      return fold;
+    }
+    const block = el("article", "subj");
+    block.dataset.course = c.name;
+    const head = el("div", "subj-head");
+    head.append(el("h5", "subj-name", c.name));
+    if (tag) head.append(el("span", "subj-tag", tag));
     const chart = el("div", "subj-chart");
     block.append(head, facts, chart);
-    block.chartMarks = s.marks.slice(0, 12).reverse();
+    block.chartMarks = st.marks.slice(0, 12).reverse();
     return block;
-  }));
+  });
+  $("mp-subject-list").replaceChildren(...blocks.filter((b) => b.tagName !== "DETAILS"), ...blocks.filter((b) => b.tagName === "DETAILS"));
   // Charts are drawn once their boxes are on the page, so they can measure their own width.
-  for (const block of $("mp-subject-list").children) {
+  for (const block of $("mp-subject-list").querySelectorAll("article.subj")) {
     const chart = block.querySelector(".subj-chart");
-    if (block.chartMarks.length) drawMarks(chart, block.chartMarks, target, true);
-    else chart.append(el("p", "muted small", "Its chart starts with your first mark."));
+    if (block.chartMarks.length >= 2) drawMarks(chart, block.chartMarks, target, true);
+    else chart.append(el("p", "subj-chart-note", block.chartMarks.length ? "One mark so far. Its trend shows after the next one." : "Its trend shows once it has two marks."));
   }
 }
 

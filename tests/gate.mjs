@@ -256,7 +256,7 @@ await step("Home says what to do next from real data, and Progress charts every 
   check(focus[0]?.id === "make" && focus[0].title === "Make a study set for Cells quiz" && focus[0].why.includes("5 days"), `first focus item: ${JSON.stringify(focus[0])}`);
   check(focus.some((f) => f.id === "exam") && focus.every((f) => f.why.length > 20), `every item should say why: ${JSON.stringify(focus)}`);
   // Progress: all marks together, with the target the student set.
-  await p.click(".my-hello-link");
+  await p.click("#home-progress");
   check(await p.evaluate(() => document.body.dataset.page === "progress") && await p.isVisible("#my-progress"), "the link should open Progress");
   check((await p.$$("#mp-plot .mp-dot")).length === 2 && (await p.$$("#mp-plot .mp-line")).length === 1, "two marks should draw two dots and a line");
   check((await p.textContent("#mp-plot .mp-target-text")) === "Your target 85%" && (await p.textContent("#mp-target")) === "Aiming for 85%", "the target isn't on the chart");
@@ -267,15 +267,23 @@ await step("Home says what to do next from real data, and Progress charts every 
   check((await p.textContent("#mp-plot .mp-tip")).includes("84%"), "the dots should work from the keyboard too");
   const chips = await p.$$eval("#mp-filter .chip", (n) => n.map((x) => x.textContent));
   check(chips.join() === "All,Biology,Math", `subject filter: ${chips}`);
+  // One mark isn't a trend: say what's needed instead of drawing a chart of one dot.
   await p.click('#mp-filter .chip >> text="Biology"');
-  check((await p.$$("#mp-plot .mp-dot")).length === 1 && (await p.textContent("#mp-note")).startsWith("One mark so far"), "filtering to Biology should leave its one mark");
+  check((await p.$$("#mp-plot .mp-dot")).length === 0 && (await p.textContent("#mp-plot")).includes("Add 2 marks to see your trend.") && (await p.textContent("#mp-plot")).includes("You have one so far: 84%"), `one mark should show the empty state: ${await p.textContent("#mp-plot")}`);
   await p.click('#mp-filter .chip >> text="All"');
-  // One block per subject, each with its own chart and numbers.
-  const subjects = await p.$$eval(".subj", (n) => n.map((x) => ({ name: x.dataset.course, text: x.textContent, dots: x.querySelectorAll(".mp-dot").length })));
+  // One block per subject. A subject with nothing recorded is a single line that opens.
+  const subjects = await p.$$eval("#mp-subject-list .subj", (n) => n.map((x) => ({ name: x.dataset.course, text: x.textContent, dots: x.querySelectorAll(".mp-dot").length, folded: x.tagName === "DETAILS" })));
   check(subjects.map((x) => x.name).join() === "Biology,Math,AP World History", `subjects: ${subjects.map((x) => x.name)}`);
-  check(subjects[0].text.includes("84%") && subjects[0].text.includes("One of your hardest") && subjects[0].text.includes("Cells quiz") && subjects[0].text.includes("in 5 days") && subjects[0].dots === 1, `Biology block: ${subjects[0].text}`);
-  check(subjects[1].text.includes("90%") && subjects[1].dots === 1, `Math block: ${subjects[1].text}`);
-  check(subjects[2].text.includes("None yet") && subjects[2].text.includes("starts with your first mark") && subjects[2].dots === 0, `a subject with no marks should say so: ${subjects[2].text}`);
+  check(subjects[0].text.includes("84%") && subjects[0].text.includes("You marked this as hard") && subjects[0].text.includes("Cells quiz") && subjects[0].text.includes("in 5 days") && subjects[0].text.includes("One mark so far") && subjects[0].dots === 0, `Biology block: ${subjects[0].text}`);
+  check(subjects[1].text.includes("90%") && !subjects[1].folded, `Math block: ${subjects[1].text}`);
+  check(subjects[2].folded && subjects[2].text.includes("Nothing recorded yet") && !(await p.isVisible('.subj-empty[data-course="AP World History"] .subj-facts')), `a subject with nothing recorded should be one line: ${subjects[2].text}`);
+  await p.click('.subj-empty[data-course="AP World History"] summary');
+  check(await p.isVisible('.subj-empty[data-course="AP World History"] .subj-facts'), "the folded subject should open");
+  // "Hard" is never shown against marks that say otherwise (it used to appear beside 100%).
+  await p.evaluate(() => { const bio = player.profile.courses.find((c) => c.name === "Biology").id; addTest({ name: "Bio retest", date: todayISO(), source: "result", type: "test", course: bio, result: { score: 100, total: 100, pct: 100, at: Date.now() } }); savePlayer(); renderTests(); });
+  const bioNow = await p.$eval('.subj[data-course="Biology"]', (x) => ({ text: x.textContent, dots: x.querySelectorAll(".mp-dot").length }));
+  check(bioNow.text.includes("92%") && !bioNow.text.includes("hard") && bioNow.dots === 2, `a subject averaging above the target shouldn't be called hard: ${bioNow.text}`);
+  await p.evaluate(() => { const t = player.tests.find((x) => x.name === "Bio retest"); removeTest(t.id); savePlayer(); renderTests(); });
   check(await p.isVisible("#tests") && await p.isVisible("#result-list"), "tests and results should live on Progress now");
   check(await p.evaluate(() => !document.getElementById("page-home").contains(document.getElementById("tests"))), "tests shouldn't still be on Home");
 });
@@ -300,8 +308,58 @@ await step("games earn tickets only alongside real study, and the week's mix is 
   check(!(await p.$('.focus-item[data-focus="balance"]')), "once there's real practice the suggestion should go");
 });
 
+await step("subjects: a new set goes under the subject you pick, and Practice and Assess list sets by subject", async () => {
+  // The AI was offered the student's own subjects, and the first set landed in one of them.
+  const offered = stack.aiCalls.filter((c) => c.subjects).at(-1).subjects;
+  check(["Biology", "Math", "AP World History"].every((n) => offered.includes(n)), `the AI should be offered the student's subjects: ${offered}`);
+  check(await p.evaluate(() => subjectOf(savedSets().find((x) => x.title === "Cell Biology")) === "Biology"), "the first set should be filed under Biology");
+  // Picking a subject yourself beats the AI's choice.
+  await p.evaluate(() => goPage("create"));
+  const options = await p.$$eval("#make-subject option", (n) => n.map((o) => o.textContent));
+  check(options[0].toLowerCase().includes("pick for me") && options.includes("Math") && options.includes("AP World History"), `subject menu: ${options}`);
+  await p.selectOption("#make-subject", { label: "AP World History" });
+  await p.fill("#source", "the silk road");
+  await p.click("#make-btn");
+  await p.waitForFunction(() => document.body.dataset.page === "study" && subjectOf(savedSets()[0]) === "AP World History", null, { timeout: 15000 });
+  // A few more sets, so there is something to group.
+  await p.evaluate(() => {
+    const cards = (w) => [1, 2, 3, 4, 5, 6].map((i) => ({ front: `${w} term ${i}`, back: `Meaning ${i}` }));
+    for (const [title, subject] of [["Fractions", "Math"], ["Quadratics", "Math"], ["Photosynthesis", "Biology"], ["Enzymes", "Biology"], ["Loose notes", ""]]) saveSet({ title, subject, cards: cards(title), quiz: [] }, "own");
+    goPage("practice");
+  });
+  const groups = await p.$$eval("#practice-set optgroup", (n) => n.map((g) => `${g.label}:${g.children.length}`));
+  check(groups.join() === "Biology:2,Math:2,AP World History:1,No subject:1", `Practice menu groups: ${groups}`);
+  check(await p.evaluate(() => { const w = document.getElementById("workon"), m = document.querySelector("#page-practice .practice-modes"); return Boolean(w.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING); }), "what to work on should sit above the session list");
+
+  // Assess: what's chosen, a search box, and subjects that fold. No box that scrolls inside the page.
+  await p.evaluate(() => goPage("assess"));
+  const picker = await p.evaluate(() => ({ groups: [...document.querySelectorAll("#exam-sets .exam-group")].map((g) => g.dataset.subject), scroll: getComputedStyle(document.getElementById("exam-sets")).overflowY, search: !document.getElementById("exam-search-wrap").hidden, chips: [...document.querySelectorAll("#exam-chosen .chosen-chip")].map((c) => c.firstChild.textContent) }));
+  check(picker.groups.join() === "Biology,Math,AP World History,No subject" && picker.scroll === "visible" && picker.search && picker.chips.length === 1, `Assess picker: ${JSON.stringify(picker)}`);
+  await p.click("#exam-chosen .chosen-chip");
+  check((await p.textContent("#exam-chosen")).includes("Nothing chosen yet"), "taking the last set off should say nothing is chosen");
+  await p.fill("#exam-search", "math");
+  check((await p.$$eval("#exam-sets .check-name", (n) => n.map((x) => x.textContent))).sort().join() === "Fractions,Quadratics", "searching a subject's name should leave that subject's sets");
+  await p.fill("#exam-search", "zzz");
+  check((await p.textContent("#exam-sets")).includes("No set matches"), "a search with no match should say so");
+  await p.fill("#exam-search", "");
+  for (const title of ["Fractions", "Quadratics", "Photosynthesis"]) await p.check(`#exam-sets .check-row:has-text("${title}") input`);
+  check((await p.$$eval("#exam-chosen .chosen-chip", (n) => n.length)) === 3 && (await p.textContent('.exam-group[data-subject="Math"] .exam-group-count')) === "2 chosen of 2", "three chosen sets should show as chips and be counted under their subject");
+  await p.click('#exam-sets .check-row:has-text("Enzymes")');
+  check(!(await p.isChecked('#exam-sets .check-row:has-text("Enzymes") input')) && (await p.textContent("#eb-status")).includes("up to 3 sets"), "a fourth set should be refused with a reason");
+  await p.click('.exam-group[data-subject="Biology"] summary');
+  check(!(await p.isVisible('#exam-sets .check-row:has-text("Enzymes")')), "a subject should fold away");
+  await p.evaluate(() => { examPick.clear(); goPage("home"); });
+
+  // Home: greeting, focus next, recent sets, then the new-set bar; the bar has shrunk now there's a library.
+  const home = await p.evaluate(() => ({ order: [...document.querySelectorAll("#home-head, #my-top, #continue, #create-hero")].filter((x) => x.offsetParent).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top).map((x) => x.id), bar: document.getElementById("create-hero").classList.contains("is-bar"), modes: document.getElementById("home-modes").hidden, title: document.querySelector("#create-hero h2, #create-hero .create-title")?.textContent || "" }));
+  check(home.order.join() === "home-head,my-top,continue,create-hero" && home.bar && home.modes, `Home order: ${JSON.stringify(home)}`);
+  // The ticket chip says what the number is and shows the level.
+  const chip = await p.evaluate(() => ({ text: document.getElementById("ticket-count").textContent.replace(/\s+/g, " ").trim(), title: document.getElementById("ticket-count").title, bar: document.getElementById("chip-xp").style.width }));
+  check(/^\d+ ?tickets Level \d+$/.test(chip.text) && chip.title.includes("Tickets") && /%$/.test(chip.bar), `ticket chip: ${JSON.stringify(chip)}`);
+});
+
 await step("Settings opens the same screens to change grade and subjects later", async () => {
-  await p.click("#open-settings");
+  await p.evaluate(() => openSheet("settings"));
   check((await p.textContent("#set-school-hint")) === "Grade 10, 3 subjects", `summary: ${await p.textContent("#set-school-hint")}`);
   await p.click("#set-school");
   await p.waitForSelector("#onboard[open]");
@@ -407,7 +465,7 @@ await step("a signed-in student who hasn't set up is asked on their next visit, 
 await step("plans are shown as they are on the server, and nothing is for sale", async () => {
   await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); goPage("home"); });
   // Signed out: Settings still shows what the plans are.
-  await p.click("#open-settings");
+  await p.evaluate(() => openSheet("settings"));
   await p.click("#set-plans");
   await p.waitForSelector("#plans[open] .plans-table");
   const text = await p.textContent("#plans-body");
@@ -475,7 +533,7 @@ await step("the developer dashboard shows totals to a developer and one sentence
   await p.reload();
   await p.waitForFunction(() => typeof account !== "undefined" && account.plan === "premium", null, { timeout: 8000 });
   await p.waitForFunction(() => document.querySelector("#home-limit .ai-meter-num")?.textContent.includes("of 25"), null, { timeout: 8000 });
-  await p.click("#open-settings");
+  await p.evaluate(() => openSheet("settings"));
   await p.click("#set-plans");
   check((await p.textContent(".plans-mine")) === "Your plan" && (await p.textContent("#plans-body")).includes("Nothing was charged"), "the Plans screen should mark Premium as theirs and say nothing was charged");
   await p.click("#plans [data-close]");
@@ -501,26 +559,34 @@ await step("everything that opens over the page shares one dimmed, blurred backd
   check(await p.evaluate(() => getComputedStyle(document.documentElement).overflowY !== "hidden"), "the page should scroll again once everything is closed");
 });
 
-await step("seasons: winter by date, shown quietly on Home and Progress, and it can be switched off", async () => {
+await step("seasons: the holidays in December, plain winter after, only on Home, and it can be switched off", async () => {
   // The dates, whatever today is.
   const when = await p.evaluate(() => [[2026, 11, 1], [2026, 11, 25], [2027, 0, 15], [2027, 1, 28], [2027, 2, 1], [2026, 6, 4], [2026, 10, 30]].map(([y, m, d]) => seasonOn(new Date(y, m, d))?.id || "none"));
-  check(when.join() === "winter,winter,winter,winter,none,none,none", `season dates: ${when}`);
+  check(when.join() === "holidays,holidays,winter,winter,none,none,none", `season dates: ${when}`);
   // Pretend it's winter, then pretend it isn't.
   await p.evaluate(() => { window.seasonOn = () => SEASONS[0]; localStorage.removeItem("cram-season"); applySeason(); goPage("home"); });
-  check(await p.evaluate(() => document.documentElement.dataset.season === "winter"), "winter wasn't applied");
+  check(await p.evaluate(() => document.documentElement.dataset.season === "holidays"), "the holiday look wasn't applied");
+  const festive = await p.evaluate(() => ({ lights: document.querySelectorAll(".appbar .season-lights i").length, hat: Boolean(document.querySelector(".brand .season-hat")), tree: getComputedStyle(document.querySelector("#home-head .season-scene")).display, clicks: getComputedStyle(document.querySelector(".season-lights")).pointerEvents }));
+  check(festive.lights === 2 && festive.hat && festive.tree === "block" && festive.clicks === "none", `the holidays should add lights, a hat and a tree: ${JSON.stringify(festive)}`);
   const snow = await p.evaluate(() => ({ flakes: document.querySelectorAll(".season-layer i").length, shown: getComputedStyle(document.querySelector(".season-layer")).display, events: getComputedStyle(document.querySelector(".season-layer")).pointerEvents, cap: getComputedStyle(document.querySelector(".brand"), "::after").content }));
-  check(snow.flakes === 16 && snow.shown === "block" && snow.events === "none" && snow.cap !== "none", `winter on Home: ${JSON.stringify(snow)}`);
+  check(snow.flakes === 26 && snow.shown === "block" && snow.events === "none" && snow.cap !== "none", `winter on Home: ${JSON.stringify(snow)}`);
   await p.evaluate(() => goPage("practice"));
   check(await p.evaluate(() => getComputedStyle(document.querySelector(".season-layer")).display === "none"), "study screens should stay still: no snow on Practice");
+  for (const page of ["progress", "assess", "library"]) {
+    await p.evaluate((pg) => goPage(pg), page);
+    check(await p.evaluate(() => getComputedStyle(document.querySelector(".season-layer")).display === "none"), `no snow behind ${page}`);
+  }
   await p.evaluate(() => { document.documentElement.dataset.motion = "reduce"; goPage("home"); });
   check(await p.evaluate(() => getComputedStyle(document.querySelector(".season-layer")).display === "none"), "reduced motion should stop the snow");
   await p.evaluate(() => { delete document.documentElement.dataset.motion; });
-  await p.click("#open-settings");
-  check((await p.textContent("#set-season-hint")).startsWith("Winter look until the end of February") && await p.getAttribute("#set-season", "aria-pressed") === "true", "Settings should say what the seasonal look is");
+  await p.evaluate(() => openSheet("settings"));
+  check((await p.textContent("#set-season-hint")).startsWith("Holiday look until the end of December") && await p.getAttribute("#set-season", "aria-pressed") === "true", "Settings should say what the seasonal look is");
   await p.click("#set-season");
-  check(await p.evaluate(() => !document.documentElement.dataset.season && !document.querySelector(".season-layer") && localStorage.getItem("cram-season") === "off"), "switching it off should remove it and remember that");
+  check(await p.evaluate(() => !document.documentElement.dataset.season && !document.querySelector(".season-layer, .season-lights, .season-hat, .season-scene") && localStorage.getItem("cram-season") === "off"), "switching it off should remove every part of it and remember that");
   await p.click("#set-season");
-  check(await p.evaluate(() => document.documentElement.dataset.season === "winter"), "switching it back on should bring it back");
+  check(await p.evaluate(() => document.documentElement.dataset.season === "holidays"), "switching it back on should bring it back");
+  await p.evaluate(() => { window.seasonOn = () => SEASONS[1]; applySeason(); });
+  check(await p.evaluate(() => document.documentElement.dataset.season === "winter" && document.querySelectorAll(".season-layer i").length === 16 && !document.querySelector(".season-lights, .season-hat, .season-scene")), "plain winter keeps the snow and drops the lights, hat and tree");
   await p.evaluate(() => { window.seasonOn = () => null; applySeason(); renderSeasonSetting(); });
   check(await p.evaluate(() => !document.documentElement.dataset.season && !document.querySelector(".season-layer")) && (await p.textContent("#set-season-hint")).startsWith("Nothing seasonal right now"), "outside a season nothing should change");
   await p.click("#settings [data-close]");

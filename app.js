@@ -260,6 +260,9 @@ function goPage(name, { fromHash = false } = {}) {
   currentPage = name;
   for (const page of PAGES) $(`page-${page}`).hidden = page !== name;
   document.body.dataset.page = name;
+  if ((name === "learn" || name === "create") && $("make-subject").refill) $("make-subject").refill($("make-subject").value);
+  if (name === "create" && $("own-subject").refill) $("own-subject").refill($("own-subject").value);
+  if (name === "learn" && typeof paintMore === "function") paintMore();
   // The shared notes box lives on Learn or Create.
   if (name === "learn") {
     $("learn-slot").append(makeForm);
@@ -316,7 +319,7 @@ function placeNav() {
   const wide = wideNav.matches;
   rail.hidden = !wide;
   if (wide) { $("side-tabs").append(tabs); $("side-more").append(more); }
-  else { document.querySelector(".appbar-right").before(tabs); document.querySelector(".more").append(more); }
+  else { document.querySelector(".appbar-right").before(tabs); $("account-links").append(more); }
   setBarHeight();
 }
 wideNav.addEventListener("change", placeNav);
@@ -339,21 +342,37 @@ function renderFormNote() {
 // Home: making a set comes first, then the sets you've been studying.
 function renderHome() {
   if (!state.set) return;
-  const recent = savedSets().slice(0, 3);
+  const all = savedSets();
+  const recent = all.slice(0, 3);
   $("create-try").hidden = recent.length > 0; // the example set is only offered to someone new
   $("continue").hidden = !recent.length;
   $("recent-list").replaceChildren(...recent.map((s, i) => resumeCard(s, i === 0)));
+  // Someone with sets gets a small "New study set" bar; someone new gets the full welcome.
+  const hero = $("create-hero");
+  hero.classList.toggle("is-bar", recent.length > 0);
+  $("create-hero-title").textContent = recent.length ? "New study set" : "What are you studying today?";
+  // The "three ways" introduction has done its job once there's a small library.
+  $("home-modes").hidden = all.length >= 3;
   if (typeof renderDash === "function") renderDash();
 }
 // The most recent result on a set (practice, exam or game), read straight from this device.
 function lastResultFor(title) {
   try { return (JSON.parse(safeGet("cram-results") || "[]")).find((r) => r.title === title && r.marks > 0) || null; } catch { return null; }
 }
+// What a saved thing is called everywhere: "Lesson" or "Study set". A small AI badge says the
+// AI wrote it; a class set says which class. `withSubject` adds the subject after the label.
+function setTag(s, withSubject = false) {
+  const kind = s.lesson ? "lesson" : s.kind || "ai";
+  const tag = el("span", "set-card-tag", kind === "lesson" ? "Lesson" : kind === "example" ? "Example set" : "Study set");
+  if (kind === "lesson" || kind === "ai") { const badge = el("span", "ai-badge", "AI"); badge.title = "Written by AI. Check anything important."; tag.append(" ", badge); }
+  if (kind === "class") tag.append(` from ${s.className || "your class"}`);
+  if (withSubject && typeof subjectOf === "function" && subjectOf(s) !== NO_SUBJECT) tag.append(el("span", "set-card-subject", subjectOf(s)));
+  return tag;
+}
 // One set on Home: what it is, how the last round went, and a way back in.
 function resumeCard(s, first) {
   const kind = s.lesson ? "lesson" : s.kind || "ai";
   const card = el("article", `resume-card${first ? " is-first" : ""}`);
-  const tag = { lesson: "AI lesson", ai: "Made with AI", own: "Made by you", class: "From class" }[kind] || "Study set";
   const info = el("div", "resume-info");
   // The set's name opens it (on phones this is the only "open", to keep the row short).
   const name = el("h3", "resume-title");
@@ -361,7 +380,10 @@ function resumeCard(s, first) {
   openName.type = "button";
   openName.addEventListener("click", () => { loadSet(s, s.kind); goStudy(lastGame()); fx.play("click"); });
   name.append(openName);
-  info.append(el("p", "resume-tag", `${tag}, ${s.cards.length} terms`), name);
+  const rt = setTag(s, true);
+  rt.className = "resume-tag";
+  rt.append(el("span", "resume-count", `${s.cards.length} terms`));
+  info.append(rt, name);
   const last = lastResultFor(s.title);
   const prog = el("div", "resume-progress");
   if (last) {
@@ -450,8 +472,7 @@ function setCard(s) {
   const kind = s.lesson ? "lesson" : s.kind || "ai";
   const b = el("button", `set-card kind-${kind}`);
   b.type = "button";
-  const tag = { lesson: "AI lesson", ai: "Made with AI", own: "Made by you", class: "From class" }[kind] || "Study set";
-  b.append(el("span", "set-card-tag", tag), el("span", "set-card-title", s.title), el("span", "set-card-meta", `${s.cards.length} cards${s.quiz?.length ? ` · ${s.quiz.length} questions` : ""}`));
+  b.append(setTag(s, true), el("span", "set-card-title", s.title), el("span", "set-card-meta", `${s.cards.length} cards${s.quiz?.length ? ` · ${s.quiz.length} questions` : ""}`));
   b.addEventListener("click", () => {
     loadSet(s, s.kind);
     if (s.lesson && currentPage === "learn") { unlockAudio(); openLesson(s.lesson); return; }
@@ -470,6 +491,117 @@ const SAVED_KEY = "cram-sets";
 function savedSets() {
   try { return JSON.parse(safeGet(SAVED_KEY) || "[]"); } catch { return []; }
 }
+/* ---------- Subjects ----------
+   Every study set and lesson belongs to a subject, stored on the set as the subject's name.
+   A student's subjects are the ones they picked when setting up, plus any they've added or
+   used since. The Library, Practice and Assess all group by them, in the same order. */
+const NO_SUBJECT = "No subject";
+const STANDARD_SUBJECTS = ["Mathematics", "Physics", "Chemistry", "Biology", "English", "History", "Geography", "Computer science", "Economics", "Psychology", "French", "Spanish", "Art", "Music", "Health"];
+// Common slips, fixed wherever a subject's name is read, so one spelling is shown everywhere.
+const SUBJECT_SPELLING = { pysch: "Psychology", psych: "Psychology", pyschology: "Psychology", psycology: "Psychology", phsyics: "Physics", physic: "Physics", chemisty: "Chemistry", biolgy: "Biology", mathmatics: "Mathematics", geograpy: "Geography", "comp sci": "Computer science", compsci: "Computer science" };
+function tidySubject(name) {
+  const clean = String(name || "").replace(/\s+/g, " ").trim().slice(0, 40);
+  if (!clean || clean.toLowerCase() === "other" || clean === NO_SUBJECT) return "";
+  return SUBJECT_SPELLING[clean.toLowerCase()] || clean[0].toUpperCase() + clean.slice(1);
+}
+const sameSubject = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+const subjectOf = (set) => tidySubject(set?.subject) || NO_SUBJECT;
+function mySubjects() {
+  const out = [];
+  const add = (n) => { const t = tidySubject(n); if (t && !out.some((x) => sameSubject(x, t))) out.push(t); };
+  for (const c of player.profile?.courses || []) add(c.name);
+  [...new Set(savedSets().map((x) => tidySubject(x.subject)).filter(Boolean))].sort((a, b) => a.localeCompare(b)).forEach(add);
+  return out;
+}
+// [[subject, sets], ...] in the student's subject order, with anything unsorted last.
+function bySubject(sets) {
+  const order = mySubjects();
+  const groups = new Map();
+  for (const x of sets) { const k = subjectOf(x); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(x); }
+  const rank = (k) => (k === NO_SUBJECT ? 1e9 : order.findIndex((o) => sameSubject(o, k)) + 1 || 1e8);
+  return [...groups.entries()].sort((a, b) => rank(a[0]) - rank(b[0]) || a[0].localeCompare(b[0]));
+}
+// A new subject joins the student's list (their profile, when they have one), so it's offered next time.
+function addSubject(name) {
+  const tidy = tidySubject(name);
+  if (!tidy) return "";
+  const known = mySubjects().find((x) => sameSubject(x, tidy));
+  if (known) return known;
+  if (player.profile) {
+    player.profile.courses = [...(player.profile.courses || []), { id: newPlayerId().slice(0, 8), name: tidy, subject: "Other" }];
+    player.profile.updatedAt = Date.now();
+    savePlayer();
+  }
+  return tidy;
+}
+function setSubject(title, name) {
+  const list = savedSets();
+  const mine = list.find((x) => x.title === title);
+  if (!mine) return;
+  const tidy = tidySubject(name);
+  if (tidy) mine.subject = tidy; else delete mine.subject;
+  mine.changedAt = Date.now(); // so this change wins when devices sync, without moving it up "newest first"
+  if (state.set?.title === title) state.set.subject = mine.subject;
+  writeSets(list);
+}
+// Renames a subject everywhere: the student's list, and every set filed under it.
+function renameSubject(from, to) {
+  const tidy = tidySubject(to);
+  if (!tidy) return 0;
+  let changed = 0;
+  const list = savedSets();
+  for (const x of list) if (x.subject && sameSubject(x.subject, from)) { x.subject = tidy; x.changedAt = Date.now(); changed++; }
+  for (const c of player.profile?.courses || []) if (sameSubject(c.name, from)) { c.name = tidy; player.profile.updatedAt = Date.now(); changed++; }
+  if (changed) { savePlayer(); writeSets(list); }
+  return changed;
+}
+// A subject <select>: the student's subjects first, then the usual school ones, then "Add a subject".
+// `auto` adds a first choice that lets the AI file it.
+function fillSubjectSelect(select, { value = select.value, auto = false, none = "Choose a subject" } = {}) {
+  const mine = mySubjects();
+  const rest = STANDARD_SUBJECTS.filter((n) => !mine.some((m) => sameSubject(m, n) || (n === "Mathematics" && /^maths?$/i.test(m))));
+  const group = (label, names) => { const g = document.createElement("optgroup"); g.label = label; g.append(...names.map((n) => new Option(n, n))); return g; };
+  select.replaceChildren(new Option(auto ? "Subject: pick for me" : none, ""));
+  if (mine.length) select.append(group("Your subjects", mine));
+  select.append(group(mine.length ? "More subjects" : "Subjects", rest), new Option("Add a subject…", "__new"));
+  const want = tidySubject(value);
+  const match = [...select.options].find((o) => o.value && sameSubject(o.value, want));
+  if (want && !match) select.insertBefore(new Option(want, want), select.lastElementChild);
+  select.value = match ? match.value : want || "";
+}
+// Wires a subject <select> up: choosing "Add a subject" swaps in a box to type one.
+function subjectField(select, options = {}) {
+  select.classList.add("subject-select");
+  let last = "";
+  const box = el("span", "subject-new");
+  box.hidden = true;
+  const input = document.createElement("input");
+  input.className = "text-input";
+  input.maxLength = 40;
+  input.placeholder = "Subject name";
+  input.setAttribute("aria-label", "New subject name");
+  const ok = el("button", "btn btn-small", "Add");
+  ok.type = "button";
+  const no = el("button", "link-btn", "Cancel");
+  no.type = "button";
+  box.append(input, ok, no);
+  const close = (value) => { box.hidden = true; select.hidden = false; fillSubjectSelect(select, { ...options, value }); select.dispatchEvent(new Event("change", { bubbles: true })); select.focus(); };
+  ok.addEventListener("click", () => { const name = addSubject(input.value); if (!name) return input.focus(); input.value = ""; close(name); });
+  no.addEventListener("click", () => close(last));
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); ok.click(); } if (e.key === "Escape") { e.stopPropagation(); no.click(); } });
+  select.addEventListener("change", () => {
+    if (select.value !== "__new") { last = select.value; return; }
+    if (!box.isConnected) select.after(box); // (the select may not have been on the page when this was set up)
+    select.hidden = true; box.hidden = false; input.focus();
+  });
+  select.refill = (value) => { fillSubjectSelect(select, { ...options, ...(value === undefined ? {} : { value }) }); last = select.value; };
+  select.refill(options.value || "");
+  return select;
+}
+const pickedSubjectFor = (id) => { const v = $(id)?.value || ""; return v === "__new" ? "" : tidySubject(v); };
+// What the AI may choose from when it files a new set: the student's own subjects.
+const subjectChoices = () => (mySubjects().length ? mySubjects() : STANDARD_SUBJECTS).slice(0, 16);
+
 const MAX_SETS = 40;
 function saveSet(set, kind, extra = {}) {
   const list = savedSets().filter((s) => s.title !== set.title);
@@ -477,7 +609,7 @@ function saveSet(set, kind, extra = {}) {
   const old = savedSets().find((s) => s.title === set.title);
   list.unshift({
     title: set.title, cards: set.cards, quiz: set.quiz, kind,
-    ...(set.subject || old?.subject ? { subject: set.subject || old.subject } : {}),
+    ...(tidySubject(set.subject) || old?.subject ? { subject: tidySubject(set.subject) || old.subject } : {}),
     ...(old?.bank ? { bank: old.bank } : {}), ...(old?.pinned ? { pinned: true } : {}),
     ...extra, savedAt: Date.now(),
   });
@@ -489,21 +621,31 @@ function saveSet(set, kind, extra = {}) {
   renderTests();
   scheduleSync();
 }
-let libraryFilter = "all";
-const library = { search: "", sort: safeGet("cram-library-sort") || "recent", subject: "" };
-document.querySelectorAll(".library-filters [data-filter]").forEach((b) => b.addEventListener("click", () => {
-  libraryFilter = b.dataset.filter;
-  document.querySelectorAll(".library-filters [data-filter]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+// Three separate questions: what kind of thing, where it came from, which subject.
+const library = { search: "", sort: safeGet("cram-library-sort") || "recent", subject: "", type: "all", source: "all" };
+const isLesson = (x) => Boolean(x.lesson) || x.kind === "lesson";
+const sourceOf = (x) => (x.kind === "class" ? "class" : x.kind === "own" ? "own" : "ai");
+document.querySelectorAll("#library-type [data-type]").forEach((b) => b.addEventListener("click", () => {
+  library.type = b.dataset.type;
+  document.querySelectorAll("#library-type [data-type]").forEach((x) => x.setAttribute("aria-checked", String(x === b)));
   renderSaved();
 }));
+$("library-source").addEventListener("change", (e) => { library.source = e.target.value; renderSaved(); });
+$("library-subject").addEventListener("change", (e) => { library.subject = e.target.value; renderSaved(); });
+$("library-clear").addEventListener("click", () => {
+  Object.assign(library, { search: "", subject: "", type: "all", source: "all" });
+  $("library-search").value = ""; $("library-source").value = "all";
+  document.querySelectorAll("#library-type [data-type]").forEach((x) => x.setAttribute("aria-checked", String(x.dataset.type === "all")));
+  renderSaved();
+});
 $("library-search").addEventListener("input", (e) => { library.search = e.target.value.trim().toLowerCase(); renderSaved(); });
 $("library-sort").value = ["recent", "az", "size", "weak"].includes(library.sort) ? library.sort : "recent";
 $("library-sort").addEventListener("change", (e) => { library.sort = e.target.value; safeSet("cram-library-sort", library.sort); renderSaved(); });
-const matchesFilter = (s) => libraryFilter === "all" || (libraryFilter === "lesson" ? Boolean(s.lesson) : libraryFilter === "ai" ? (s.kind === "ai" || (s.kind === "lesson" && !s.lesson)) : s.kind === libraryFilter);
+const matchesFilter = (x) => (library.type === "all" || (library.type === "lesson") === isLesson(x)) && (library.source === "all" || sourceOf(x) === library.source);
 // Search looks at the set's name, its subject and every term and answer in it.
-function matchesSearch(s) {
+function matchesSearch(x) {
   if (!library.search) return true;
-  const hay = [s.title, s.subject || "", ...s.cards.flatMap((c) => [c.front, c.back])].join("\n").toLowerCase();
+  const hay = [x.title, subjectOf(x), ...x.cards.flatMap((c) => [c.front, c.back])].join("\n").toLowerCase();
   return library.search.split(/\s+/).every((word) => hay.includes(word));
 }
 function writeSets(list) {
@@ -517,24 +659,93 @@ const ICON = {
   edit: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4"/></svg>',
   bin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
 };
+// One row in the Library: open it, file it under a subject, pin it, edit it, or delete it.
+function libraryRow(x) {
+  const kind = x.lesson ? "lesson" : x.kind || "ai";
+  const card = el("div", `lib-card kind-${kind}${x.pinned ? " is-pinned" : ""}`);
+  const open = el("button", "saved-open");
+  open.type = "button";
+  const when = x.savedAt ? new Date(x.savedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
+  const last = lastResultFor(x.title);
+  const prog = el("span", "lib-progress");
+  if (last) {
+    const bar = el("span", "resume-bar");
+    const fill = el("span", "");
+    fill.style.width = `${last.pct}%`;
+    bar.append(fill);
+    prog.append(bar, el("span", "", `Last score ${last.pct}%`));
+  } else {
+    prog.append(el("span", "", "Not practised yet"));
+  }
+  open.append(setTag(x), el("span", "set-card-title", x.title),
+    el("span", "set-card-meta", `${x.cards.length} cards${x.quiz?.length ? ` · ${x.quiz.length} questions` : ""}${when ? ` · ${when}` : ""}`), prog);
+  open.addEventListener("click", () => { loadSet(x, x.kind); showView("cards"); fx.play("click"); goStudy(); });
+  const tools = el("div", "lib-tools");
+  // Filing: a small menu of subjects, so sorting a pile of sets is one tap each.
+  const file = document.createElement("select");
+  file.className = "lib-subject";
+  file.setAttribute("aria-label", `Subject for ${x.title}`);
+  subjectField(file, { value: tidySubject(x.subject), none: NO_SUBJECT });
+  file.addEventListener("change", () => { if (file.value !== "__new" && tidySubject(file.value) !== tidySubject(x.subject)) setSubject(x.title, file.value); });
+  tools.append(file);
+  const pin = el("button", "lib-tool lib-pin");
+  pin.type = "button";
+  pin.innerHTML = ICON.pin;
+  pin.setAttribute("aria-pressed", String(Boolean(x.pinned)));
+  pin.setAttribute("aria-label", x.pinned ? `Unpin ${x.title}` : `Pin ${x.title} to the top`);
+  pin.title = x.pinned ? "Unpin" : "Pin to the top";
+  pin.addEventListener("click", () => {
+    const list = savedSets();
+    const mine = list.find((y) => y.title === x.title);
+    if (!mine) return;
+    if (mine.pinned) delete mine.pinned; else mine.pinned = true;
+    writeSets(list);
+  });
+  tools.append(pin);
+  if (canEditSet(x.kind, x)) {
+    const edit = el("button", "lib-tool");
+    edit.type = "button";
+    edit.innerHTML = ICON.edit;
+    edit.setAttribute("aria-label", `Edit ${x.title}`);
+    edit.title = "Edit or rename";
+    edit.addEventListener("click", () => openEditor(x.title));
+    tools.append(edit);
+  }
+  const del = el("button", "lib-tool saved-del");
+  del.type = "button";
+  del.setAttribute("aria-label", `Delete ${x.title}`);
+  del.title = "Delete";
+  del.innerHTML = ICON.bin;
+  let armed = false;
+  del.addEventListener("click", () => {
+    if (!armed) {
+      armed = true;
+      del.classList.add("armed");
+      del.textContent = "Delete?";
+      del.setAttribute("aria-label", `Click again to delete ${x.title}`);
+      setTimeout(() => { if (del.isConnected && armed) renderSaved(); }, 3500);
+      return;
+    }
+    forgetSet(x.title); // its remembered mistakes go with it
+    writeSets(savedSets().filter((y) => y.title !== x.title));
+  });
+  tools.append(del);
+  card.append(open, tools);
+  return card;
+}
 function renderSaved() {
   const all = savedSets();
   const box = $("saved-list");
   box.innerHTML = "";
   if (typeof renderHome === "function" && currentPage === "home") renderHome();
-  // Subjects: one chip for each subject you actually have, and only when there's a choice to make.
-  const subjects = [...new Set(all.map((s) => s.subject).filter(Boolean))].sort();
+  // The subject menu lists only subjects that have something in them.
+  const subjects = bySubject(all).map(([name]) => name);
   if (library.subject && !subjects.includes(library.subject)) library.subject = "";
-  const subjBox = $("library-subjects");
-  subjBox.hidden = subjects.length < 2;
-  subjBox.replaceChildren(...["", ...subjects].map((name) => {
-    const b = el("button", "chip-btn", name || "Every subject");
-    b.type = "button";
-    b.setAttribute("aria-pressed", String(library.subject === name));
-    b.addEventListener("click", () => { library.subject = name; renderSaved(); });
-    return b;
-  }));
-  const score = (s) => lastResultFor(s.title)?.pct ?? 101; // sets never practised go last when sorting by score
+  const pick = $("library-subject");
+  pick.replaceChildren(new Option("Every subject", ""), ...subjects.map((name) => new Option(name, name)));
+  pick.value = library.subject;
+  pick.hidden = subjects.length < 2;
+  const score = (x) => lastResultFor(x.title)?.pct ?? 101; // sets never practised go last when sorting by score
   const sorters = {
     recent: (a, b) => (b.savedAt || 0) - (a.savedAt || 0),
     az: (a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base", numeric: true }),
@@ -542,85 +753,32 @@ function renderSaved() {
     weak: (a, b) => score(a) - score(b),
   };
   const shown = all
-    .filter((s) => matchesFilter(s) && matchesSearch(s) && (!library.subject || s.subject === library.subject))
+    .filter((x) => matchesFilter(x) && matchesSearch(x) && (!library.subject || subjectOf(x) === library.subject))
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)) || (sorters[library.sort] || sorters.recent)(a, b));
+  const filtered = Boolean(library.search || library.subject || library.type !== "all" || library.source !== "all");
+  $("library-clear").hidden = !filtered;
+  $("library-count").textContent = all.length ? (filtered ? `${shown.length} of ${all.length}` : `${all.length} ${all.length === 1 ? "item" : "items"}`) : "";
   const empty = $("saved-empty");
   empty.hidden = shown.length > 0;
   empty.textContent = !all.length
-    ? "Nothing here yet. Sets you make or lessons you take are saved here automatically."
-    : library.search ? `No sets match “${$("library-search").value.trim()}”.` : "No sets match those filters.";
-  for (const s of shown) {
-    // Each set is a card: open it, pin it, edit it, or delete it (delete asks once first).
-    const kind = s.lesson ? "lesson" : s.kind || "ai";
-    const card = el("div", `lib-card kind-${kind}${s.pinned ? " is-pinned" : ""}`);
-    const open = el("button", "saved-open");
-    open.type = "button";
-    const tag = { lesson: "AI lesson", ai: "Made with AI", own: "Made by you", class: `From ${s.className || "your class"}` }[kind] || "Study set";
-    const when = s.savedAt ? new Date(s.savedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : "";
-    const last = lastResultFor(s.title);
-    const prog = el("span", "lib-progress");
-    if (last) {
-      const bar = el("span", "resume-bar");
-      const fill = el("span", "");
-      fill.style.width = `${last.pct}%`;
-      bar.append(fill);
-      prog.append(bar, el("span", "", `Last score ${last.pct}%`));
-    } else {
-      prog.append(el("span", "", "Not practised yet"));
+    ? "Nothing here yet. Study sets you make and lessons you take are saved here automatically."
+    : library.search ? `Nothing matches “${$("library-search").value.trim()}”${library.subject || library.type !== "all" || library.source !== "all" ? " with those filters" : ""}.` : "Nothing matches those filters.";
+  // Grouped by subject, each under its own heading, in the same order as Practice and Assess.
+  const groups = bySubject(shown);
+  const headed = groups.length > 1 || (groups.length === 1 && groups[0][0] !== NO_SUBJECT);
+  for (const [name, sets] of groups) {
+    const section = el("section", "lib-group");
+    section.dataset.subject = name;
+    if (headed) {
+      const head = el("h3", "lib-group-head");
+      head.append(el("span", "", name), el("span", "lib-group-count", String(sets.length)));
+      section.append(head);
+      if (name === NO_SUBJECT) section.append(el("p", "muted small lib-group-note", "Pick a subject for each of these and they'll be grouped with the rest."));
     }
-    open.append(el("span", "set-card-tag", s.subject ? `${tag} · ${s.subject}` : tag), el("span", "set-card-title", s.title),
-      el("span", "set-card-meta", `${s.cards.length} cards${s.quiz?.length ? ` · ${s.quiz.length} questions` : ""}${when ? ` · ${when}` : ""}`), prog);
-    open.addEventListener("click", () => {
-      loadSet(s, s.kind);
-      showView("cards");
-      fx.play("click");
-      goStudy();
-    });
-    const tools = el("div", "lib-tools");
-    const pin = el("button", "lib-tool lib-pin");
-    pin.type = "button";
-    pin.innerHTML = ICON.pin;
-    pin.setAttribute("aria-pressed", String(Boolean(s.pinned)));
-    pin.setAttribute("aria-label", s.pinned ? `Unpin ${s.title}` : `Pin ${s.title} to the top`);
-    pin.title = s.pinned ? "Unpin" : "Pin to the top";
-    pin.addEventListener("click", () => {
-      const list = savedSets();
-      const mine = list.find((x) => x.title === s.title);
-      if (!mine) return;
-      if (mine.pinned) delete mine.pinned; else mine.pinned = true;
-      writeSets(list);
-    });
-    tools.append(pin);
-    if (canEditSet(s.kind, s)) {
-      const edit = el("button", "lib-tool");
-      edit.type = "button";
-      edit.innerHTML = ICON.edit;
-      edit.setAttribute("aria-label", `Edit ${s.title}`);
-      edit.title = "Edit or rename";
-      edit.addEventListener("click", () => openEditor(s.title));
-      tools.append(edit);
-    }
-    const del = el("button", "lib-tool saved-del");
-    del.type = "button";
-    del.setAttribute("aria-label", `Delete ${s.title}`);
-    del.title = "Delete";
-    del.innerHTML = ICON.bin;
-    let armed = false;
-    del.addEventListener("click", () => {
-      if (!armed) {
-        armed = true;
-        del.classList.add("armed");
-        del.textContent = "Delete?";
-        del.setAttribute("aria-label", `Click again to delete ${s.title}`);
-        setTimeout(() => { if (del.isConnected && armed) renderSaved(); }, 3500);
-        return;
-      }
-      forgetSet(s.title); // its remembered mistakes go with it
-      writeSets(savedSets().filter((x) => x.title !== s.title));
-    });
-    tools.append(del);
-    card.append(open, tools);
-    box.append(card);
+    const grid = el("div", "lib-rows");
+    grid.append(...sets.map(libraryRow));
+    section.append(grid);
+    box.append(section);
   }
 }
 
@@ -725,8 +883,15 @@ $("own-form").addEventListener("submit", (e) => {
     fx.play("bad");
     return;
   }
+  if (!pickedSubjectFor("own-subject")) {
+    status.classList.add("error");
+    status.textContent = "Choose a subject for this set, so it's filed with the others.";
+    $("own-subject").focus();
+    fx.play("bad");
+    return;
+  }
   const title = $("own-title").value.trim() || "My study set";
-  const set = { title, cards, quiz: shuffle(cardQuestions(cards)).slice(0, 8) };
+  const set = { title, cards, quiz: shuffle(cardQuestions(cards)).slice(0, 8), subject: addSubject(pickedSubjectFor("own-subject")) };
   saveSet(set, "own");
   if (typeof trackEvent === "function") trackEvent("set_own");
   linkNewSet(set.title);
@@ -822,6 +987,12 @@ function renderHud() {
   $("hud-xp").style.width = `${pct}%`;
   $("hud-xp-bar").setAttribute("aria-valuenow", String(pct));
   $("hud-xp-text").textContent = `${to - earned} more tickets to level ${L + 1}`;
+  // The same level, small, beside the tickets in the header.
+  $("chip-level").textContent = `Level ${L}`;
+  $("chip-xp").style.width = `${pct}%`;
+  const word = player.tickets === 1 ? "ticket" : "tickets";
+  document.querySelector("#ticket-count .ticket-word").textContent = word;
+  $("ticket-count").setAttribute("aria-label", `${player.tickets} ${word}, level ${L}. Open the prize counter`);
 }
 
 // Split-flap counter, like an arcade scoreboard: each digit that changes flips over.
@@ -1316,7 +1487,7 @@ function mergeData(local, cloud) {
   for (const s of local.sets || []) {
     const at = sets.findIndex((x) => x.title === s.title);
     if (at < 0) sets.push(s);
-    else if ((s.savedAt || 0) > (sets[at].savedAt || 0)) sets[at] = s;
+    else if (Math.max(s.savedAt || 0, s.changedAt || 0) > Math.max(sets[at].savedAt || 0, sets[at].changedAt || 0)) sets[at] = s;
   }
   sets.sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
   // Keep this device's built practice questions for sets that came back from the account.
@@ -1887,7 +2058,7 @@ function renderTests() {
       actions.append(study);
       info.append(el("p", "small", `Study set: ${linked.title}`));
     } else {
-      const make = el("button", "btn btn-primary", "Make a study set");
+      const make = el("button", "btn btn-primary", "New study set");
       make.type = "button";
       make.addEventListener("click", () => {
         linkingTestId = test.id;
@@ -2279,7 +2450,7 @@ function renderReminders() {
       const days = daysUntil(t.date);
       text.append(el("strong", "", days === 0 ? `${t.name} is today.` : `${t.name} is tomorrow.`),
         days === 0 ? " One last boss fight to warm up?" : " Beat the boss tonight and you're ready.");
-      const go = el("button", "btn btn-primary", t.setTitle ? "Fight the boss" : "Make a study set");
+      const go = el("button", "btn btn-primary", t.setTitle ? "Fight the boss" : "New study set");
       go.type = "button";
       go.addEventListener("click", () => {
         const set = savedSets().find((x) => x.title === t.setTitle);
@@ -3502,7 +3673,6 @@ function openSheet(id) {
 }
 $("open-shop").addEventListener("click", () => openSheet("shop"));
 $("open-crew").addEventListener("click", () => openSheet("crew"));
-$("open-settings").addEventListener("click", () => openSheet("settings"));
 $("account-settings-open").addEventListener("click", () => { $("account").close(); openSheet("settings"); });
 $("ticket-count").addEventListener("click", () => openSheet("shop"));
 
@@ -3531,7 +3701,7 @@ renderTickets();
 flushScores();
 
 /* ---------- Loading a set ---------- */
-const KIND_LABELS = { example: "Example set", ai: "Your AI study set", own: "Your own set", lesson: "From your AI lesson" };
+const KIND_LABELS = { example: "Example set", ai: "Study set", own: "Study set", lesson: "From your lesson" };
 function loadSet(set, kind) {
   state.set = { ...set, quiz: set.quiz && set.quiz.length ? set.quiz : shuffle(cardQuestions(set.cards)).slice(0, 8) };
   state.order = set.cards.map((_, i) => i);
@@ -5061,7 +5231,7 @@ function renderAiLimit() {
     d.replaceChildren(...Array.from({ length: ai.limit }, (_, i) => el("span", i < ai.left ? "on" : "")));
   });
   $("make-btn").disabled = out;
-  $("make-btn").textContent = out ? "No AI sets left today" : "Create my study set";
+  $("make-btn").textContent = out ? "No AI sets left today" : "Make study set";
   $("teach-btn").disabled = out;
 }
 function setAiLimit(data) {
@@ -5307,11 +5477,14 @@ $("make-form").addEventListener("submit", async (e) => {
     const res = await fetch(API + "/api/generate", {
       method: "POST",
       headers: aiHeaders(true),
-      body: JSON.stringify({ text, device: DEVICE_ID, size: setSizePick(), grade: player.profile?.grade || "", files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+      body: JSON.stringify({ text, device: DEVICE_ID, size: setSizePick(), grade: player.profile?.grade || "", subject: pickedSubjectFor("make-subject"), subjects: subjectChoices(), files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
     });
     const data = await res.json().catch(() => ({}));
     setAiLimit(data);
     if (!res.ok) throw new Error(data.error || (res.status === 413 ? "Those files are too big. Try fewer pages." : "Something went wrong. Try again."));
+    data.subject = pickedSubjectFor("make-subject") || tidySubject(data.subject);
+    if (data.subject) addSubject(data.subject);
+    $("make-subject").refill("");
     saveSet(data, "ai");
     linkNewSet(data.title);
     loadSet(data, "ai");
@@ -7488,13 +7661,15 @@ $("teach-btn").addEventListener("click", async () => {
   try {
     const res = await fetch(API + "/api/lesson", {
       method: "POST", headers: aiHeaders(true), signal: making.signal,
-      body: JSON.stringify({ action: "start", text, knows: $("learn-knows").value.trim(), prefs: lessonPrefs, grade: player.profile?.grade || "", device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
+      body: JSON.stringify({ action: "start", text, knows: $("learn-knows").value.trim(), prefs: lessonPrefs, grade: player.profile?.grade || "", subject: pickedSubjectFor("make-subject"), subjects: subjectChoices(), device: DEVICE_ID, files: ai.files.map((f) => ({ type: f.type, data: f.data, name: f.name })) }),
     });
     const data = await res.json().catch(() => ({}));
     setAiLimit(data);
     if (!res.ok) throw new Error(data.error || (res.status === 413 ? "Those files are too big. Try fewer pages." : "Something went wrong. Try again."));
     // Save it as a study set (flashcards + check questions) that remembers its lesson.
-    const set = { title: data.title, cards: data.cards, quiz: data.quiz };
+    const set = { title: data.title, cards: data.cards, quiz: data.quiz, subject: pickedSubjectFor("make-subject") || tidySubject(data.subject) };
+    if (set.subject) addSubject(set.subject);
+    $("make-subject").refill("");
     const lessonCopy = { title: data.title, steps: data.steps, quiz: data.quiz, takeaways: data.takeaways || [] };
     saveSet(set, "lesson", { lesson: lessonCopy });
     linkNewSet(data.title);
@@ -7631,6 +7806,26 @@ if (!NATIVE) {
   });
 }
 
+// The subject pickers on the creation forms (the editor mounts its own in sets.js).
+subjectField($("make-subject"), { auto: true });
+subjectField($("own-subject"));
+
+// Learn starts with just the topic. Notes, files, voice, the subject and teaching style sit
+// behind "Add notes or options", and anything already filled in is never hidden.
+let moreOpen = false;
+function paintMore(open = moreOpen) {
+  const filled = Boolean($("learn-knows").value.trim() || source.value.trim() || ai.files.length || pickedSubjectFor("make-subject") || lessonPrefs.level || lessonPrefs.style.length);
+  moreOpen = open || filled;
+  makeForm.classList.toggle("show-more", moreOpen);
+  $("more-toggle").setAttribute("aria-expanded", String(moreOpen));
+  $("more-toggle").querySelector("span").textContent = moreOpen ? (filled ? "Notes and options" : "Hide notes and options") : "Add notes or options";
+}
+$("more-toggle").addEventListener("click", () => { paintMore(!moreOpen); if (moreOpen) $("learn-knows").focus(); });
+$("lesson-new").addEventListener("click", () => {
+  $("new-lesson-title").scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" });
+  $("learn-topic").focus({ preventScroll: true });
+});
+
 loadSet(EXAMPLE_SET, "example");
 renderSaved();
 
@@ -7645,7 +7840,7 @@ const TOUR_STEPS = [
   { target: "#mode-practice", title: "2. Practice", text: "Practice sessions at your level with different kinds of questions, plus flashcards, a quiz, a match game and boss battles. You get feedback on every answer." },
   { target: "#mode-assess", title: "3. Assess", text: "Sit a mock exam, timed or not. You get marks, a breakdown by topic and question type, and what to work on next." },
   { target: "#nav-progress", title: "Tests and progress", text: "Add your tests and Cram Arcade counts down and plans study sessions. Afterwards, type in your mark and watch each subject over time." },
-  { target: ".more", title: "Rewards, friends and class", text: "Studying earns tickets and levels. The prize counter, your crew's leaderboard, your class and the calendar are one tap away." },
+  { target: "#ticket-count", title: "Tickets, levels and prizes", text: "Studying earns tickets and levels. Tap here for the prize counter. Your crew and your class are in the menu under your name (or at the side on a wide screen)." },
   { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess, Progress and your Library of saved sets." },
   { target: "#nav-create", title: "Create is always here", text: "Wherever you are, this starts a new study set." },
   { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in to save your tickets and sets on every device. Sound and this tour are in here too." },

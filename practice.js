@@ -938,7 +938,11 @@ function historyRow(r, onOpen) {
 function renderPractice() {
   const select = $("practice-set");
   const sets = allSets();
-  select.replaceChildren(...sets.map((s) => { const o = el("option", "", s.title); o.value = s.title; o.selected = s.title === state.set.title; return o; }));
+  // Grouped by subject, in the same order as the Library.
+  const groups = bySubject(sets);
+  const option = (x) => { const o = el("option", "", x.title); o.value = x.title; o.selected = x.title === state.set.title; return o; };
+  if (groups.length < 2 && groups[0]?.[0] === NO_SUBJECT) select.replaceChildren(...sets.map(option));
+  else select.replaceChildren(...groups.map(([name, list]) => { const g = document.createElement("optgroup"); g.label = name; g.append(...list.map(option)); return g; }));
   paintBuilder();
   $("pb-status").textContent = "";
   if (typeof paintQuick === "function") paintQuick();
@@ -968,25 +972,66 @@ function paintExam() {
   $("eb-summary").textContent = `${n} questions across knowledge, thinking, application and communication, at ${LEVEL_INFO[picks.examLevel].name} level. ${picks.timed === "timed" ? `About ${mins} minutes on the clock (90 seconds a mark).` : "No time limit."}`;
   $("eb-start").disabled = !examPick.size;
 }
+let examSearch = "";
+const examOpen = new Set(); // subjects the student has opened or closed by hand: "name" open, "!name" closed
+function toggleExamSet(title, on) {
+  if (on && examPick.size >= 3) { $("eb-status").className = "status error"; $("eb-status").textContent = "An exam can cover up to 3 sets. Take one off first."; return false; }
+  $("eb-status").className = "status"; $("eb-status").textContent = "";
+  if (on) examPick.add(title); else examPick.delete(title);
+  return true;
+}
+// What the exam covers: what's chosen, a search box, and every set under its subject. It all
+// sits in the page (no box that scrolls inside the page), with subjects that fold away.
+function paintExamSets() {
+  const sets = allSets();
+  const chosen = $("exam-chosen");
+  chosen.replaceChildren(...[...examPick].map((title) => {
+    const chip = el("button", "chosen-chip");
+    chip.type = "button";
+    chip.setAttribute("aria-label", `Take ${title} off the exam`);
+    chip.append(el("span", "", title), el("span", "chosen-x", "×"));
+    chip.addEventListener("click", () => { toggleExamSet(title, false); paintExamSets(); paintExam(); });
+    return chip;
+  }));
+  if (!examPick.size) chosen.append(el("span", "chosen-none", "Nothing chosen yet. Pick up to 3 sets below."));
+  const words = examSearch.split(/\s+/).filter(Boolean);
+  const hit = (x) => words.every((w) => `${x.title}\n${subjectOf(x)}`.toLowerCase().includes(w));
+  const groups = bySubject(sets.filter(hit));
+  const box = $("exam-sets");
+  box.replaceChildren();
+  $("exam-search-wrap").hidden = sets.length < 6;
+  if (!groups.length) { box.append(el("p", "muted small", `No set matches “${examSearch}”.`)); return; }
+  const flat = groups.length === 1 && groups[0][0] === NO_SUBJECT;
+  for (const [name, list] of groups) {
+    const row = (x) => {
+      const label = el("label", "check-row");
+      const input = el("input", "");
+      input.type = "checkbox";
+      input.checked = examPick.has(x.title);
+      input.addEventListener("change", () => { if (!toggleExamSet(x.title, input.checked)) input.checked = false; paintExamSets(); paintExam(); });
+      label.append(input, el("span", "check-name", x.title), el("span", "check-meta", `${x.cards.length} terms`));
+      return label;
+    };
+    if (flat) { box.append(...list.map(row)); continue; }
+    const picked = list.filter((x) => examPick.has(x.title)).length;
+    const group = document.createElement("details");
+    group.className = "exam-group";
+    group.dataset.subject = name;
+    // Open when you're searching, when it holds a chosen set, or when there are only a few sets.
+    group.open = examOpen.has(`!${name}`) ? false : examOpen.has(name) || Boolean(words.length) || picked > 0 || sets.length <= 8;
+    const summary = el("summary", "");
+    summary.append(el("span", "exam-group-name", name), el("span", "exam-group-count", picked ? `${picked} chosen of ${list.length}` : `${list.length} ${list.length === 1 ? "set" : "sets"}`));
+    group.append(summary, ...list.map(row));
+    group.addEventListener("toggle", () => { examOpen.delete(name); examOpen.delete(`!${name}`); examOpen.add(group.open ? name : `!${name}`); });
+    box.append(group);
+  }
+}
+$("exam-search").addEventListener("input", (e) => { examSearch = e.target.value.trim().toLowerCase(); paintExamSets(); });
 function renderAssess() {
-  const sets = allSets().slice(0, 12);
-  const titles = new Set(sets.map((s) => s.title));
+  const titles = new Set(allSets().map((x) => x.title));
   for (const t of [...examPick]) if (!titles.has(t)) examPick.delete(t);
   if (!examPick.size && state.set) examPick.add(state.set.title);
-  $("exam-sets").replaceChildren(...sets.map((s) => {
-    const label = el("label", "check-row");
-    const box = el("input", "");
-    box.type = "checkbox";
-    box.checked = examPick.has(s.title);
-    box.addEventListener("change", () => {
-      if (box.checked && examPick.size >= 3) { box.checked = false; $("eb-status").textContent = "An exam can cover up to 3 sets."; return; }
-      $("eb-status").textContent = "";
-      if (box.checked) examPick.add(s.title); else examPick.delete(s.title);
-      paintExam();
-    });
-    label.append(box, el("span", "check-name", s.title), el("span", "check-meta", `${s.cards.length} terms`));
-    return label;
-  }));
+  paintExamSets();
   $("eb-status").className = "status";
   $("eb-status").textContent = "";
   paintExam();

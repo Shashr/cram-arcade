@@ -121,7 +121,7 @@ await step("screens: Home leads to Learn, Practice and Assess; the nav has six p
   await p.click("#set-erase-no");
   check((await p.textContent("#set-erase")) === "Erase this device" && await p.evaluate(() => Boolean(localStorage.getItem("cram-player"))), "backing out of erase should keep everything");
   await p.click("#settings [data-close]");
-  await p.evaluate(() => { goPage("home"); document.getElementById("open-settings").click(); });
+  await p.evaluate(() => { goPage("home"); openSheet("settings"); });
   check(await p.isVisible("#settings[open]"), "Settings didn't open from Home");
   await p.click("#settings [data-close]");
   await p.click("#go-home");
@@ -141,7 +141,7 @@ await step("wide screens: navigation rail on the side; the AI set limit is visib
     overlap: document.getElementById("main").getBoundingClientRect().left < document.getElementById("sidenav").getBoundingClientRect().right,
   }));
   check(rail.shown && rail.tabs === "Home,Learn,Practice,Assess,Progress,Library" && rail.inHeader === 0, `the side rail should hold the five places (and the top bar none): ${JSON.stringify(rail)}`);
-  check(rail.more === "Prize counter,Crew,Class,Settings,Calendar", `the side rail's extras are ${rail.more}`);
+  check(rail.more === "Prize counter,Crew,Class,Calendar", `the side rail's extras are ${rail.more}`);
   check(rail.limit.startsWith("3 of 3 AI sets left today") && !rail.overlap, `the rail should show the limit and not cover the page: ${JSON.stringify(rail)}`);
   await wide.click("#sidenav #nav-practice");
   check(await wide.isVisible("#page-practice") && await wide.getAttribute("#nav-practice", "aria-current") === "page", "the rail didn't navigate");
@@ -151,7 +151,7 @@ await step("wide screens: navigation rail on the side; the AI set limit is visib
   // Narrower: the same buttons go back to the top bar and Home's last row.
   await wide.setViewportSize({ width: 900, height: 800 });
   await wide.waitForTimeout(200);
-  check(await wide.evaluate(() => document.querySelectorAll(".appbar .tab-btn").length === 6 && document.querySelectorAll(".more .more-link").length === 4 && document.getElementById("sidenav").hidden), "the navigation didn't move back to the top bar on a narrower screen");
+  check(await wide.evaluate(() => document.querySelectorAll(".appbar .tab-btn").length === 6 && document.querySelectorAll("#account-links .more-link").length === 3 && document.getElementById("sidenav").hidden), "the navigation didn't move back to the top bar on a narrower screen");
   await wide.close();
 });
 
@@ -185,7 +185,8 @@ await step("create a study set straight from Home (fake AI): ready banner, terms
 await step("AI lesson: the whiteboard teaches, answers a question, and saves a set", async () => {
   await p.evaluate(() => { lesson.voiceOn = false; goPage("learn"); });
   check(await p.isVisible("#teach-btn") && !(await p.isVisible("#make-btn")), "Learn screen shows the wrong button");
-  await p.fill("#source", "photosynthesis");
+  check(!(await p.isVisible("#source")) && !(await p.isVisible("#learn-knows")) && await p.isVisible("#more-toggle"), "Learn should start with just the topic, with the rest behind Add notes or options");
+  await p.fill("#learn-topic", "photosynthesis");
   await p.click("#teach-btn");
   await p.waitForSelector("#lesson[open]", { timeout: 10000 });
   await p.waitForSelector("#board .b-title", { timeout: 5000 });
@@ -247,6 +248,8 @@ await step("AI teacher: setup choices, outline, checks graded both ways, questio
   await t.click("#teach-btn");
   check(await t.getAttribute("#learn-topic", "aria-invalid") === "true" && stack.aiCalls.length === calls, "empty lesson wasn't stopped");
   await t.click("#topic-ideas .chip >> nth=1");
+  await t.click("#more-toggle");
+  check(await t.isVisible("#source") && await t.isVisible("#learn-knows") && await t.isVisible("#make-subject") && await t.getAttribute("#more-toggle", "aria-expanded") === "true", "Add notes or options should reveal notes, files, the subject and teaching style");
   await t.click("#learn-prefs summary");
   await t.click('[data-level="advanced"]');
   await t.click('[data-style="steps"]');
@@ -342,7 +345,7 @@ await step("natural voice: lesson lines are fetched as audio (fake Azure), with 
   const v = await newPage();
   const before = stack.voiceCalls.length;
   await v.evaluate(() => goPage("learn"));
-  await v.fill("#source", "photosynthesis");
+  await v.fill("#learn-topic", "photosynthesis");
   await v.click("#teach-btn");
   await v.waitForSelector("#lesson[open]", { timeout: 10000 });
   await v.waitForFunction(() => voiceState.clips.size > 0, null, { timeout: 8000 });
@@ -529,11 +532,11 @@ await step("stage 1: set size is sent, the set can be edited, renamed and found 
   check(await s1.isVisible("#ed-confirm") && await s1.isVisible("#editor[open]"), "Esc closed the editor without asking about unsaved changes");
   await s1.click("#ed-keep");
   await s1.fill("#ed-title", "Cells unit test");
-  await s1.selectOption("#ed-subject", "Science");
+  await s1.selectOption("#ed-subject", "Chemistry");
   await s1.click("#ed-save");
   await s1.waitForSelector("#editor", { state: "hidden" });
   const saved = await s1.evaluate(() => savedSets()[0]);
-  check(saved.title === "Cells unit test" && saved.subject === "Science" && saved.cards.length === 10 && saved.quiz.length === 6, `the edited set wasn't saved right: ${saved.title}, ${saved.cards.length} cards, ${saved.quiz.length} questions`);
+  check(saved.title === "Cells unit test" && saved.subject === "Chemistry" && saved.cards.length === 10 && saved.quiz.length === 6, `the edited set wasn't saved right: ${saved.title}, ${saved.cards.length} cards, ${saved.quiz.length} questions`);
   check(saved.cards.some((c) => c.back === "A corrected answer") && saved.cards.some((c) => c.front === "Ribosome") && !saved.cards.some((c) => c.front === third), "card edits weren't kept");
   check(saved.quiz[0].question === "Which part makes energy?" && saved.quiz[0].answer === 2 && saved.quiz.at(-1).options[0] === "Ribosome", "question edits weren't kept");
   check((await s1.textContent("#set-title")) === "Cells unit test" && !(await s1.evaluate(() => savedSets().some((x) => x.title === "Cell Biology"))), "the rename left the old set behind");
@@ -571,15 +574,38 @@ await step("stage 1: set size is sent, the set can be edited, renamed and found 
   await s1.fill("#library-search", "ribosome");
   check((await titles()).join() === "Cells unit test", "search should look inside the cards");
   await s1.fill("#library-search", "zebra");
-  check((await s1.textContent("#saved-empty")).includes("No sets match “zebra”"), "an empty search should say so");
+  check((await s1.textContent("#saved-empty")).includes("Nothing matches “zebra”"), "an empty search should say so");
   await s1.fill("#library-search", "");
-  await s1.click('#library-subjects .chip-btn:has-text("History")');
-  check((await titles()).join() === "World War I causes", "the subject filter didn't filter");
-  await s1.click('#library-subjects .chip-btn:has-text("Every subject")');
+  // Grouped by subject, each under its heading.
+  const heads = () => s1.$$eval("#saved-list .lib-group-head span:first-child", (n) => n.map((x) => x.textContent));
+  check((await heads()).join() === "Chemistry,History,Math", `the Library should be grouped by subject: ${await heads()}`);
+  await s1.selectOption("#library-subject", "History");
+  check((await titles()).join() === "World War I causes" && (await s1.textContent("#library-count")) === "1 of 3", "the subject filter didn't filter");
+  // Type and Source are separate questions, and they combine.
+  await s1.selectOption("#library-subject", "");
+  await s1.selectOption("#library-source", "own");
+  check((await titles()).join() === "Algebra basics", `Source: your own should leave the typed set: ${await titles()}`);
+  await s1.click('#library-type [data-type="lesson"]');
+  check((await titles()).length === 0 && (await s1.textContent("#saved-empty")).includes("Nothing matches those filters"), "a typed set isn't a lesson, so Lessons + Your own should be empty");
+  await s1.click('#library-type [data-type="set"]');
+  await s1.selectOption("#library-source", "ai");
+  check((await titles()).join("|") === "Cells unit test|World War I causes", `Study sets + AI-generated: ${(await titles()).join("|")}`);
+  await s1.click("#library-clear");
+  check((await titles()).length === 3 && !(await s1.isVisible("#library-clear")) && await s1.getAttribute('#library-type [data-type="all"]', "aria-checked") === "true", "Clear filters should bring everything back");
+  // Filing a set under another subject moves it, and a new subject can be added on the spot.
+  await s1.selectOption('.lib-card:has-text("Algebra basics") .lib-subject', "History");
+  check((await heads()).join() === "Chemistry,History" && (await s1.$$eval('.lib-group[data-subject="History"] .set-card-title', (n) => n.length)) === 2, "changing a set's subject should move it to that group");
+  await s1.selectOption('.lib-card:has-text("Algebra basics") .lib-subject', "__new");
+  await s1.fill('.lib-card:has-text("Algebra basics") .subject-new input', "pysch");
+  await s1.click('.lib-card:has-text("Algebra basics") .subject-new .btn');
+  check((await heads()).join() === "Chemistry,History,Psychology" && await s1.evaluate(() => savedSets().find((x) => x.title === "Algebra basics").subject === "Psychology"), `a misspelt "pysch" should be filed as Psychology: ${await heads()}`);
+  await s1.evaluate(() => setSubject("Algebra basics", "Math"));
   await s1.selectOption("#library-sort", "az");
-  check((await titles()).join("|") === "Algebra basics|Cells unit test|World War I causes", `A to Z order is wrong: ${(await titles()).join("|")}`);
+  await s1.evaluate(() => { saveSet({ title: "Acids and bases", subject: "Chemistry", cards: [1, 2, 3, 4].map((n) => ({ front: `Acid ${n}`, back: `Base ${n}` })), quiz: [] }, "ai"); });
+  check((await titles()).join("|") === "Acids and bases|Cells unit test|World War I causes|Algebra basics", `A to Z should sort inside each subject: ${(await titles()).join("|")}`);
+  await s1.evaluate(() => writeSets(savedSets().filter((x) => x.title !== "Acids and bases")));
   await s1.click('.lib-card:has-text("World War I causes") .lib-pin');
-  check((await titles())[0] === "World War I causes" && await s1.evaluate(() => savedSets().find((x) => x.title === "World War I causes").pinned === true), "a pinned set should come first");
+  check(await s1.isVisible('.lib-card.is-pinned:has-text("World War I causes")') && await s1.evaluate(() => savedSets().find((x) => x.title === "World War I causes").pinned === true), "a set should be pinnable");
   check((await s1.textContent('.lib-card:has-text("Cells unit test") .lib-progress')).includes("Last score"), "the Library should show the last score on a practised set");
   await s1.click('.lib-card:has-text("Algebra basics") .lib-tool[aria-label^="Edit"]');
   await s1.waitForSelector("#editor[open]");
@@ -663,7 +689,7 @@ await step("stage 2: mistakes can be reviewed, retried and cleared; weak areas c
   check(rows.some((r) => r.includes("Getting better") && r.includes("Organelles") && r.includes("33% before, 100% last time")), `an improved topic should be recognised: ${rows.join(" / ")}`);
   // Home points at mistakes that are due.
   await m.evaluate(() => { const mem = memory(); for (const x of Object.values(mem)) if (!x.retired) x.due = Date.now() - 1000; writeMemory(mem); goPage("home"); renderProgress(); });
-  check((await m.textContent("#home-mistakes")) === "Review 1 mistake" && await m.isVisible("#home-mistakes"), "Home should offer the due mistake");
+  check((await m.textContent('.focus-item[data-focus="mistakes"] strong')) === "Review 1 mistake" && (await m.$$('#page-home button:has-text("Review 1 mistake"), #page-home .focus-item[data-focus="mistakes"]')).length === 1, "Home should offer the due mistake once, inside Focus next");
   await m.evaluate(() => pushSync());
   await m.waitForTimeout(600);
   // A second device signs in to the same account: results, mistakes and the cleared one all arrive.
@@ -969,7 +995,7 @@ await step("settings: erasing this device removes sets, results and settings, an
     saveSet({ title: "To be erased", cards: [1, 2, 3, 4].map((n) => ({ front: `T${n}`, back: `A${n}` })), quiz: [] }, "own");
     localStorage.setItem("cram-text-size", "large");
     localStorage.setItem("cram-results", JSON.stringify([{ id: "x", when: 1, title: "To be erased", mode: "practice", marks: 4, earned: 2, pct: 50 }]));
-    document.getElementById("open-settings").click();
+    openSheet("settings");
   });
   const device = await e.evaluate(() => localStorage.getItem("cram-device"));
   await e.click("#set-erase");

@@ -137,6 +137,30 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | One backdrop | Done | Every dialog (sheets, lesson, sessions, editor, setup) sits on the same dimmed, blurred backdrop that fades in; work screens get a darker one. The page behind no longer scrolls while something is open. |
 | Closing animation | Not built | Dialogs still close instantly. A fade-out would mean delaying every close, which the rest of the code (and the tests) assume is immediate. |
 | Season system | Done | `seasons.js` picks a season by date and sets `data-season`; each season is one table row plus its styles. A switch in Settings turns it off. |
-| Winter | Done | 1 December to 28 February: colder light from above, snow on the sign, and slow snow behind Home and Progress only. No snow on study screens, and none when motion is reduced. |
-| Other seasons | Not built | Only winter has styles. From 1 March the app looks the way it did before until another season is added. |
+| Holidays | Done | 1 to 31 December: a string of lights under the top bar on every page, a hat and snow on the sign, a small tree beside the greeting, snow resting on Home's new-set panel, and more snow falling behind Home. Lights twinkle slowly and stop when motion is reduced. |
+| Winter | Done | 1 January to 28 February: colder light from above, snow on the sign, and slow snow behind Home only. No snow on study screens, Progress, Assess or Library. |
+| Other seasons | Not built | Only the holidays and winter have styles. From 1 March the app looks the way it did before until another season is added. |
 | Real devices | Not checked | The backdrop blur and the snow haven't been run on a real phone, where blur can cost frames on older hardware. |
+
+## Consistency pass: one layout, subjects, simpler pages
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| One content width | Done | Home, Learn, Practice, Assess, Progress, Library and New study set share one 960px column. |
+| One page header | Done | The same header on every main page: title, one line of help, one action on the right. Learn, Practice and Assess carry their mark. |
+| One colour per mode | Done | Learn blue, Practice green, Assess pink, in the tabs, page marks, the week's mix and the practice list. Yellow stays the colour for the main action. |
+| Names | Done | "New study set", "Lesson", "Study set", with a small AI badge where the AI made it. |
+| Spacing scale | Partly | 8, 16, 24, 32 are used by the shared layout and everything added in this pass. Older components (games, boss battle, lesson whiteboard) keep their own spacing. |
+| Navigation | Done | Tickets say "tickets" and show the level beside them. Settings lives in the account menu. Prize counter, Crew and Class sit in the side rail on wide screens and in the account menu otherwise. The footer holds only legal links. |
+| Background | Done | The moving background shows on Home only. |
+| Subjects | Done | Every new set or lesson gets a subject: yours if you pick one, otherwise the AI files it under one of your subjects. You can add your own subject, change a set's subject from the Library or the editor, and common misspellings are corrected ("pysch" becomes "Psychology"). |
+| Grouping by subject | Done | Library, the Practice set menu and the Assess picker all list sets under their subject. |
+| Existing sets | Done by hand, once | The owner's existing sets were read and filed under a subject on the live site after this shipped. Other students' older sets stay under "No subject" until they pick one. |
+| Home | Done | Greeting, Focus next, Recent sets, then the new-set bar. Mistakes to review appear once, in Focus next. "Study it three ways" goes once there are three sets. |
+| Learn | Done | Your lessons first with a New lesson button. A new lesson asks for the topic only; notes, files, subject and style sit behind "Add notes or options". |
+| Practice | Done | What to work on sits directly under the set menu. |
+| Assess | Done | The scrolling box is gone: chosen sets as chips, a search box once there are six sets, and subjects that fold. |
+| Progress | Done | Readable contrast, a smaller chart, "Add 2 marks to see your trend." until there are two, subjects with nothing recorded folded away, and "You marked this as hard" only shown while the marks agree. |
+| Library filters | Done | Type (lesson or study set), source (AI, your own, class) and subject filter independently, with a count and a way to clear them. |
+| Closing animation | Not built | Same reason as above. |
+| Real devices | Not checked | Checked in a desktop browser at phone, tablet and desktop sizes only. |

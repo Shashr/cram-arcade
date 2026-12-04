@@ -53,6 +53,19 @@ function outputTokensFor({ cards, quiz }) {
 const ATTEMPTS = 2;
 const IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
 
+// The subjects the AI may file a new set under: the student's own list when the page sends
+// one, otherwise the broad defaults. Names are stripped to letters, digits, spaces and a few
+// harmless marks, so a subject's name can't be used to slip instructions into the prompt.
+export function subjectChoices(raw) {
+  const names = (Array.isArray(raw) ? raw : []).slice(0, 16)
+    .map((n) => String(n ?? "").replace(/[^\p{L}\p{N} &'()+.\/-]/gu, "").replace(/\s+/g, " ").trim().slice(0, 40))
+    .filter((n) => n.length >= 2);
+  const unique = [...new Map(names.map((n) => [n.toLowerCase(), n])).values()];
+  return unique.length ? [...unique.filter((n) => n.toLowerCase() !== "other"), "Other"] : SUBJECTS;
+}
+// The same choice, cleaned the same way, when the student picked the subject themselves.
+export const pickedSubject = (raw) => { const [name] = subjectChoices([raw]); return name && name !== "Other" && typeof raw === "string" && raw.trim() ? name : ""; };
+
 // The grade a student gave when they set up their account ("6" to "12", or "college").
 // Anything else is ignored, so this can't be used to slip instructions into a prompt.
 export function gradeLevel(grade) {
@@ -112,7 +125,7 @@ the wrong options must be plausible, and the explanation says why the right one 
 Card fronts must be unique.${fileCount || text.length > 400 ? `
 For each card and question, fill "source" with the heading, section or page of the material
 it came from (2-6 words, for example "Page 2: Mitosis"). Leave it out if you can't tell.` : ""}
-Pick the one "subject" that fits best.
+Pick the one "subject" that fits best from the list you're given ("Other" if none does).
 ${text ? `
 Student input:
 """
@@ -184,7 +197,7 @@ export const STUDY_SET_TOOL = {
 };
 
 // Accepts the tool's data (an object) or, as a fallback, text containing JSON.
-export function parseStudySet(raw) {
+export function parseStudySet(raw, subjects = SUBJECTS) {
   let data = raw;
   if (typeof raw === "string") {
     const start = raw.indexOf("{");
@@ -212,7 +225,7 @@ export function parseStudySet(raw) {
     }))
     .filter((q) => { const k = key(q.question); if (!k || seenQs.has(k)) return false; seenQs.add(k); return true; });
   if (cards.length < 4) throw new Error("Not enough flashcards");
-  const subject = SUBJECTS.includes(data.subject) ? data.subject : "";
+  const subject = subjects.includes(data.subject) && data.subject !== "Other" ? data.subject : "";
   const gaps = typeof data.gaps === "string" ? data.gaps.trim().slice(0, 240) : "";
   return { title: String(data.title || "Study set").trim().slice(0, 80), cards, quiz, ...(subject ? { subject } : {}), ...(gaps ? { gaps } : {}) };
 }
@@ -280,6 +293,8 @@ export default async function handler(req, res) {
   // measured exactly below. The prompt is rebuilt once we know.
   const want = SIZES.includes(req.body?.size) ? req.body.size : "standard";
   let size = setSize(Math.ceil(text.length / 4), want);
+  const subjects = subjectChoices(req.body?.subjects);
+  const chosen = pickedSubject(req.body?.subject);
   const buildMessages = () => [{ role: "user", content: [...blocks, { type: "text", text: buildPrompt(text, blocks.length, size, req.body?.grade) }] }];
   let messages = buildMessages();
   let spent = 0; // what the AI calls really cost, in millionths of a dollar
@@ -313,7 +328,8 @@ export default async function handler(req, res) {
         headers,
         body: JSON.stringify({
           model: MODEL, max_tokens: outputTokensFor(size), messages,
-          tools: [STUDY_SET_TOOL], tool_choice: { type: "tool", name: "study_set" },
+          tools: [{ ...STUDY_SET_TOOL, input_schema: { ...STUDY_SET_TOOL.input_schema, properties: { ...STUDY_SET_TOOL.input_schema.properties, subject: { type: "string", enum: subjects } } } }],
+          tool_choice: { type: "tool", name: "study_set" },
         }),
       });
       if (!response.ok) {
@@ -325,7 +341,8 @@ export default async function handler(req, res) {
       spent += costMicro(data.usage?.input_tokens || 0, data.usage?.output_tokens || 0);
       try {
         const tool = (data.content || []).find((b) => b.type === "tool_use" && b.name === "study_set");
-        set = parseStudySet(tool ? tool.input : (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""));
+        set = parseStudySet(tool ? tool.input : (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""), subjects);
+        if (chosen) set.subject = chosen; // the student's own choice always wins
       } catch (err) {
         console.error(`Attempt ${attempt}: unusable reply (stop: ${data.stop_reason})`, err.message);
       }

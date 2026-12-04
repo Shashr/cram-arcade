@@ -246,9 +246,7 @@ function renderProgress() {
   renderWorkOn();
   if (typeof paintQuick === "function" && state.set) paintQuick();
   const n = liveMistakes().filter((m) => m.due <= Date.now()).length;
-  const link = $("home-mistakes");
-  link.hidden = !n;
-  link.textContent = n === 1 ? "Review 1 mistake" : `Review ${n} mistakes`;
+  void n; // Home offers "Review mistakes" once, inside Focus next (progress.js)
   const note = $("practice-guest");
   note.replaceChildren();
   const g = pastResults().length ? guestNote() : null;
@@ -269,7 +267,6 @@ $("mode-custom").addEventListener("click", () => {
   if (box.open) requestAnimationFrame(() => box.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }));
 });
 $("custom-practice").addEventListener("toggle", () => $("mode-custom").setAttribute("aria-expanded", String($("custom-practice").open)));
-$("home-mistakes").addEventListener("click", () => { goPage("practice"); showMistakes(true); });
 sessionEl.addEventListener("close", renderProgress);
 
 /* ---------- Quick practice ---------- */
@@ -385,7 +382,7 @@ const ED_ICONS = {
   down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 10l6 6 6-6"/></svg>',
   bin: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>',
 };
-$("ed-subject").replaceChildren(new Option("No subject", ""), ...ED_SUBJECTS.map((name) => new Option(name, name)));
+subjectField($("ed-subject"), { none: NO_SUBJECT });
 
 function edStatus(text = "", error = false) {
   const line = $("ed-status");
@@ -540,9 +537,9 @@ function openEditor(title, tab = "cards") {
   ed.dirty = false;
   ed.undo = null;
   $("ed-title").value = set.title;
-  $("ed-subject").value = ED_SUBJECTS.includes(set.subject) ? set.subject : "";
+  $("ed-subject").refill(tidySubject(set.subject));
   const notes = [];
-  if (set.lesson) notes.push("This set came from an AI lesson. Editing it changes the flashcards and questions, not the lesson itself.");
+  if (set.lesson) notes.push("This set came from a lesson. Editing it changes the flashcards and questions, not the lesson itself.");
   if (ed.autoQuiz) notes.push(`${ed.autoQuiz} quiz ${ed.autoQuiz === 1 ? "question is" : "questions are"} made automatically from your flashcards, and will follow your changes.`);
   $("ed-note").hidden = !notes.length;
   $("ed-note").textContent = notes.join(" ");
@@ -661,8 +658,8 @@ $("editor-form").addEventListener("submit", (e) => {
   const quizChanged = plain((old.quiz || []).filter((q) => !q.fromCard)) !== plain(quiz);
   const auto = ed.autoQuiz ? shuffle(cardQuestions(cards)).slice(0, ed.autoQuiz) : [];
   const next = { ...old, title, cards, quiz: [...quiz, ...auto], savedAt: Date.now(), edited: true };
-  const subject = $("ed-subject").value;
-  if (subject) next.subject = subject; else delete next.subject;
+  const subject = pickedSubjectFor("ed-subject");
+  if (subject) next.subject = addSubject(subject); else delete next.subject;
   if (changed || quizChanged) {
     delete next.bank;
     forgetSet(old.title, new Set(localQuestions(next).map((q) => q.id)));

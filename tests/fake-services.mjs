@@ -45,7 +45,8 @@ export function startFakeClaude(port) {
     res.setHeader("content-type", "application/json");
     if (req.url === "/v1/messages/count_tokens") return res.end(JSON.stringify({ input_tokens: 800 }));
     if (request.tool_choice?.name === "lesson") {
-      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "lesson", input: FAKE_LESSON }], stop_reason: "tool_use", usage: { input_tokens: 1500, output_tokens: 2500 } }));
+      const offered = request.tools?.[0]?.input_schema?.properties?.subject?.enum || [];
+      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "lesson", input: { ...FAKE_LESSON, subject: offered.find((n) => /bio|science/i.test(n)) || offered[0] } }], stop_reason: "tool_use", usage: { input_tokens: 1500, output_tokens: 2500 } }));
     }
     if (request.tool_choice?.name === "question_bank") {
       // One of every format, at whatever level was asked for, so tests can try each kind.
@@ -98,8 +99,12 @@ export function startFakeClaude(port) {
     if (request.tool_choice?.name === "answer") {
       return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "answer", input: FAKE_ANSWER }], stop_reason: "tool_use", usage: { input_tokens: 1200, output_tokens: 600 } }));
     }
+    // Like the real model, it files the set under one of the subjects it was offered.
+    const offered = request.tools?.[0]?.input_schema?.properties?.subject?.enum || [];
+    calls.at(-1).subjects = offered;
     const set = {
       title: "Cell Biology",
+      subject: offered.find((n) => /bio/i.test(n)) || offered.find((n) => /science/i.test(n)) || offered[0],
       cards: Array.from({ length: 10 }, (_, i) => ({ front: `Term ${i + 1}`, back: `Answer ${i + 1}` })),
       quiz: Array.from({ length: 6 }, (_, i) => ({ question: `Question ${i + 1}?`, options: ["A", "B", "C", "D"], answer: 1, explanation: "Because B is right." })),
     };
