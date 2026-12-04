@@ -354,17 +354,33 @@ await step("subjects: a new set goes under the subject you pick, and Practice an
   // Home: greeting, focus next, the new-set bar, then recent sets last; the bar has shrunk now there's a library.
   const home = await p.evaluate(() => ({ order: [...document.querySelectorAll("#home-head, #my-top, #continue, #create-hero")].filter((x) => x.offsetParent).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top).map((x) => x.id), bar: document.getElementById("create-hero").classList.contains("is-bar"), modes: document.getElementById("home-modes").hidden, title: document.querySelector("#create-hero h2, #create-hero .create-title")?.textContent || "" }));
   check(home.order.join() === "home-head,my-top,create-hero,continue" && home.bar && home.modes, `Home order: ${JSON.stringify(home)}`);
-  // Home's calendar: this month, test days marked, the next tests listed; a day opens the full calendar there.
-  const hc = await p.evaluate(() => ({ shown: !document.getElementById("home-cal").hidden, month: document.getElementById("hc-month").textContent, today: document.querySelectorAll("#hc-grid .hc-day.today").length, tests: [...document.querySelectorAll("#hc-grid .hc-day.has-test:not(.other)")].length, coming: [...document.querySelectorAll("#hc-list .hc-item strong")].map((x) => x.textContent), upcoming: upcomingTests().slice(0, 3).map((t) => t.name), wanted: new Set((player.tests || []).filter((t) => t.date.slice(0, 7) === todayISO().slice(0, 7)).map((t) => t.date)).size }));
-  check(hc.shown && hc.month === new Date().toLocaleDateString([], { month: "long", year: "numeric" }) && hc.today === 1 && hc.tests === hc.wanted && hc.coming.join() === hc.upcoming.join(), `Home calendar: ${JSON.stringify(hc)}`);
-  if (hc.coming.length) {
-    await p.click("#hc-list .hc-item >> nth=0");
-    check(await p.isVisible("#calendar[open]") && (await p.evaluate(() => cal.selected)) === (await p.evaluate(() => upcomingTests()[0].date)), "a test under Coming up should open the full calendar on its day");
+  // Home's calendar: a full month with each test written on its day, and a countdown to the next one.
+  const hc = await p.evaluate(() => {
+    const box = document.getElementById("home-cal"), next = upcomingTests()[0];
+    const order = [...document.querySelectorAll("#my-top, #home-cal, #create-hero, #continue")].filter((x) => x.offsetParent).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top).map((x) => x.id);
+    return { shown: !box.hidden, order, month: document.getElementById("hc-month").textContent, today: document.querySelectorAll("#hc-grid .hc-day.today").length,
+      width: box.getBoundingClientRect().width / document.getElementById("page-home").getBoundingClientRect().width, cell: document.querySelector(".hc-day").getBoundingClientRect().height,
+      marked: [...document.querySelectorAll("#hc-grid .hc-day.has-test")].map((d) => d.dataset.date).sort().join(), wanted: [...new Set((player.tests || []).map((t) => t.date))].filter((d) => document.querySelector(`.hc-day[data-date="${d}"]`)).sort().join(),
+      next: next ? { name: next.name, date: next.date, days: daysUntil(next.date), chip: document.querySelector(`.hc-day[data-date="${next.date}"] .hc-chip.is-test`)?.textContent || "", shownName: document.querySelector("#hc-next-test .hc-next-name")?.textContent || "", count: document.querySelector("#hc-next-test .hc-count")?.textContent || "" } : null,
+      empty: document.querySelector("#hc-side .hc-empty")?.textContent || "" };
+  });
+  check(hc.shown && hc.order.join() === "my-top,home-cal,create-hero,continue" && hc.width > 0.98 && hc.cell >= 84, `the calendar should be a full-width section between Focus next and New study set, with roomy days: ${JSON.stringify(hc)}`);
+  check(hc.month === new Date().toLocaleDateString([], { month: "long", year: "numeric" }) && hc.today === 1 && hc.marked === hc.wanted, `Home calendar days: ${JSON.stringify(hc)}`);
+  if (hc.next) {
+    const want = hc.next.days === 0 ? "Today" : hc.next.days === 1 ? "Tomorrow" : `${hc.next.days}days to go`;
+    check(hc.next.shownName === hc.next.name && hc.next.count === want, `the countdown should be for the next test: ${JSON.stringify(hc.next)}`);
+    if (hc.next.date.slice(0, 7) === (await p.evaluate(() => todayISO())).slice(0, 7)) check(hc.next.chip === hc.next.name, "the test's name should be written on its day");
+    await p.click("#hc-next-test");
+    check(await p.isVisible("#calendar[open]") && (await p.evaluate(() => cal.selected)) === hc.next.date, "the countdown should open the full calendar on the test's day");
     await p.click("#calendar [data-close]");
-  }
+  } else check(hc.empty.includes("Nothing coming up"), `with no tests the calendar should say so: ${hc.empty}`);
   await p.click("#hc-next");
-  check((await p.textContent("#hc-month")) !== hc.month, "the arrows should change the month");
-  await p.click("#hc-prev");
+  check((await p.textContent("#hc-month")) !== hc.month && await p.isVisible("#hc-today"), "the arrows should change the month and offer a way back");
+  await p.click("#hc-today");
+  check((await p.textContent("#hc-month")) === hc.month && !(await p.isVisible("#hc-today")), "Today should come back to this month");
+  await p.click("#hc-add");
+  check(await p.isVisible("#calendar[open]") && await p.isVisible("#cal-test-name"), "Add a test should open the full calendar on today, with the form");
+  await p.click("#calendar [data-close]");
   // The ticket chip says what the number is and shows the level.
   const chip = await p.evaluate(() => ({ text: document.getElementById("ticket-count").textContent.replace(/\s+/g, " ").trim(), title: document.getElementById("ticket-count").title, bar: document.getElementById("chip-xp").style.width }));
   check(/^\d+ ?tickets Level \d+$/.test(chip.text) && chip.title.includes("Tickets") && /%$/.test(chip.bar), `ticket chip: ${JSON.stringify(chip)}`);
