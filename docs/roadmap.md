@@ -157,6 +157,7 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | Grouping by subject | Done | Library, the Practice set menu and the Assess picker all list sets under their subject. |
 | Existing sets | Done by hand, once | The owner's existing sets were read and filed under a subject on the live site after this shipped. Other students' older sets stay under "No subject" until they pick one. |
 | Home | Done | Greeting, Focus next, the new-set bar, then Recent sets last (the owner's choice after trying it the other way round). Mistakes to review appear once, in Focus next. "Study it three ways" goes once there are three sets. |
+| Home calendar | Done | This month beside Focus next on wide screens (below it on phones): test days in pink, study sessions in green, today in yellow, and the next three tests with how far away they are. A day or a test opens the full calendar on that day. Hidden for visitors, who have no tests. |
 | Learn | Done | Your lessons first with a New lesson button. A new lesson asks for the topic only; notes, files, subject and style sit behind "Add notes or options". |
 | Practice | Done | What to work on sits directly under the set menu. |
 | Assess | Done | The scrolling box is gone: chosen sets as chips, a search box once there are six sets, and subjects that fold. |

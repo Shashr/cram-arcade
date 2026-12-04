@@ -65,7 +65,7 @@ await step("first visit: a welcome card, then the tour walks through every featu
 
 await step("screens: Home leads to Learn, Practice and Assess; the nav has six places", async () => {
   // The first thing on Home is creating a study set, and it's above the fold.
-  const hero = await p.evaluate(() => { const r = document.getElementById("home-create").getBoundingClientRect(); return { bottom: r.bottom, first: document.querySelector(".home > section:not([hidden])").id }; });
+  const hero = await p.evaluate(() => { const r = document.getElementById("home-create").getBoundingClientRect(); return { bottom: r.bottom, first: [...document.querySelectorAll(".home section")].filter((x) => x.offsetParent).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0].id }; });
   check(hero.first === "create-hero" && hero.bottom < 700, `Create should lead the home page (first: ${hero.first}, button at ${Math.round(hero.bottom)})`);
   check(!(await p.isVisible("#continue")), "a new student shouldn't see an empty Continue studying section");
   for (const [card, page] of [["#mode-learn", "learn"], ["#mode-practice", "practice"], ["#mode-assess", "assess"], ["#nav-create", "create"], ["#home-create", "create"], ["#mode-own", "create"]]) {

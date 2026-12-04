@@ -43,6 +43,7 @@ await step("a visitor sees a line about signing in instead of the AI counter", a
   check(await p.isVisible("#create-hero .guest-only"), "no note for visitors on Home");
   check(!(await p.isVisible("#home-limit")), "the AI counter should be hidden for visitors");
   check((await p.textContent("#open-account")).trim() === "Sign in", "the header should offer Sign in");
+  check(await p.evaluate(() => document.getElementById("home-cal").hidden), "a visitor has no tests, so Home shouldn't show the calendar");
 });
 
 await step("a visitor can play the example set: quick practice, flashcards and the quiz, with no AI", async () => {
@@ -353,6 +354,17 @@ await step("subjects: a new set goes under the subject you pick, and Practice an
   // Home: greeting, focus next, the new-set bar, then recent sets last; the bar has shrunk now there's a library.
   const home = await p.evaluate(() => ({ order: [...document.querySelectorAll("#home-head, #my-top, #continue, #create-hero")].filter((x) => x.offsetParent).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top).map((x) => x.id), bar: document.getElementById("create-hero").classList.contains("is-bar"), modes: document.getElementById("home-modes").hidden, title: document.querySelector("#create-hero h2, #create-hero .create-title")?.textContent || "" }));
   check(home.order.join() === "home-head,my-top,create-hero,continue" && home.bar && home.modes, `Home order: ${JSON.stringify(home)}`);
+  // Home's calendar: this month, test days marked, the next tests listed; a day opens the full calendar there.
+  const hc = await p.evaluate(() => ({ shown: !document.getElementById("home-cal").hidden, month: document.getElementById("hc-month").textContent, today: document.querySelectorAll("#hc-grid .hc-day.today").length, tests: [...document.querySelectorAll("#hc-grid .hc-day.has-test:not(.other)")].length, coming: [...document.querySelectorAll("#hc-list .hc-item strong")].map((x) => x.textContent), upcoming: upcomingTests().slice(0, 3).map((t) => t.name), wanted: new Set((player.tests || []).filter((t) => t.date.slice(0, 7) === todayISO().slice(0, 7)).map((t) => t.date)).size }));
+  check(hc.shown && hc.month === new Date().toLocaleDateString([], { month: "long", year: "numeric" }) && hc.today === 1 && hc.tests === hc.wanted && hc.coming.join() === hc.upcoming.join(), `Home calendar: ${JSON.stringify(hc)}`);
+  if (hc.coming.length) {
+    await p.click("#hc-list .hc-item >> nth=0");
+    check(await p.isVisible("#calendar[open]") && (await p.evaluate(() => cal.selected)) === (await p.evaluate(() => upcomingTests()[0].date)), "a test under Coming up should open the full calendar on its day");
+    await p.click("#calendar [data-close]");
+  }
+  await p.click("#hc-next");
+  check((await p.textContent("#hc-month")) !== hc.month, "the arrows should change the month");
+  await p.click("#hc-prev");
   // The ticket chip says what the number is and shows the level.
   const chip = await p.evaluate(() => ({ text: document.getElementById("ticket-count").textContent.replace(/\s+/g, " ").trim(), title: document.getElementById("ticket-count").title, bar: document.getElementById("chip-xp").style.width }));
   check(/^\d+ ?tickets Level \d+$/.test(chip.text) && chip.title.includes("Tickets") && /%$/.test(chip.bar), `ticket chip: ${JSON.stringify(chip)}`);
