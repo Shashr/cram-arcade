@@ -165,3 +165,23 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | Library filters | Done | Type (lesson or study set), source (AI, your own, class) and subject filter independently, with a count and a way to clear them. |
 | Closing animation | Not built | Same reason as above. |
 | Real devices | Not checked | Checked in a desktop browser at phone, tablet and desktop sizes only. |
+
+## After the first classmates tried it
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Practice order | Done | Games first, then question sessions, then what to work on. |
+| A colour for each way to play | Done | Flashcards yellow, Quiz blue, Match green, Boss battle red, Blitz orange, The Tower purple; the three question sessions teal, sky and coral. The colour is on the icon, the border and a tint of the row. |
+| Large monitors | Done | From 1500px wide, text, spacing and the page width grow with the screen, so the page keeps about the same share of the screen (64%) as on a laptop. Laptops and smaller are unchanged. A few fixed-size controls (small buttons, the set menu) stay their laptop size. |
+| Difficulty | Done | Easy, Medium, Hard, or "Adapts to you" (the default), chosen on Practice and used by Quiz, Boss battle, Blitz and The Tower. Easy is multiple choice. Medium adds typed answers. Hard is mostly typed answers and reasoning questions, with shorter timers and tougher bosses. Harder levels pay more tickets. |
+| Adapting | Done | Two right in a row moves up a level, a miss moves down one, inside the range chosen. "Adapts to you" starts from how the last games on that set went. |
+| Typed answers | Done | One to three words, checked the same forgiving way as practice sessions (case, accents and a small typo don't count against you). Only made from cards and questions whose answer is short enough to type, and never from a "which of these" question. |
+| Quiz | Changed | Ten questions a round, with the answers shuffled so the right one isn't always in the same place. |
+| Match report | Done | After Quiz, Boss battle, Blitz and The Tower: accuracy, average time per question (and how that compares with your own earlier games), fastest right answer, longest think, best streak, typed answers right, answers a minute, the game's own numbers, and a bar for every question. Kept on the device. |
+| More bosses | Done | Twelve in all. New: the Pop Quiz Phantom (ambush questions), the Procrastinator (heals if you're slow), the Curve Dragon (fire questions cost two hearts or hit for 2.5x), the All-Nighter (drains health back, a streak wins a heart), the Spelling Bee (typed answers only), the Time Thief (a 60-second clock you win time back on), the Double-or-Nothing Bandit (bet on your answer), the Brain Freeze Yeti (no timer, hits that double). Each has its own drawing, arena, lines and way of standing. |
+| Choosing a boss | Done | A roster of all twelve, showing which are beaten and the best rank. |
+| Boss battle look and feel | Partly | Added: arenas in three depths that slide against each other, things that move in each arena, a fighter that breathes, blinks and winds up before a swing, a bigger move and a held frame for critical hits, bosses that look around and each idle differently, streak call-outs, and a lit-up arena on a boss's special turn. Not done from the brief: hand-drawn frame-by-frame animation, per-arena music, a redrawn fighter, new sound effects (the existing ones are reused). |
+| Blitz | Done | 60 seconds; a streak scores more; the clock waits while a wrong answer is shown. |
+| The Tower | Done | No clock; a floor per right answer, harder as you climb, three slips, a slip back every fifth floor. |
+| Daily quests | Done | Three a day, the same for everyone that day: one is always real study (a practice session, lesson or mock exam), two are game goals. Progress only moves with answers; tickets are claimed once. |
+| Syncing the new records | Not built | Best Blitz scores, Tower floors, boss wins, quest progress and the match-report history are kept on the device, like boss best times already were. |

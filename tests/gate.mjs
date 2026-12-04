@@ -10,7 +10,7 @@ let failed = 0;
 const pageErrors = [];
 async function newPage(width = 1200, height = 900) {
   const page = await browser.newPage({ viewport: { width, height } });
-  await page.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));
+  await page.addInitScript(() => { localStorage.setItem("cram-tour-done", "yes"); if (!localStorage.getItem("cram-game-level")) localStorage.setItem("cram-game-level", "easy"); });
   page.on("pageerror", (e) => pageErrors.push(e.message));
   page.on("console", (m) => { if (/Content Security Policy|Refused to/.test(m.text())) pageErrors.push(m.text()); });
   await page.route("**/accounts.google.com/**", (r) => r.abort());
@@ -330,7 +330,7 @@ await step("subjects: a new set goes under the subject you pick, and Practice an
   });
   const groups = await p.$$eval("#practice-set optgroup", (n) => n.map((g) => `${g.label}:${g.children.length}`));
   check(groups.join() === "Biology:2,Math:2,AP World History:1,No subject:1", `Practice menu groups: ${groups}`);
-  check(await p.evaluate(() => { const w = document.getElementById("workon"), m = document.querySelector("#page-practice .practice-modes"); return Boolean(w.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_FOLLOWING); }), "what to work on should sit above the session list");
+  check(await p.evaluate(() => { const w = document.getElementById("workon"), m = document.querySelector("#page-practice .practice-modes"); return Boolean(w.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_PRECEDING); }), "the games and sessions should come first, with what to work on under them");
 
   // Assess: what's chosen, a search box, and subjects that fold. No box that scrolls inside the page.
   await p.evaluate(() => goPage("assess"));
@@ -478,7 +478,7 @@ await step("a sign-in that has run out sends you back to the popup instead of fa
 
 await step("a signed-in student who hasn't set up is asked on their next visit, and can put it off", async () => {
   const q = await browser.newPage({ viewport: { width: 1200, height: 900 } });
-  await q.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));
+  await q.addInitScript(() => { localStorage.setItem("cram-tour-done", "yes"); localStorage.setItem("cram-game-level", "easy"); });
   q.on("pageerror", (e) => pageErrors.push(e.message));
   await q.route("**/accounts.google.com/**", (r) => r.abort());
   await q.goto(stack.url);
@@ -538,7 +538,7 @@ await step("the developer dashboard shows totals to a developer and one sentence
   // The developer (fake Google account "dev").
   const d = await browser.newPage({ viewport: { width: 1200, height: 900 } });
   d.on("pageerror", (e) => pageErrors.push(e.message));
-  await d.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));
+  await d.addInitScript(() => { localStorage.setItem("cram-tour-done", "yes"); localStorage.setItem("cram-game-level", "easy"); });
   await d.route("**/accounts.google.com/**", (r) => r.abort());
   await d.goto(stack.url);
   await d.waitForFunction(() => document.documentElement.hasAttribute("data-visitor"));
@@ -631,7 +631,7 @@ await step("seasons: the holidays in December, plain winter after, only on Home,
 
 await step("phone size: the sign-in popup and setup screens fit, with nothing scrolling sideways", async () => {
   const m = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  await m.addInitScript(() => localStorage.setItem("cram-tour-done", "yes"));
+  await m.addInitScript(() => { localStorage.setItem("cram-tour-done", "yes"); localStorage.setItem("cram-game-level", "easy"); });
   m.on("pageerror", (e) => pageErrors.push(e.message));
   await m.route("**/accounts.google.com/**", (r) => r.abort());
   await m.goto(stack.url);

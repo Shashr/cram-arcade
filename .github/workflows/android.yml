@@ -13,6 +13,8 @@ on:
       - sets.js
       - school.js
       - progress.js
+      - bosses.js
+      - arcade.js
       - seasons.js
       - style.css
       - manifest.webmanifest

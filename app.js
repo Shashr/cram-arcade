@@ -293,7 +293,7 @@ function goStudy(view) {
   if (view) showView(view);
 }
 // Which game you last played, so Home's "Continue" takes you back to it.
-const GAME_NAMES = { cards: "Flashcards", quiz: "Quiz", match: "Match", boss: "Boss battle" };
+const GAME_NAMES = { cards: "Flashcards", quiz: "Quiz", match: "Match", boss: "Boss battle", blitz: "Blitz", tower: "The Tower" };
 const lastGame = () => (GAME_NAMES[safeGet("cram-last-game")] ? safeGet("cram-last-game") : "cards");
 window.addEventListener("hashchange", () => {
   const name = location.hash.slice(1);
@@ -1034,7 +1034,7 @@ function repeatFactor(game) {
 // Games are here to help you study, not instead of it. Each day the first few game rounds
 // earn tickets; after that, a practice session, a lesson or a mock exam earns more rounds.
 // The games themselves are never locked: only their tickets wait for some real study.
-const GAME_KINDS = ["cards", "quiz", "match", "boss"], STUDY_KINDS = ["lesson", "practice", "exam"];
+const GAME_KINDS = ["cards", "quiz", "match", "boss", "blitz", "tower"], STUDY_KINDS = ["lesson", "practice", "exam"];
 const FREE_ROUNDS = 3, ROUNDS_PER_STUDY = 3, MAX_ROUNDS = 12;
 function gameRoundsLeft(log = playLog()) {
   return Math.max(0, Math.min(MAX_ROUNDS, FREE_ROUNDS + ROUNDS_PER_STUDY * (log.study || 0)) - (log.games || 0));
@@ -1042,7 +1042,7 @@ function gameRoundsLeft(log = playLog()) {
 function countRound(game) {
   const log = playLog();
   if (GAME_KINDS.includes(game)) log.games = (log.games || 0) + 1;
-  else if (STUDY_KINDS.includes(game)) log.study = (log.study || 0) + 1;
+  else if (STUDY_KINDS.includes(game)) { log.study = (log.study || 0) + 1; if (typeof questEvent === "function") questEvent("study"); }
   safeSet("cram-plays", JSON.stringify(log));
   if (typeof paintRounds === "function") paintRounds();
 }
@@ -3744,8 +3744,9 @@ document.getElementById("hud-play")?.addEventListener("click", () => {
 function showView(view) {
   safeSet("cram-last-game", view);
   document.querySelectorAll(".tab[data-view]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
-  ["cards", "quiz", "match", "boss"].forEach((v) => { $("view-" + v).hidden = v !== view; });
+  Object.keys(GAME_NAMES).forEach((v) => { $("view-" + v).hidden = v !== view; });
   if (view !== "boss" && boss.active) renderBossIntro(); // leaving mid-fight ends the fight
+  if (typeof arcadeShown === "function") arcadeShown(view); // Blitz and The Tower (arcade.js)
 }
 
 /* ---------- Flashcards ---------- */
@@ -3816,76 +3817,226 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "ArrowLeft") moveCard(-1);
 });
 
-/* ---------- Quiz ---------- */
-const quiz = { i: 0, score: 0 };
-function startQuiz() { quiz.i = 0; quiz.score = 0; quiz.missed = []; quiz.picks = []; quiz.start = 0; renderQuestion(); }
+/* ---------- Difficulty and questions for the games ----------
+   Quiz, Boss battle, Blitz and The Tower all ask from the same pool, built from the set:
+   level 0  a flashcard with four answers to pick from
+   level 1  the set's own quiz questions (answers shuffled, so position is no clue)
+   level 2  type the term for a flashcard, or a reasoning question from practice
+   level 3  the set's quiz questions with no options: type the one- or two-word answer
+   Easy asks levels 0-1, Medium 1-2, Hard 2-3. "Adapts to you" starts where your recent
+   games put you and moves a level up after two right in a row, down after a miss. */
+const GAME_LEVELS = {
+  auto: { name: "Adapts to you", min: 0, max: 3, desc: "Starts where your last games left off and gets harder as you get answers right." },
+  easy: { name: "Easy", min: 0, max: 1, desc: "Multiple choice, with generous time." },
+  medium: { name: "Medium", min: 1, max: 2, desc: "Some answers you have to type. Less time, and bosses hit back harder." },
+  hard: { name: "Hard", min: 2, max: 3, desc: "Mostly typed answers and reasoning questions. Short timers, tougher bosses." },
+};
+const gameLevelPick = () => (GAME_LEVELS[safeGet("cram-game-level")] ? safeGet("cram-game-level") : "auto");
+// How you've been doing on this set lately, 0 to 3 (a level). It only ever changes from real answers.
+const skillKey = () => "cram-skill:" + state.set.title;
+const gameSkill = () => { const n = Number(safeGet(skillKey())); return Number.isFinite(n) ? Math.max(0, Math.min(3, n)) : 1; };
+function noteSkill(right, total, level) {
+  if (!total) return;
+  const pct = right / total;
+  const was = gameSkill();
+  const next = pct >= 0.85 ? Math.max(was, level) + 0.5 : pct < 0.55 ? Math.min(was, level) - 0.5 : was;
+  safeSet(skillKey(), String(Math.max(0, Math.min(3, next))));
+}
+// The level a game starts at, and the range it may move in.
+function gameRange() {
+  const pick = gameLevelPick(), r = GAME_LEVELS[pick];
+  const start = pick === "auto" ? Math.round(gameSkill()) : r.min;
+  return { pick, min: r.min, max: r.max, start: Math.max(r.min, Math.min(r.max, start)) };
+}
+// What a game changes with the level you're playing at (1 = easy ... 3 = hard).
+function gameTuning(level = gameRange().start) {
+  const pick = gameLevelPick();
+  const tier = pick === "easy" ? 0 : pick === "medium" ? 1 : pick === "hard" ? 2 : level >= 3 ? 2 : level >= 2 ? 1 : 0;
+  return [{ label: "Easy", time: 1.15, hp: 1, tickets: 1 }, { label: "Medium", time: 1, hp: 1.15, tickets: 1.25 }, { label: "Hard", time: 0.8, hp: 1.35, tickets: 1.6 }][tier];
+}
+// Short enough to type: one to three words, no punctuation to trip over.
+const typeable = (text) => { const t = String(text || "").trim(); return t.length >= 2 && t.length <= 28 && t.split(/\s+/).length <= 3 && !/[,;:()"]/.test(t); };
+function gameQuestions() {
+  const set = state.set;
+  const out = [];
+  const mix = (q) => { // shuffle the options so the right one isn't always in the same place
+    const order = shuffle(q.options.map((_, n) => n));
+    return { options: order.map((n) => q.options[n]), answer: order.indexOf(q.answer) };
+  };
+  for (const q of cardQuestions(set.cards)) out.push({ kind: "card", tier: 0, prompt: q.question, ...mix(q), explain: "" });
+  for (const q of set.quiz.filter((x) => !x.fromCard)) {
+    out.push({ kind: "quiz", tier: 1, prompt: q.question, ...mix(q), explain: q.explanation || "" });
+    const right = q.options[q.answer];
+    // Only when the question stands on its own without the options ("Which of these..." doesn't).
+    if (typeable(right) && !/which of|of these|of the following|below/i.test(q.question)) out.push({ kind: "type", tier: 3, typed: true, prompt: q.question, accept: [right], explain: q.explanation || "" });
+  }
+  for (const c of set.cards) {
+    // Not when the definition gives the term away by containing it.
+    const gives = String(c.back).toLowerCase().includes(String(c.front).trim().toLowerCase());
+    if (typeable(c.front) && String(c.back).length >= 8 && !gives) out.push({ kind: "type", tier: 2, typed: true, prompt: `Which term is this? “${c.back}”`, accept: [c.front], explain: `${c.front}: ${c.back}` });
+    else if (typeable(c.back)) out.push({ kind: "type", tier: 2, typed: true, prompt: c.front, accept: [c.back], explain: `${c.front}: ${c.back}` });
+  }
+  for (const q of Array.isArray(set.bank) ? set.bank : []) {
+    if (q.format === "mc" && ["thinking", "application"].includes(q.cat) && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer)) out.push({ kind: "hard", tier: 2, prompt: q.prompt, ...mix(q), explain: q.explanation || "" });
+    if ((q.format === "short" || q.format === "blank") && Array.isArray(q.accept) && q.accept.length && typeable(q.accept[0])) out.push({ kind: "type", tier: 3, typed: true, prompt: q.prompt, accept: q.accept, explain: q.explanation || "" });
+  }
+  return shuffle(out);
+}
+// The right answer in words, and whether a response (an option number or typed text) is right.
+const answerText = (q) => (q.typed ? q.accept[0] : q.options[q.answer]);
+// What to answer to get a question right, and a response that's certainly wrong (used by the tests).
+const rightResponse = (q) => (q.typed ? q.accept[0] : q.answer);
+const wrongResponse = (q) => (q.typed ? "zzzz" : (q.answer + 1) % q.options.length);
+function answerRight(q, response) {
+  if (!q.typed) return response === q.answer;
+  if (typeof response !== "string" || !response.trim() || typeof normal !== "function") return false;
+  const mine = normal(response);
+  return q.accept.some((a) => { const want = normal(a); return want === mine || nearMiss(want, mine); });
+}
+// The box for a typed answer. `submit(text)` is called once, on Enter or the button.
+function typedBox(submit, id = "typed-answer") {
+  const form = el("form", "typed");
+  form.noValidate = true;
+  const input = el("input", "text-input typed-input");
+  input.id = id;
+  input.type = "text";
+  input.maxLength = 60;
+  input.autocomplete = "off";
+  input.autocapitalize = "none";
+  input.spellcheck = false;
+  input.enterKeyHint = "send";
+  input.placeholder = "Type your answer";
+  input.setAttribute("aria-label", "Your answer");
+  const go = el("button", "btn btn-primary typed-go", "Answer");
+  go.type = "submit";
+  form.append(input, go);
+  form.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (input.disabled || !input.value.trim()) { input.focus(); return; }
+    input.disabled = true;
+    go.disabled = true;
+    submit(input.value);
+  });
+  return form;
+}
+// Every answer in a game is timed, so the result can say how fast you were (see matchReport in arcade.js).
+function newTally() { return { times: [], streak: 0, best: 0, typed: 0, typedRight: 0, levels: [] }; }
+function tallyAnswer(tally, q, right, ms) {
+  tally.times.push({ ms: Math.max(0, Math.round(ms)), right });
+  tally.streak = right ? tally.streak + 1 : 0;
+  tally.best = Math.max(tally.best, tally.streak);
+  if (q.typed) { tally.typed++; if (right) tally.typedRight++; }
+  tally.levels.push(q.tier);
+  if (typeof questEvent === "function") {
+    if (right) questEvent("right");
+    if (right && q.typed) questEvent("typed");
+    if (tally.streak >= 2) questEvent("streak", tally.streak);
+  }
+}
+
+/* ---------- Quiz ----------
+   Ten questions (fewer if the set is small) at the level you chose. */
+const quiz = { i: 0, score: 0, list: [] };
+const QUIZ_LENGTH = 10;
+function startQuiz() {
+  const range = gameRange();
+  const pool = gameQuestions().filter((q) => q.tier >= range.min && q.tier <= range.max);
+  const all = pool.length >= 4 ? pool : gameQuestions().filter((q) => q.tier <= 1);
+  Object.assign(quiz, { i: 0, score: 0, missed: [], picks: [], start: 0, range, level: range.start, pool: all, list: [], tally: newTally(), streak: 0, shownAt: 0, asked: new Set() });
+  renderQuestion();
+}
+// The next question: the nearest level to where you are that hasn't been asked yet.
+function nextQuizQuestion() {
+  const fresh = quiz.pool.filter((q) => !quiz.asked.has(q.prompt + (q.typed ? "|t" : "")) && !quiz.list.some((x) => x.prompt === q.prompt));
+  if (!fresh.length) return null;
+  const nearest = Math.min(...fresh.map((q) => Math.abs(q.tier - quiz.level)));
+  return fresh.find((q) => Math.abs(q.tier - quiz.level) === nearest);
+}
+const quizLength = () => Math.min(QUIZ_LENGTH, new Set(quiz.pool.map((q) => q.prompt)).size);
 
 function renderQuestion() {
   const body = $("quiz-body");
-  const questions = state.set.quiz;
   body.innerHTML = "";
-  if (!questions.length) {
+  if (!quiz.pool.length) {
     body.innerHTML = '<p class="muted">This set has no quiz questions.</p>';
     return;
   }
-  if (quiz.i >= questions.length) return renderQuizResult();
-
-  const q = questions[quiz.i];
+  const total = quizLength();
+  if (quiz.i >= total) return renderQuizResult();
+  const q = quiz.list[quiz.i] || nextQuizQuestion();
+  if (!q) return renderQuizResult();
+  quiz.list[quiz.i] = q;
+  quiz.asked.add(q.prompt + (q.typed ? "|t" : ""));
   const card = document.createElement("div");
   card.className = "quiz-card";
   card.innerHTML = `
-    <div class="progress"><span style="width:${(quiz.i / questions.length) * 100}%"></span></div>
-    <div class="quiz-meta mono"><span>Question ${quiz.i + 1} of ${questions.length}</span><span>Score ${quiz.score}</span></div>
+    <div class="progress"><span style="width:${(quiz.i / total) * 100}%"></span></div>
+    <div class="quiz-meta mono"><span>Question ${quiz.i + 1} of ${total}</span><span class="quiz-level"></span><span>Score ${quiz.score}</span></div>
+    <p class="eyebrow quiz-kind"></p>
     <p class="quiz-q"></p>
     <div class="options"></div>
     <p class="feedback" aria-live="polite"></p>`;
-  card.querySelector(".quiz-q").textContent = q.question;
+  card.querySelector(".quiz-level").textContent = gameTuning(quiz.level).label;
+  card.querySelector(".quiz-kind").textContent = q.typed ? "Type the answer" : q.kind === "hard" ? "Think it through" : q.kind === "card" ? "Which answer matches this?" : "";
+  card.querySelector(".quiz-q").textContent = q.prompt;
   const opts = card.querySelector(".options");
-  q.options.forEach((text, n) => {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "option";
-    b.id = `opt-${n}`;
-    b.innerHTML = `<span class="letter">${"ABCD"[n]}</span><span></span>`;
-    b.lastChild.textContent = text;
-    b.addEventListener("click", () => answer(n, card));
-    opts.append(b);
-  });
+  if (q.typed) {
+    opts.classList.add("is-typed");
+    opts.append(typedBox((text) => answer(text, card)));
+  } else {
+    q.options.forEach((text, n) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "option";
+      b.id = `opt-${n}`;
+      b.innerHTML = `<span class="letter">${"ABCD"[n]}</span><span></span>`;
+      b.lastChild.textContent = text;
+      b.addEventListener("click", () => answer(n, card));
+      opts.append(b);
+    });
+  }
   body.append(card);
+  quiz.shownAt = performance.now();
+  if (q.typed && quiz.i > 0) card.querySelector(".typed-input").focus({ preventScroll: true });
 }
 
 function answer(choice, card) {
   logStudy();
-  const q = state.set.quiz[quiz.i];
-  const buttons = card.querySelectorAll(".option");
-  buttons.forEach((b, n) => {
+  const q = quiz.list[quiz.i];
+  const right = answerRight(q, choice);
+  tallyAnswer(quiz.tally, q, right, performance.now() - quiz.shownAt);
+  card.querySelectorAll(".option").forEach((b, n) => {
     b.disabled = true;
     if (n === q.answer) b.classList.add("correct");
     else if (n === choice) b.classList.add("wrong");
   });
-  const right = choice === q.answer;
+  card.querySelector(".typed-input")?.classList.add(right ? "is-right" : "is-wrong");
   if (!quiz.start) quiz.start = Date.now();
   if (right) quiz.score++;
-  else { quiz.missed.push(q.question); quiz.picks.push({ q, choice }); }
+  else { quiz.missed.push(q.prompt); quiz.picks.push({ q, choice }); }
+  // Two right in a row moves up a level; a miss moves down one (inside the range you chose).
+  quiz.streak = right ? quiz.streak + 1 : 0;
+  if (right && quiz.streak >= 2) { quiz.level = Math.min(quiz.range.max, quiz.level + 1); quiz.streak = 0; }
+  if (!right) quiz.level = Math.max(quiz.range.min, quiz.level - 1);
   fx.play(right ? "good" : "bad");
   if (!right) replay(card, "shake", 400);
   const fb = card.querySelector(".feedback");
   fb.innerHTML = `<strong class="${right ? "ok" : "no"}">${right ? "Correct." : "Not quite."}</strong> <span></span>`;
-  fb.lastChild.textContent = q.explanation;
+  fb.lastChild.textContent = [q.typed && !right ? `The answer is ${answerText(q)}.` : "", q.explain].filter(Boolean).join(" ");
   card.querySelector(".quiz-meta span:last-child").textContent = `Score ${quiz.score}`;
 
   const next = document.createElement("button");
   next.type = "button";
   next.className = "btn btn-primary";
-  next.textContent = quiz.i + 1 < state.set.quiz.length ? "Next question" : "See my score";
+  next.textContent = quiz.i + 1 < quizLength() ? "Next question" : "See my score";
   next.addEventListener("click", () => { quiz.i++; renderQuestion(); });
   card.append(next);
   next.focus();
 }
 
 function renderQuizResult() {
-  const total = state.set.quiz.length;
-  const pct = Math.round((quiz.score / total) * 100);
+  const total = quiz.list.length;
+  const pct = total ? Math.round((quiz.score / total) * 100) : 0;
   const msg = pct === 100 ? "Perfect score." : pct >= 70 ? "Solid. Review the ones you missed." : "Go back to the flashcards, then try again.";
   const card = document.createElement("div");
   card.className = "quiz-card quiz-result";
@@ -3894,8 +4045,10 @@ function renderQuizResult() {
   countUp(card.querySelector(".score-big span"), quiz.score);
   if (pct === 100) { confetti(); fx.play("win"); }
   else fx.play(pct >= 70 ? "pair" : "lose");
-  award(quiz.score * 5 + (pct === 100 ? 20 : 0), pct === 100 ? "for a perfect quiz" : "for your quiz answers", "quiz");
-  reportToClass({ kind: "quiz", score: quiz.score, total, missed: quiz.missed, asked: state.set.quiz.map((q) => q.question) });
+  const tune = gameTuning(Math.round(quiz.tally.levels.reduce((a, b) => a + b, 0) / Math.max(1, quiz.tally.levels.length)));
+  noteSkill(quiz.score, total, quiz.level);
+  award(Math.round((quiz.score * 5 + (pct === 100 ? 20 : 0)) * tune.tickets), pct === 100 ? "for a perfect quiz" : "for your quiz answers", "quiz");
+  reportToClass({ kind: "quiz", score: quiz.score, total, missed: quiz.missed, asked: quiz.list.map((q) => q.prompt) });
   const again = document.createElement("button");
   again.type = "button";
   again.className = "btn btn-primary";
@@ -3910,14 +4063,21 @@ function renderQuizResult() {
     row.append(study);
   }
   card.append(row);
+  const secs = quiz.start ? (Date.now() - quiz.start) / 1000 : 0;
+  if (typeof matchReport === "function") matchReport(card, { game: "quiz", tally: quiz.tally, right: quiz.score, total, secs, level: tune.label });
   // What went wrong, why, and what to do next (practice.js).
   if (typeof gameFeedback === "function") {
     gameFeedback(card, {
-      game: "quiz", right: quiz.score, total, secs: quiz.start ? (Date.now() - quiz.start) / 1000 : 0,
-      missed: quiz.picks.map(({ q, choice }) => ({ prompt: q.question, yours: q.options[choice], answer: q.options[q.answer], why: q.explanation, q: fromQuiz(q) })),
+      game: "quiz", right: quiz.score, total, secs,
+      missed: quiz.picks.map(({ q, choice }) => ({ prompt: q.prompt, yours: q.typed ? String(choice) : q.options[choice], answer: answerText(q), why: q.explain, q: gameToPractice(q) })),
     });
   }
   $("quiz-body").append(card);
+}
+// A game question as a practice question, so what you missed can come back in Review mistakes.
+function gameToPractice(q) {
+  if (q.typed) return { cat: "knowledge", level: "medium", topic: null, format: "short", prompt: q.prompt, accept: q.accept, explanation: q.explain || "" };
+  return typeof fromQuiz === "function" ? fromQuiz({ question: q.prompt, options: q.options, answer: q.answer, explanation: q.explain }) : null;
 }
 
 /* ---------- Match game ---------- */
@@ -4021,7 +4181,8 @@ function finishMatch() {
 $("match-restart").addEventListener("click", newMatchRound);
 
 /* ---------- Boss battle ----------
-   The study set becomes a boss, and every fight picks one of four bosses at random.
+   The study set becomes a boss. Four bosses are defined here and eight more in bosses.js;
+   a fight picks one at random, or you choose from the roster.
    Each is beaten a different way:
    - The Final Exam: right answers hit, fast ones crit; it gets enraged at half health.
    - The Deadline: one clock for the whole fight. Right answers charge energy and you
@@ -4120,7 +4281,7 @@ function hydraArt(heads) {
   <g class="b-body"><path class="scales" d="M44 214 C36 176 56 152 100 152 C144 152 164 176 156 214 Z"/><path class="belly" d="M74 214 C72 190 82 176 100 176 C118 176 128 190 126 214 Z"/><path class="rule" d="M82 190 H118 M80 202 H120"/></g>
 </svg>`;
 }
-const bossArt = (type, heads = 3) => (type === "hydra" ? hydraArt(heads) : BOSS_ART[type]);
+const bossArt = (type, heads = 3) => (type === "hydra" ? hydraArt(heads) : BOSS_ART[type] || BOSS_ART.exam);
 
 // The player's fighter: a student with a pencil for a sword.
 const HERO_ART = `
@@ -4202,6 +4363,7 @@ const SHIELD = { layers: 3, staggerHits: 3, damage: 2.2 };
 
 const BOSS_TYPES = {
   exam: {
+    fam: "exam",
     name: () => `The ${state.set.title} Final Exam`,
     tagline: "Hit hard and fast before it gets angry.",
     rules: [
@@ -4212,6 +4374,7 @@ const BOSS_TYPES = {
     ],
   },
   clock: {
+    fam: "clock",
     name: () => "The Deadline",
     tagline: "Beat it before the clock runs out.",
     rules: [
@@ -4222,6 +4385,7 @@ const BOSS_TYPES = {
     ],
   },
   shield: {
+    fam: "shield",
     name: () => "The Ironclad Proctor",
     tagline: "Break the shield, then strike.",
     rules: [
@@ -4232,6 +4396,7 @@ const BOSS_TYPES = {
     ],
   },
   hydra: {
+    fam: "hydra",
     name: () => "The Homework Hydra",
     tagline: "Chop off every head. Don't let it grow more.",
     rules: [
@@ -4242,6 +4407,10 @@ const BOSS_TYPES = {
   },
 };
 const boss = { active: false, raf: 0, wait: 0, type: null, next: null };
+// A boss's id picks its art, arena and lines. Its family picks the rules it fights by, and
+// its own entry in BOSS_TYPES can add a twist on top (see bosses.js for the full roster).
+const bossFam = (type) => BOSS_TYPES[type]?.fam || type;
+const bossDef = (type = boss.type) => BOSS_TYPES[type] || BOSS_TYPES.exam;
 
 function pickBoss(avoid) {
   const types = Object.keys(BOSS_TYPES).filter((t) => t !== avoid);
@@ -4254,15 +4423,14 @@ function bossName(type = boss.type || "exam") { return BOSS_TYPES[type].name(); 
 
 // Three levels of question. 0: match a flashcard to its answer. 1: the set's own quiz
 // questions. 2: reasoning and applying questions, if practice has built some for this set.
-function bossQuestions() {
-  const fromQuiz = state.set.quiz.filter((q) => !q.fromCard)
-    .map((q) => ({ kind: "quiz", tier: 1, prompt: q.question, options: q.options, answer: q.answer, explain: q.explanation || "" }));
-  const fromCards = cardQuestions(state.set.cards)
-    .map((q) => ({ kind: "card", tier: 0, prompt: q.question, options: q.options, answer: q.answer, explain: "" }));
-  const harder = (Array.isArray(state.set.bank) ? state.set.bank : [])
-    .filter((q) => q.format === "mc" && ["thinking", "application"].includes(q.cat) && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer))
-    .map((q) => ({ kind: "hard", tier: 2, prompt: q.prompt, options: q.options, answer: q.answer, explain: q.explanation || "" }));
-  return shuffle([...fromQuiz, ...fromCards, ...harder]);
+function bossQuestions(type = boss.next) {
+  const range = gameRange();
+  const all = gameQuestions();
+  // A boss that only takes typed answers asks those; any other asks from the level you chose.
+  const typed = all.filter((q) => q.typed);
+  if (bossDef(type).typedOnly && new Set(typed.map((q) => q.prompt)).size >= 4) return typed;
+  const fit = all.filter((q) => q.tier >= range.min && q.tier <= range.max);
+  return new Set(fit.map((q) => q.prompt)).size >= 4 ? fit : all.filter((q) => q.tier <= 1);
 }
 // The fight follows how you're doing. A question you missed comes back a few questions
 // later, until you get it. Otherwise the next one is from the level you're at: two right in
@@ -4289,7 +4457,7 @@ function bossReview(q, last, then) {
   const box = el("div", "boss-review");
   box.setAttribute("role", "group");
   box.setAttribute("aria-label", "The answer to the question you missed");
-  box.append(el("p", "br-label", "The answer"), el("p", "br-answer", q.options[q.answer]));
+  box.append(el("p", "br-label", "The answer"), el("p", "br-answer", answerText(q)));
   if (q.explain) box.append(el("p", "br-why", q.explain));
   box.append(el("p", "br-note", last ? "That was your last heart." : "This one comes back in a few questions, so you can get it right."));
   const go = el("button", "btn btn-primary", last ? "See how it went" : "Got it");
@@ -4342,7 +4510,7 @@ function renderBossIntro(type) {
   const best = Number(safeGet(bossKey(boss.next)));
   // A versus card set in the boss's own arena, then how to beat it.
   body.innerHTML = `
-    <div class="boss-intro boss-${boss.next}" data-phase="1">
+    <div class="boss-intro boss-${boss.next} fam-${bossFam(boss.next)}" data-phase="1">
       <div class="battle intro-battle">
         ${sceneMarkup(boss.next)}
         <p class="place-tag"></p>
@@ -4357,13 +4525,14 @@ function renderBossIntro(type) {
           <p class="boss-kicker">Boss battle</p>
           <h3 class="boss-title"></h3>
           <p class="boss-tagline"></p>
-          <p class="boss-record">${best ? `Your best: <strong>${best.toFixed(1)} s</strong>` : "Not beaten yet"}</p>
+          <p class="boss-record">${best ? `Your best: <strong>${best.toFixed(1)} s</strong>` : "Not beaten yet on this set"}</p>
+          <p class="boss-level">Difficulty: <strong>${gameTuning().label}</strong>${gameLevelPick() === "auto" ? " (adapts to you)" : ""}</p>
           <p class="muted small boss-source">Questions from ${state.set.title.length > 40 ? "this set" : "<span class='set-ref'></span>"}</p>
         </div>
         <div class="boss-rules">
           <p class="label">How to beat it</p>
           <ul class="rules">${t.rules.map((r) => `<li>${r}</li>`).join("")}</ul>
-          <p class="muted small">On a keyboard, press 1–4 to answer${boss.next === "clock" ? " and Q, W, E to attack" : ""}.</p>
+          <p class="muted small">On a keyboard, press 1–4 to answer${bossFam(boss.next) === "clock" ? " and Q, W, E to attack" : ""}. Typed answers: press Enter.</p>
         </div>
       </div>
     </div>`;
@@ -4378,16 +4547,23 @@ function renderBossIntro(type) {
   start.type = "button";
   start.id = "boss-start";
   start.addEventListener("click", () => startBoss(boss.next));
-  const other = el("button", "btn btn-quiet", "Fight a different boss");
+  const other = el("button", "btn btn-quiet", "A different boss");
   other.type = "button";
   other.addEventListener("click", () => { fx.play("flip"); renderBossIntro(pickBoss(boss.next)); });
-  row.append(start, other);
+  const all = el("button", "btn btn-quiet", `All ${Object.keys(BOSS_TYPES).length} bosses`);
+  all.type = "button";
+  all.id = "boss-roster";
+  all.addEventListener("click", () => { fx.play("flip"); renderBossRoster(); });
+  row.append(start, other, all);
   body.querySelector(".intro-console").append(row);
 }
 
 function startBoss(type = boss.next || "exam") {
-  const pool = bossQuestions();
+  const pool = bossQuestions(type);
   const body = $("boss-body");
+  const def = bossDef(type), fam = bossFam(type);
+  const range = gameRange(), tune = gameTuning(range.start);
+  const clockRules = { ...CLOCK, ...(def.clock || {}) };
   if (pool.length < 4) {
     body.innerHTML = '<p class="muted">This set is too small for a boss battle.</p>';
     return;
@@ -4395,37 +4571,39 @@ function startBoss(type = boss.next || "exam") {
   stopBoss();
   boss.next = type;
   safeSet("cram-last-boss", type);
-  const n = Math.min(pool.length, BOSS.maxQuestionsForHp);
-  const hearts = type === "clock" ? 0 : BOSS.hearts;
-  const max = type === "clock" ? n * CLOCK.hpPerQuestion
-    : type === "hydra" ? Math.min(6, Math.max(3, Math.ceil(pool.length / 3)))
-    : n * BOSS.hpPerQuestion;
+  const n = Math.min(new Set(pool.map((q) => q.prompt)).size, BOSS.maxQuestionsForHp);
+  const hearts = fam === "clock" ? 0 : def.hearts || BOSS.hearts;
+  const tough = tune.hp * (def.hpScale || 1);
+  const max = fam === "clock" ? Math.round((n * clockRules.hpPerQuestion * tough) / 10) * 10
+    : fam === "hydra" ? Math.min(7, Math.max(3, Math.ceil(n / 3)) + (tune.label === "Hard" ? 1 : 0))
+    : Math.round((n * BOSS.hpPerQuestion * tough) / 10) * 10;
   Object.assign(boss, {
-    type, active: true, pool, qi: 0, max, hp: max, hearts, maxHearts: hearts, combo: 0, maxCombo: 0,
+    type, fam, def, range, tune, clock: clockRules, tally: newTally(), turn: null, crits: 0, biggest: 0, heartsLost: 0, stake: 1, twist: {},
+    active: true, pool, qi: 0, max, hp: max, hearts, maxHearts: hearts, combo: 0, maxCombo: 0,
     right: 0, answered: 0, missed: new Map(), asked: new Set(), start: Date.now(), locked: false, enraged: false,
     // Following how it's going: the level of question, misses waiting to come back, and what was learned.
-    level: 0, retry: [], seen: new Set(), ease: 0, paused: false, first: new Set(), fixed: new Set(),
+    level: range.start, retry: [], seen: new Set(), ease: 0, paused: false, first: new Set(), fixed: new Set(),
     heartUsed: false, frozen: false, fiftyUsed: false,
     // The Deadline
-    energy: 0, clockLeft: CLOCK.ms, clockLast: performance.now(), clockFrozenUntil: 0, attacks: 0,
+    energy: 0, clockLeft: clockRules.ms, clockLast: performance.now(), clockFrozenUntil: 0, attacks: 0,
     // The Ironclad Proctor
     shield: SHIELD.layers, stagger: 0,
     // The Homework Hydra
     headsMax: max + 3,
     // For the show only (never changes the rules): damage so far, the phase, and what's drawn.
-    dealt: 0, chops: 0, max0: max, phase: 1, phaseSeen: 1, round: 0, shownHeads: type === "hydra" ? max : 0, shownShield: SHIELD.layers,
+    dealt: 0, chops: 0, max0: max, phase: 1, phaseSeen: 1, round: 0, shownHeads: fam === "hydra" ? max : 0, shownShield: SHIELD.layers,
   });
-  const clock = type === "clock";
-  const timer = `<div class="timer${clock ? " clock-timer" : ""}" id="timer"><span id="timer-fill"></span>${clock ? '<b id="clock-text"></b>' : ""}</div>`;
+  const clock = fam === "clock";
+  const timer = `<div class="timer${clock ? " clock-timer" : ""}${def.noTimer ? " no-timer" : ""}" id="timer"><span id="timer-fill"></span>${clock ? '<b id="clock-text"></b>' : ""}</div>`;
   body.innerHTML = `
-    <div class="arena boss-${type}" id="arena" data-phase="1">
+    <div class="arena boss-${type} fam-${fam}" id="arena" data-phase="1" data-level="${tune.label.toLowerCase()}">
       <div class="battle" id="battle">
         ${sceneMarkup(type)}
         <div class="bhud">
           <div class="hud-side hud-you">
             <span class="portrait" aria-hidden="true">${HERO_ART}</span>
             <div class="hud-info">
-              <span class="hud-name" id="hud-you-name"></span>
+              <span class="hud-name" id="hud-you-name"></span><span class="hud-level" id="hud-level"></span>
               ${clock ? '<span class="hud-sub">Time is your life</span>' : '<span class="hearts" id="hearts"></span>'}
             </div>
           </div>
@@ -4436,7 +4614,7 @@ function startBoss(type = boss.next || "exam") {
           </div>
           <div class="hud-side hud-boss">
             <div class="hp-label"><strong class="boss-name"></strong><span class="phase-pips" id="boss-phase" aria-hidden="true"><i></i><i></i><i></i></span></div>
-            <div class="hp-bar" role="progressbar" aria-label="${type === "hydra" ? "Heads left" : "Boss health"}" aria-valuemin="0" aria-valuemax="${max}"><span class="hp-chip" id="boss-chip"></span><span class="hp-fill" id="boss-hp"></span></div>
+            <div class="hp-bar" role="progressbar" aria-label="${fam === "hydra" ? "Heads left" : "Boss health"}" aria-valuemin="0" aria-valuemax="${max}"><span class="hp-chip" id="boss-chip"></span><span class="hp-fill" id="boss-hp"></span></div>
             <div class="hp-under"><span class="boss-status" id="boss-status"></span><span class="mono" id="boss-hp-text"></span></div>
           </div>
         </div>
@@ -4445,7 +4623,7 @@ function startBoss(type = boss.next || "exam") {
           <div class="fighter idle" id="hero">${HERO_ART}<span class="ground-shadow"></span></div>
           <div class="boss-stage">
             <div class="boss-sprite idle entering" id="boss-sprite">${bossArt(type, max)}</div>
-            ${type === "shield" ? '<div class="barrier" id="barrier" aria-hidden="true"><i></i><i></i><i></i></div>' : ""}
+            ${fam === "shield" ? '<div class="barrier" id="barrier" aria-hidden="true"><i></i><i></i><i></i></div>' : ""}
             <span class="ground-shadow"></span>
             <p class="boss-say" id="boss-say" aria-hidden="true"></p>
             <div class="dmg-layer" id="dmg-layer"></div>
@@ -4471,6 +4649,8 @@ function startBoss(type = boss.next || "exam") {
     </div>`;
   body.querySelector(".boss-name").textContent = bossName(type);
   $("hud-you-name").textContent = player.name || "You";
+  $("hud-level").textContent = tune.label;
+  def.start?.(boss);
   // The Start button sits below the arena, so bring the fight itself into view.
   bringIntoView($("arena"));
   setTimeout(() => $("boss-sprite")?.classList.remove("entering"), 700);
@@ -4478,7 +4658,7 @@ function startBoss(type = boss.next || "exam") {
   setTimeout(() => bossSay(BOSS_FLAVOR[type].intro), 500);
   fx.play("enrage");
   updateBossHud();
-  if (type === "clock") runClock();
+  if (fam === "clock") runClock();
   nextBossQuestion();
 }
 
@@ -4524,8 +4704,8 @@ function bossMood(mood, ms = 520) {
 // (The Final Exam's own rule, the faster timer at half health, is its phase 2.)
 function bossPhaseNow() {
   const f = boss.hp / boss.max0;
-  if (boss.type === "exam") return boss.enraged ? (f <= 0.2 ? 3 : 2) : 1;
-  if (boss.type === "hydra") return boss.hp <= 1 ? 3 : boss.hp <= Math.ceil(boss.max0 / 2) ? 2 : 1;
+  if (boss.fam === "exam" && !boss.def.noEnrage) return boss.enraged ? (f <= 0.2 ? 3 : 2) : 1;
+  if (boss.fam === "hydra") return boss.hp <= 1 ? 3 : boss.hp <= Math.ceil(boss.max0 / 2) ? 2 : 1;
   return f <= 0.25 ? 3 : f <= 0.6 ? 2 : 1;
 }
 function updatePhase() {
@@ -4540,10 +4720,10 @@ function updatePhase() {
     const flavor = BOSS_FLAVOR[boss.type];
     setTimeout(() => {
       if (!boss.active) return;
-      banner(boss.type === "exam" && phase === 2 ? "Enraged! The timer is faster" : phase === 3 ? "Final phase" : "Phase 2");
+      banner(boss.fam === "exam" && !boss.def.noEnrage && phase === 2 ? "Enraged! The timer is faster" : phase === 3 ? "Final phase" : "Phase 2");
       bossSay(phase === 3 ? flavor.phase3 : flavor.phase2, 2200);
       replay($("battle"), "cam-heavy", 500);
-      if (boss.type !== "exam" || phase === 3) fx.play("phase");
+      if (boss.fam !== "exam" || phase === 3) fx.play("phase");
     }, 380);
   }
 }
@@ -4552,7 +4732,7 @@ function updateBossHud() {
   const pct = `${(boss.hp / boss.max) * 100}%`;
   $("boss-hp").style.width = pct;
   $("boss-chip").style.width = pct; // the pale "chip" bar lags behind, like in fighting games
-  $("boss-hp-text").textContent = boss.type === "hydra" ? `${boss.hp} ${boss.hp === 1 ? "head" : "heads"}` : `${boss.hp} / ${boss.max}`;
+  $("boss-hp-text").textContent = boss.fam === "hydra" ? `${boss.hp} ${boss.hp === 1 ? "head" : "heads"}` : `${boss.hp} / ${boss.max}`;
   $("boss-hp").parentElement.setAttribute("aria-valuenow", boss.hp);
   const hearts = $("hearts");
   while (hearts.children.length < boss.maxHearts) { const h = el("span", "heart"); h.innerHTML = HEART_SVG; hearts.append(h); }
@@ -4569,12 +4749,13 @@ function updateBossHud() {
   $("boss-round").textContent = boss.round ? `Question ${boss.round}` : "";
   // What state the boss is in, in words.
   const status = $("boss-status");
-  const word = boss.type === "exam" ? (boss.enraged ? "Enraged: faster timer" : "")
-    : boss.type === "shield" ? (boss.shield > 0 ? `Shield: ${boss.shield} of ${SHIELD.layers}` : `Exposed: double damage, ${boss.stagger} ${boss.stagger === 1 ? "hit" : "hits"} left`)
-    : boss.type === "clock" ? (boss.dealt ? `${boss.dealt} damage dealt` : "")
+  const def0 = bossDef();
+  const word = boss.fam === "exam" ? (boss.enraged ? "Enraged: faster timer" : "")
+    : boss.fam === "shield" ? (boss.shield > 0 ? `Shield: ${boss.shield} of ${SHIELD.layers}` : `Exposed: double damage, ${boss.stagger} ${boss.stagger === 1 ? "hit" : "hits"} left`)
+    : boss.fam === "clock" ? (boss.dealt ? `${boss.dealt} damage dealt` : "")
     : "";
-  status.textContent = word;
-  status.classList.toggle("hot", (boss.type === "exam" && boss.enraged) || (boss.type === "shield" && boss.shield === 0));
+  status.textContent = def0.status?.(boss) || word;
+  status.classList.toggle("hot", (boss.fam === "exam" && boss.enraged) || (boss.fam === "shield" && boss.shield === 0));
   updatePhase();
   renderMech();
 }
@@ -4583,16 +4764,17 @@ function updateBossHud() {
 function renderMech() {
   const box = $("boss-mech");
   if (!box) return;
-  if (boss.type === "clock") {
+  bossDef().mech?.(box, boss);
+  if (boss.fam === "clock") {
     if (!box.firstChild) {
       const meter = el("div", "energy");
       meter.setAttribute("role", "meter");
       meter.setAttribute("aria-label", "Energy");
       meter.setAttribute("aria-valuemin", "0");
-      meter.setAttribute("aria-valuemax", String(CLOCK.maxEnergy));
+      meter.setAttribute("aria-valuemax", String(boss.clock.maxEnergy));
       meter.append(el("span", "energy-label", "Energy"));
       const cells = el("span", "energy-cells");
-      for (let i = 0; i < CLOCK.maxEnergy; i++) cells.append(el("i"));
+      for (let i = 0; i < boss.clock.maxEnergy; i++) cells.append(el("i"));
       meter.append(cells, el("span", "energy-num mono"));
       const atk = el("div", "attacks");
       for (const a of ATTACKS) {
@@ -4614,8 +4796,8 @@ function renderMech() {
     }
     const meter = box.querySelector(".energy");
     meter.setAttribute("aria-valuenow", String(boss.energy));
-    meter.classList.toggle("full", boss.energy >= CLOCK.maxEnergy);
-    box.querySelector(".energy-num").textContent = `${boss.energy} / ${CLOCK.maxEnergy}`;
+    meter.classList.toggle("full", boss.energy >= boss.clock.maxEnergy);
+    box.querySelector(".energy-num").textContent = `${boss.energy} / ${boss.clock.maxEnergy}`;
     [...box.querySelectorAll(".energy-cells i")].forEach((c, i) => {
       const on = i < boss.energy;
       if (on && !c.classList.contains("on")) replay(c, "charge", 450);
@@ -4627,7 +4809,7 @@ function renderMech() {
       b.disabled = !boss.active || boss.energy < a.cost;
       if (was && !b.disabled) replay(b, "pop", 400); // just became affordable
     });
-  } else if (boss.type === "shield") {
+  } else if (boss.fam === "shield") {
     // The barrier in front of the Proctor: one ring per layer, cracking off as they break.
     const rings = $("barrier") ? [...$("barrier").children] : [];
     rings.forEach((ring, i) => {
@@ -4638,7 +4820,7 @@ function renderMech() {
     });
     $("boss-sprite").classList.toggle("exposed", boss.shield === 0 && boss.hp > 0);
     boss.shownShield = boss.shield;
-  } else if (boss.type === "hydra") {
+  } else if (boss.fam === "hydra") {
     // Heads really come off and grow back: the drawing follows the count.
     const group = $("boss-sprite").querySelector(".hy-heads");
     if (group && boss.hp !== boss.shownHeads) {
@@ -4665,13 +4847,13 @@ function runClock() {
   const timer = $("timer");
   const label = $("clock-text");
   const tick = (now) => {
-    if (!boss.active || boss.type !== "clock") return;
+    if (!boss.active || boss.fam !== "clock") return;
     const dt = now - boss.clockLast;
     boss.clockLast = now;
     const frozen = now < boss.clockFrozenUntil;
     if (!frozen && !boss.paused) boss.clockLeft = Math.max(0, boss.clockLeft - dt);
     timer.classList.toggle("frozen", frozen);
-    const frac = boss.clockLeft / CLOCK.ms;
+    const frac = boss.clockLeft / boss.clock.ms;
     fill.style.width = `${Math.min(1, frac) * 100}%`;
     timer.classList.toggle("low", frac < 0.25);
     const secs = Math.ceil(boss.clockLeft / 1000);
@@ -4697,7 +4879,7 @@ function runClock() {
 // the boss flinches and the camera kicks. `kind` picks the look; none of it changes damage.
 const STRIKES = {
   slash: { hero: "strike", fx: "fx-slash", cam: "cam-hit", ms: 420 },
-  crit: { hero: "strike", fx: "fx-crit", cam: "cam-heavy", ms: 520 },
+  crit: { hero: "leap", fx: "fx-crit", cam: "cam-heavy", ms: 620 },
   chop: { hero: "strike", fx: "fx-chop", cam: "cam-hit", ms: 420 },
   guard: { hero: "strike", fx: "fx-guard", cam: "cam-hit", ms: 420 },
   jab: { hero: "strike quick", fx: "fx-jab", cam: "cam-hit", ms: 300 },
@@ -4731,6 +4913,7 @@ function heroStrike(kind) {
   layer.append(mark);
   setTimeout(() => mark.remove(), 900);
   replay($("battle"), s.cam, 520);
+  if (kind === "crit" || kind === "blast") { const b = $("battle"); b.classList.add("hitstop"); setTimeout(() => b.classList.remove("hitstop"), 90); }
   bossMood("hurt");
 }
 // The boss's move, when the player gets one wrong or runs out of time.
@@ -4752,7 +4935,7 @@ function bossStrike() {
 }
 
 function useAttack(id) {
-  if (!boss.active || boss.type !== "clock") return;
+  if (!boss.active || boss.fam !== "clock") return;
   const a = ATTACKS.find((x) => x.id === id);
   if (!a || boss.energy < a.cost) return;
   boss.energy -= a.cost;
@@ -4804,16 +4987,24 @@ function nextBossQuestion() {
   boss.frozen = false;
   boss.fiftyUsed = false;
   boss.round++;
-  if (boss.type !== "clock") $("timer").classList.remove("frozen");
+  if (boss.fam !== "clock") $("timer").classList.remove("frozen");
   const eased = boss.ease > 0;
-  $("boss-kind").textContent = (q.back ? "Back again: you missed this one" : q.kind === "hard" ? "A harder one" : q.kind === "card" ? "Which answer matches this?" : "Question")
-    + (eased && boss.type !== "clock" ? ". Extra time on this one." : "");
+  // A boss's twist for this one question (an ambush, a breath of fire...), announced before it's asked.
+  boss.turn = boss.def.turn?.(boss, q) || null;
+  $("arena").dataset.turn = boss.turn?.cls || "";
+  if (boss.turn?.label) banner(boss.turn.label);
+  $("boss-kind").textContent = (boss.turn?.kind ? `${boss.turn.kind}. ` : "") + (q.back ? "Back again: you missed this one" : q.typed ? "Type the answer" : q.kind === "hard" ? "A harder one" : q.kind === "card" ? "Which answer matches this?" : "Question")
+    + (eased && boss.fam !== "clock" ? ". Extra time on this one." : "");
   $("boss-q").textContent = q.prompt;
   $("boss-round").textContent = `Question ${boss.round}`;
-  $("boss-log").textContent = boss.type === "clock" && boss.energy === 0 && boss.right === 0 ? "Answer to charge energy, then pick an attack." : "";
+  $("boss-log").textContent = boss.fam === "clock" && boss.energy === 0 && boss.right === 0 ? "Answer to charge energy, then pick an attack." : "";
   const opts = $("boss-options");
   opts.innerHTML = "";
-  q.options.forEach((text, n) => {
+  opts.classList.toggle("is-typed", Boolean(q.typed));
+  if (q.typed) {
+    opts.append(typedBox((text) => bossAnswer(text), "boss-typed"));
+    if (boss.round > 1 || matchMedia("(pointer: fine)").matches) opts.querySelector("input").focus({ preventScroll: true });
+  } else q.options.forEach((text, n) => {
     const b = el("button", "option");
     b.type = "button";
     b.innerHTML = `<span class="letter">${n + 1}</span><span></span>`;
@@ -4825,13 +5016,14 @@ function nextBossQuestion() {
   replay(opts.parentElement.querySelector(".q-panel"), "q-in", 320);
   boss.qStart = performance.now();
   renderPowers();
-  if (boss.type === "clock") return; // The Deadline uses one clock for the whole fight
+  if (boss.fam === "clock") return; // The Deadline uses one clock for the whole fight
   // Longer questions get a bit more reading time.
-  const chars = q.prompt.length + q.options.join("").length;
+  const chars = q.prompt.length + (q.typed ? 130 : q.options.join("").length); // typing takes a few seconds longer
   // A miss buys more time on the next two questions; a run of three right tightens it a little.
   const pace = eased ? 1.3 : boss.combo >= 3 ? 0.85 : 1;
   if (eased) boss.ease--;
-  boss.limit = ((boss.enraged ? BOSS.enragedMs : BOSS.calmMs) + Math.min(6000, chars * 30)) * pace;
+  boss.limit = ((boss.enraged ? BOSS.enragedMs : BOSS.calmMs) + Math.min(6000, chars * 30)) * pace * boss.tune.time * (boss.def.timeScale || 1) * (boss.turn?.time || 1);
+  if (boss.def.noTimer) { $("timer-fill").style.width = "100%"; return; } // no clock on this one: think it through
   const fill = $("timer-fill");
   const timer = $("timer");
   const tick = (now) => {
@@ -4847,7 +5039,8 @@ function nextBossQuestion() {
 
 /* Power-ups bought at the prize counter (the Deadline uses them on its clock). */
 function timeLeft() {
-  if (boss.type === "clock") return Math.max(0, 1 - (performance.now() - boss.qStart) / CLOCK.quickMs);
+  if (boss.fam === "clock") return Math.max(0, 1 - (performance.now() - boss.qStart) / boss.clock.quickMs);
+  if (boss.def.noTimer) return 0;
   return boss.frozen ? boss.frozenLeft : Math.max(0, 1 - (performance.now() - boss.qStart) / boss.limit);
 }
 function renderPowers() {
@@ -4856,8 +5049,8 @@ function renderPowers() {
   box.innerHTML = "";
   const inv = player.inventory;
   if (!inv.heart && !inv.freeze && !inv.fifty) return; // nothing to show until you buy some
-  const clock = boss.type === "clock";
-  const ready = { heart: !boss.heartUsed, freeze: clock ? performance.now() >= boss.clockFrozenUntil : !boss.frozen, fifty: !boss.fiftyUsed };
+  const clock = boss.fam === "clock";
+  const ready = { heart: !boss.heartUsed, freeze: clock ? performance.now() >= boss.clockFrozenUntil : !boss.frozen && !boss.def.noTimer, fifty: !boss.fiftyUsed && !boss.q?.typed };
   const label = { heart: clock ? "+10 seconds" : null, freeze: clock ? "Freeze the clock" : null };
   for (const item of POWERUPS) {
     const b = el("button", `power power-${item.id}`);
@@ -4870,7 +5063,7 @@ function renderPowers() {
 }
 function usePower(id) {
   if (!boss.active || boss.locked || !player.inventory[id]) return;
-  const clock = boss.type === "clock";
+  const clock = boss.fam === "clock";
   if (id === "heart") {
     if (boss.heartUsed) return;
     boss.heartUsed = true;
@@ -4897,7 +5090,7 @@ function usePower(id) {
     }
     fx.play("flip");
   } else if (id === "fifty") {
-    if (boss.fiftyUsed) return;
+    if (boss.fiftyUsed || boss.q.typed) return;
     boss.fiftyUsed = true;
     const wrong = shuffle([0, 1, 2, 3].filter((n) => n !== boss.q.answer)).slice(0, 2);
     const buttons = $("boss-options").children;
@@ -4920,13 +5113,19 @@ function showDamage(amount, crit, text) {
 
 function bossAnswer(choice) {
   if (!boss.active || boss.locked) return;
-  if (choice >= 0 && $("boss-options").children[choice]?.disabled) return; // removed by 50/50
+  const timedOut = choice === -1;
+  if (typeof choice === "number" && choice >= 0 && (boss.q.typed || $("boss-options").children[choice]?.disabled)) return; // removed by 50/50, or a number key on a typed question
   boss.locked = true;
-  if (choice >= 0) logStudy(); // a timeout isn't studying
+  if (!timedOut) logStudy(); // a timeout isn't studying
   cancelAnimationFrame(boss.raf);
   renderPowers();
   const q = boss.q;
   const left = timeLeft();
+  const correct = !timedOut && answerRight(q, choice);
+  const turn = boss.turn || {};
+  tallyAnswer(boss.tally, q, correct, performance.now() - boss.qStart);
+  const typedInput = $("boss-typed");
+  if (typedInput) { typedInput.disabled = true; typedInput.classList.add(correct ? "is-right" : "is-wrong"); typedInput.form.querySelector("button").disabled = true; }
   $("boss-options").querySelectorAll(".option").forEach((b, n) => {
     b.disabled = true;
     if (n === q.answer) b.classList.add("correct");
@@ -4945,29 +5144,35 @@ function bossAnswer(choice) {
     boss.active = false;
     boss.wait = setTimeout(() => endBoss(true), 1000);
   };
-  if (choice >= 0) $("boss-options").children[choice]?.classList.add("picked");
+  if (typeof choice === "number" && choice >= 0) $("boss-options").children[choice]?.classList.add("picked");
 
-  if (choice === q.answer) {
+  if (correct) {
     boss.right++;
     boss.combo++;
     boss.maxCombo = Math.max(boss.maxCombo, boss.combo);
     if (boss.missed.has(q.prompt)) boss.fixed.add(q.prompt); else boss.first.add(q.prompt);
-    if (boss.combo >= 2) boss.level = Math.min(2, boss.level + 1);
+    if (boss.combo >= 2) boss.level = Math.min(boss.range.max, boss.level + 1);
+    const twistSaid = boss.def.onRight?.(boss, { left, q, turn }) || "";
+    // A streak is called out as it grows (3, 5, 8, then every 5), and the counter grows with it.
+    const milestone = { 3: "3 in a row!", 5: "5 in a row! On fire", 8: "8 in a row! Unstoppable" }[boss.combo] || (boss.combo >= 10 && boss.combo % 5 === 0 ? `${boss.combo} in a row!` : "");
+    if (milestone) setTimeout(() => { if (boss.active) { banner(milestone); fx.play("pair"); } }, 420);
+    $("combo").dataset.heat = boss.combo >= 8 ? "3" : boss.combo >= 5 ? "2" : boss.combo >= 3 ? "1" : "0";
     const comboText = boss.combo >= 2 ? `Combo x${boss.combo}.` : "";
 
-    if (boss.type === "clock") {
+    if (boss.fam === "clock") {
       const quick = left > 0;
-      const gain = Math.min(quick ? 2 : 1, CLOCK.maxEnergy - boss.energy);
+      const gain = Math.min(quick ? 2 : 1, boss.clock.maxEnergy - boss.energy);
+      if (boss.clock.bonusMs) boss.clockLeft = Math.min(boss.clock.ms, boss.clockLeft + boss.clock.bonusMs);
       boss.energy += gain;
       fx.play(gain ? "charge" : "good");
       if (gain) replay($("hero"), "power-up", 450);
-      say(true, gain ? `+${gain} energy${quick ? " (quick!)" : ""}` : "Energy full! Use an attack.", "");
+      say(true, gain ? `+${gain} energy${quick ? " (quick!)" : ""}` : "Energy full! Use an attack.", [boss.clock.bonusMs ? `+${boss.clock.bonusMs / 1000} seconds.` : "", twistSaid].filter(Boolean).join(" "));
       updateBossHud();
       boss.wait = setTimeout(nextBossQuestion, 450);
       return;
     }
 
-    if (boss.type === "hydra") {
+    if (boss.fam === "hydra") {
       const chops = boss.combo % 3 === 0 ? 2 : 1;
       boss.hp = Math.max(0, boss.hp - chops);
       boss.chops += chops;
@@ -4983,7 +5188,7 @@ function bossAnswer(choice) {
       return;
     }
 
-    if (boss.type === "shield" && boss.shield > 0) {
+    if (boss.fam === "shield" && boss.shield > 0) {
       boss.shield--;
       heroStrike("guard");
       replay(sprite, "hit", 320);
@@ -5003,20 +5208,23 @@ function bossAnswer(choice) {
     }
 
     // The Final Exam, or the Proctor with its shield down: a damage hit.
-    const crit = left > BOSS.critAbove;
+    const crit = left > BOSS.critAbove || Boolean(turn.crit);
     const comboBonus = 1 + Math.min(boss.combo - 1, 5) * 0.1;   // up to +50%
     const speedBonus = 1 + 0.5 * left;                           // up to +50%
-    const mult = boss.type === "shield" ? SHIELD.damage : (crit ? 1.5 : 1);
-    const dmg = Math.round(BOSS.baseDamage * speedBonus * comboBonus * mult);
+    const mult = boss.fam === "shield" ? SHIELD.damage : (crit ? 1.5 : 1);
+    const plain = Math.round(BOSS.baseDamage * speedBonus * comboBonus * mult * (turn.dmg || 1) * (q.typed ? 1.25 : 1));
+    const dmg = Math.max(1, Math.round(boss.def.damage ? boss.def.damage(plain, boss, { left, q, turn, crit }) : plain));
+    if (crit) boss.crits++;
+    boss.biggest = Math.max(boss.biggest, dmg);
     boss.hp = Math.max(0, boss.hp - dmg);
     boss.dealt += dmg;
-    heroStrike(crit || boss.type === "shield" ? "crit" : "slash");
-    showDamage(dmg, crit || boss.type === "shield");
+    heroStrike(crit || boss.fam === "shield" ? "crit" : "slash");
+    showDamage(dmg, crit || boss.fam === "shield");
     replay(sprite, "hit", 320);
     sparks($("dmg-layer"), crit ? 16 : 9, crit ? cssVar("--bad") : cssVar("--accent"));
     fx.play(crit ? "crit" : "hit");
-    say(true, boss.type === "shield" ? "Direct hit!" : crit ? "Critical hit!" : "Hit!", `${dmg} damage. ${comboText}`.trim());
-    if (boss.type === "shield") {
+    say(true, turn.hit || (boss.fam === "shield" ? "Direct hit!" : crit ? "Critical hit!" : "Hit!"), `${dmg} damage. ${comboText} ${twistSaid}`.replace(/\s+/g, " ").trim());
+    if (boss.fam === "shield") {
       boss.stagger--;
       if (boss.stagger === 0 && boss.hp > 0) {
         boss.shield = SHIELD.layers;
@@ -5025,7 +5233,7 @@ function bossAnswer(choice) {
     }
     updateBossHud();
     if (boss.hp === 0) return win();
-    if (boss.type === "exam" && !boss.enraged && boss.hp <= boss.max / 2) {
+    if (boss.fam === "exam" && !boss.enraged && !boss.def.noEnrage && boss.hp <= boss.max / 2) {
       boss.enraged = true;
       sprite.classList.add("enraged");
       setTimeout(() => fx.play("enrage"), 250);
@@ -5037,29 +5245,36 @@ function bossAnswer(choice) {
 
   // Wrong answer, or out of time.
   boss.combo = 0;
+  $("combo").dataset.heat = "0";
   boss.missed.set(q.prompt, q);
   boss.fixed.delete(q.prompt);
   boss.retry.push({ q, at: boss.round + 3 }); // it comes back soon
-  boss.level = Math.max(0, boss.level - 1);
+  boss.level = Math.max(boss.range.min, boss.level - 1);
   boss.ease = 2;
   bossStrike();
   if (Math.random() < 0.6) bossSay(pickLine(BOSS_FLAVOR[boss.type].taunts));
   fx.play("hurt");
-  if (boss.type === "clock") {
-    boss.clockLeft = Math.max(0, boss.clockLeft - CLOCK.wrongPenaltyMs);
-    say(false, `-${CLOCK.wrongPenaltyMs / 1000} seconds!`, "");
+  if (boss.fam === "clock") {
+    boss.clockLeft = Math.max(0, boss.clockLeft - boss.clock.wrongPenaltyMs);
+    say(false, `-${boss.clock.wrongPenaltyMs / 1000} seconds!`, "");
     updateBossHud();
+    boss.def.onWrong?.(boss, { q, turn });
     if (boss.clockLeft > 0) bossReview(q, false, nextBossQuestion); // at zero the clock ends the fight itself
     return;
   }
-  boss.hearts--;
-  let head = choice < 0 ? "Too slow!" : "Ouch!";
-  if (boss.type === "shield") {
+  const cost = Math.max(1, turn.hearts || 1) * (boss.stake > 1 ? 2 : 1);
+  boss.hearts -= cost;
+  boss.heartsLost += cost;
+  let head = timedOut ? "Too slow!" : "Ouch!";
+  if (cost > 1) head += ` That cost ${cost} hearts.`;
+  const wrongSaid = boss.def.onWrong?.(boss, { q, turn }) || "";
+  if (wrongSaid) head += ` ${wrongSaid}`;
+  if (boss.fam === "shield") {
     const was = boss.shield;
     boss.shield = SHIELD.layers;
     boss.stagger = 0;
     if (was < SHIELD.layers) { head += " The shield is back up."; banner("Shield restored"); }
-  } else if (boss.type === "hydra") {
+  } else if (boss.fam === "hydra") {
     if (boss.hp < boss.headsMax) {
       boss.hp++;
       boss.max = Math.max(boss.max, boss.hp);
@@ -5076,7 +5291,7 @@ function bossAnswer(choice) {
 
 function endBoss(won) {
   stopBoss();
-  const type = boss.type;
+  const type = boss.type, fam = boss.fam;
   const secs = (Date.now() - boss.start) / 1000;
   const accuracy = boss.answered ? Math.round((boss.right / boss.answered) * 100) : 0;
   let record = false;
@@ -5084,14 +5299,16 @@ function endBoss(won) {
     const best = Number(safeGet(bossKey(type)));
     if (!best || secs < best) { safeSet(bossKey(type), String(secs)); record = true; }
   }
-  const timeLeftFrac = boss.clockLeft / CLOCK.ms;
-  const rank = type === "clock"
+  const timeLeftFrac = boss.clockLeft / boss.clock.ms;
+  const rank = fam === "clock"
     ? (timeLeftFrac >= 0.35 && accuracy >= 85 ? "S" : timeLeftFrac >= 0.15 ? "A" : "B")
-    : (boss.hearts >= BOSS.hearts && accuracy >= 90 ? "S" : boss.hearts >= 2 ? "A" : "B");
+    : (boss.hearts >= boss.maxHearts && accuracy >= 90 ? "S" : boss.hearts >= 2 ? "A" : "B");
   const base = won
     ? 50 + { S: 60, A: 30, B: 10 }[rank] + Math.min(boss.maxCombo * 5, 40) + (boss.missed.size === 0 ? 25 : 0)
     : Math.min(boss.right * 2, 20);
-  const got = award(base, won ? `for beating ${bossName(type)}` : "for the hits you landed", "boss", { win: won });
+  noteSkill(boss.right, boss.answered, boss.level);
+  if (won) noteBossWin(type, rank);
+  const got = award(Math.round(base * boss.tune.tickets), won ? `for beating ${bossName(type)}` : "for the hits you landed", "boss", { win: won });
   reportToClass({ kind: "boss", won, accuracy, secs, missed: [...boss.missed.keys()], asked: [...boss.asked] });
 
   if (won) { confetti(120); fx.play("win"); } else fx.play("lose");
@@ -5099,7 +5316,7 @@ function endBoss(won) {
   const wrap = el("div", `boss-end boss-${type} ${won ? "won" : "lost"}`);
   wrap.dataset.phase = won ? "1" : "3";
   const scene = el("div", "battle end-battle");
-  const heads = type === "hydra" ? Math.min(boss.hp, HYDRA_SLOTS.length) : 3;
+  const heads = fam === "hydra" ? Math.min(boss.hp, HYDRA_SLOTS.length) : 3;
   scene.innerHTML = `${sceneMarkup(type)}
     <div class="fighters">
       <div class="fighter ${won ? "cheer" : "down"}">${HERO_ART}<span class="ground-shadow"></span></div>
@@ -5121,14 +5338,15 @@ function endBoss(won) {
     card.append(big);
   } else {
     // How far the fight got, in real numbers, so the rematch has a target.
-    const left = type === "hydra" ? `${boss.hp} ${boss.hp === 1 ? "head" : "heads"} left on it` : boss.hp >= boss.max ? "It's still at full health" : `You took it down to ${Math.ceil((boss.hp / boss.max) * 100)}% health`;
+    const left = fam === "hydra" ? `${boss.hp} ${boss.hp === 1 ? "head" : "heads"} left on it` : boss.hp >= boss.max ? "It's still at full health" : `You took it down to ${Math.ceil((boss.hp / boss.max) * 100)}% health`;
     card.append(el("p", "score-big end-lost", "Try again"), el("p", "end-progress", `${left}. ${boss.right} right ${boss.right === 1 ? "answer" : "answers"} so far.`));
   }
   const stats = el("div", "stats");
-  const last = type === "clock"
+  stats.hidden = typeof matchReport === "function"; // the match report below carries these and more
+  const last = fam === "clock"
     ? [`${Math.ceil(boss.clockLeft / 1000)}s`, "Time left"]
     : [String(Math.max(0, boss.hearts)), "Hearts left"];
-  const dealt = type === "hydra" ? [String(boss.chops), "Heads chopped"] : [String(boss.dealt), "Damage dealt"];
+  const dealt = fam === "hydra" ? [String(boss.chops), "Heads chopped"] : [String(boss.dealt), "Damage dealt"];
   [[`${secs.toFixed(1)}s`, "Time"], [`${accuracy}%`, "Accuracy"], [`${boss.right} of ${boss.answered}`, "Right answers"], dealt, [`x${boss.maxCombo}`, "Best combo"], last]
     .forEach(([value, label]) => {
       const box = el("div");
@@ -5136,11 +5354,11 @@ function endBoss(won) {
       stats.append(box);
     });
   card.append(stats);
-  if (!won && type === "clock" && boss.energy >= 1) card.append(el("p", "muted small", `You still had ${boss.energy} energy saved. Spend it before the clock runs out!`));
+  if (!won && fam === "clock" && boss.energy >= 1) card.append(el("p", "muted small", `You still had ${boss.energy} energy saved. Spend it before the clock runs out!`));
   if (got > 0) {
     const prize = el("p", "prize-line");
     prize.append(el("strong", "", `+${got} tickets`));
-    if (got < base) prize.append(el("span", "muted small", " Replays of the same boss today earn fewer tickets."));
+    if (got < Math.round(base * boss.tune.tickets)) prize.append(el("span", "muted small", " Replays of the same boss today earn fewer tickets."));
     else if (player.crew) prize.append(el("span", "muted small", ` Added to ${player.crew.name}'s leaderboard.`));
     else prize.append(el("span", "muted small", " Spend them at the prize counter, or start a crew to compete with friends."));
     card.append(prize);
@@ -5165,17 +5383,24 @@ function endBoss(won) {
   const next = el("button", "btn", "Fight a new boss");
   next.type = "button";
   next.addEventListener("click", () => { boss.next = pickBoss(type); renderBossIntro(boss.next); });
+  const roster = el("button", "btn btn-quiet", "All bosses");
+  roster.type = "button";
+  roster.addEventListener("click", () => renderBossRoster());
   const study = el("button", "btn btn-quiet", "Study the flashcards");
   study.type = "button";
   study.addEventListener("click", () => showView("cards"));
-  row.append(again, next, study);
+  row.append(again, next, roster, study);
   card.append(row);
+  if (typeof matchReport === "function") {
+    matchReport(card, { game: "boss", tally: boss.tally, right: boss.right, total: boss.answered, secs, level: boss.tune.label, won,
+      extra: [dealt, [`x${boss.maxCombo}`, "Best combo"], fam === "clock" || fam === "hydra" ? null : [String(boss.crits), "Critical hits"], fam === "clock" || fam === "hydra" ? null : [String(boss.biggest), "Biggest hit"], last, won ? [rank, "Rank"] : null].filter(Boolean) });
+  }
   // What you missed, why, and what to do next (practice.js). It comes after the buttons,
   // so the rematch is never a scroll away.
   if (typeof gameFeedback === "function") {
     gameFeedback(card, {
       game: "boss", right: boss.right, total: boss.answered, secs,
-      missed: [...boss.missed.values()].map((q) => ({ prompt: q.prompt, answer: q.options[q.answer], why: q.explain || "", q: fromQuiz({ ...q, explanation: q.explain }) })),
+      missed: [...boss.missed.values()].map((q) => ({ prompt: q.prompt, answer: answerText(q), why: q.explain || "", q: gameToPractice(q) })),
     });
   }
   const body = $("boss-body");
@@ -5188,8 +5413,8 @@ function endBoss(won) {
 document.addEventListener("keydown", (e) => {
   if ($("view-boss").hidden || !boss.active || e.target.matches("textarea, input") || e.ctrlKey || e.metaKey || e.altKey) return;
   const n = "1234".indexOf(e.key);
-  if (e.key.length === 1 && n >= 0) { bossAnswer(n); return; }
-  if (boss.type === "clock") {
+  if (e.key.length === 1 && n >= 0 && !boss.q?.typed) { bossAnswer(n); return; }
+  if (boss.fam === "clock") {
     const a = ATTACKS.find((x) => x.key.toLowerCase() === e.key.toLowerCase());
     if (a) useAttack(a.id);
   }

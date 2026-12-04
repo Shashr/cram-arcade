@@ -855,6 +855,16 @@
           <span class="game-name">Boss battle</span>
           <span class="game-desc">Defeat your notes</span>
         </button>
+        <button role="tab" id="tab-blitz" class="tab game game-blitz" aria-selected="false" data-view="blitz" type="button">
+          <svg class="game-art" viewBox="0 0 64 48" aria-hidden="true"><path class="art-fill" d="M36 3L14 27h13l-3 18 22-25H33z"/></svg>
+          <span class="game-name">Blitz</span>
+          <span class="game-desc">60 seconds</span>
+        </button>
+        <button role="tab" id="tab-tower" class="tab game game-tower" aria-selected="false" data-view="tower" type="button">
+          <svg class="game-art" viewBox="0 0 64 48" aria-hidden="true"><path class="art-fill" d="M20 46V16l12-12 12 12v30z"/><path class="art-ink" d="M20 26h24M20 36h24"/></svg>
+          <span class="game-name">The Tower</span>
+          <span class="game-desc">Climb the floors</span>
+        </button>
       </nav>
 
       <!-- Flashcards -->
@@ -902,6 +912,16 @@
       <div id="view-boss" class="view screen screen-boss" hidden>
         <div id="boss-body"></div>
       </div>
+
+      <!-- Blitz: as many right answers as you can in a minute -->
+      <div id="view-blitz" class="view screen" hidden>
+        <div id="blitz-body"></div>
+      </div>
+
+      <!-- The Tower: a floor for every right answer -->
+      <div id="view-tower" class="view screen" hidden>
+        <div id="tower-body"></div>
+      </div>
     </section>
     </section>
 
@@ -918,40 +938,48 @@
         <select id="practice-set" class="text-input set-select"></select>
         <button class="link-btn" type="button" data-go="create" data-make="ai">New study set</button>
       </div>
-      <section class="workon" id="workon" hidden aria-labelledby="workon-title">
-        <div class="progress-head">
-          <div>
-            <h3 class="section-title" id="workon-title">Work on these</h3>
-            <p class="progress-sub">From your own practice sessions and exams.</p>
-          </div>
-        </div>
-        <ul class="workon-list" id="workon-list"></ul>
-        <p class="muted-on-dark" id="workon-empty" hidden></p>
-        <p class="status" id="workon-status" role="status"></p>
-      </section>
       <div class="practice-modes">
-        <section class="mode-group" aria-labelledby="pm-sessions">
-          <h3 class="section-title" id="pm-sessions">Question sessions</h3>
-          <p class="mode-group-sub">Different kinds of question, with feedback after each answer.</p>
-          <div class="game-list">
-            <button class="game-row is-main" type="button" id="quick-start"><span class="game-dot gd-quick" aria-hidden="true"></span><span><strong id="quick-title">Quick practice</strong><span id="quick-desc">8 mixed questions, starting with anything you got wrong before.</span></span></button>
-            <button class="game-row" type="button" id="mode-custom" aria-controls="custom-practice" aria-expanded="false"><span class="game-dot gd-custom" aria-hidden="true"></span><span><strong>Custom practice</strong><span>Choose the difficulty, the kind of question and the length.</span></span></button>
-            <button class="game-row" type="button" id="mode-mistakes" aria-controls="mistakes" aria-expanded="false"><span class="game-dot gd-mistakes" aria-hidden="true"></span><span><strong>Review mistakes</strong><span id="mode-mistakes-desc">Questions you get wrong are kept here to try again.</span></span></button>
-          </div>
-          <p class="status quick-status" id="quick-status" role="status"></p>
-        </section>
         <section class="mode-group games-panel" aria-labelledby="pg-title">
           <h3 class="section-title" id="pg-title">Games</h3>
           <p class="mode-group-sub">The same set, as a game.</p>
+          <div class="level-pick">
+            <span class="level-pick-label" id="gl-label">Difficulty</span>
+            <div class="seg seg-small" role="radiogroup" aria-labelledby="gl-label" id="game-level">
+              <button type="button" class="seg-btn" role="radio" aria-checked="true" data-value="auto">Adapts to you</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="easy">Easy</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="medium">Medium</button>
+              <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="hard">Hard</button>
+            </div>
+            <p class="level-pick-desc" id="game-level-desc"></p>
+          </div>
           <p class="rounds-note" id="rounds-note" role="status"></p>
           <div class="game-list">
-            <button class="game-row" type="button" data-game="cards"><span class="game-dot gd-cards" aria-hidden="true"></span><span><strong>Flashcards</strong><span>Flip through the terms and sort what you know.</span></span></button>
-            <button class="game-row" type="button" data-game="quiz"><span class="game-dot gd-quiz" aria-hidden="true"></span><span><strong>Quiz</strong><span>Multiple choice with an explanation each time.</span></span></button>
-            <button class="game-row" type="button" data-game="match"><span class="game-dot gd-match" aria-hidden="true"></span><span><strong>Match</strong><span>Pair terms with answers against the clock.</span></span></button>
-            <button class="game-row" type="button" data-game="boss"><span class="game-dot gd-boss" aria-hidden="true"></span><span><strong>Boss battle</strong><span>Right answers are your attacks. Four bosses.</span></span></button>
-          </div>
-        </section>
+            <button class="game-row" type="button" data-game="cards" data-tone="cards"><span class="game-ico gi-cards" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 7h10v12H5z"/><path d="M9 4h10v12"/></svg></span><span><strong>Flashcards</strong><span>Flip through the terms and sort what you know.</span></span></button>
+            <button class="game-row" type="button" data-game="quiz" data-tone="quiz"><span class="game-ico gi-quiz" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 9a3 3 0 1 1 4.5 2.6c-.9.5-1.5 1.1-1.5 2.4"/><circle cx="12" cy="17.5" r=".6"/><rect x="3.5" y="3.5" width="17" height="17" rx="4"/></svg></span><span><strong>Quiz</strong><span>Answer each question, with an explanation each time.</span></span></button>
+            <button class="game-row" type="button" data-game="match" data-tone="match"><span class="game-ico gi-match" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/><path d="M10.5 7h4.5a2 2 0 0 1 2 2v4.5"/></svg></span><span><strong>Match</strong><span>Pair terms with answers against the clock.</span></span></button>
+            <button class="game-row" type="button" data-game="boss" data-tone="boss"><span class="game-ico gi-boss" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 10l-1.5-5L8 7.5 12 4l4 3.5 4.5-2.5L19 10v6a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z"/><path d="M9 12.5l2 1M15 12.5l-2 1M9.5 16h5"/></svg></span><span><strong>Boss battle</strong><span id="boss-row-desc">Right answers are your attacks. Twelve bosses.</span></span></button>
+            <button class="game-row" type="button" data-game="blitz" data-tone="blitz"><span class="game-ico gi-blitz" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 3L5 13.5h5.5L10 21l8-10.5h-5.5z"/></svg></span><span><strong>Blitz</strong><span>60 seconds. How many can you get right?</span></span></button>
+            <button class="game-row" type="button" data-game="tower" data-tone="tower"><span class="game-ico gi-tower" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 21V9l6-5 6 5v12z"/><path d="M6 13h12M6 17h12M10 21v-3h4v3"/></svg></span><span><strong>The Tower</strong><span>Climb a floor for every right answer. Three slips and you fall.</span></span></button>
       </div>
+        </section>
+        <section class="mode-group" aria-labelledby="pm-sessions">
+      <h3 class="section-title" id="pm-sessions">Question sessions</h3>
+      <p class="mode-group-sub">Different kinds of question, with feedback after each answer.</p>
+      <div class="game-list">
+        <button class="game-row is-main" type="button" id="quick-start" data-tone="quick"><span class="game-ico gi-quick" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M10 8.5l5.5 3.5-5.5 3.5z"/></svg></span><span><strong id="quick-title">Quick practice</strong><span id="quick-desc">8 mixed questions, starting with anything you got wrong before.</span></span></button>
+        <button class="game-row" type="button" data-tone="custom" id="mode-custom" aria-controls="custom-practice" aria-expanded="false"><span class="game-ico gi-custom" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></span><span><strong>Custom practice</strong><span>Choose the difficulty, the kind of question and the length.</span></span></button>
+        <button class="game-row" type="button" data-tone="mistakes" id="mode-mistakes" aria-controls="mistakes" aria-expanded="false"><span class="game-ico gi-mistakes" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 1 2.6 5.7"/><path d="M4 18.5v-4.4h4.4"/><path d="M12 8.5v4l2.5 1.5"/></svg></span><span><strong>Review mistakes</strong><span id="mode-mistakes-desc">Questions you get wrong are kept here to try again.</span></span></button>
+      </div>
+      <p class="status quick-status" id="quick-status" role="status"></p>
+    </section>
+      </div>
+      <section class="quests" id="quests" hidden aria-labelledby="quests-title">
+        <div class="quests-head">
+          <h3 class="section-title" id="quests-title">Today's quests</h3>
+          <p class="quests-sub">Three small goals. New ones every day.</p>
+        </div>
+        <ol class="quest-list" id="quest-list"></ol>
+      </section>
       <details class="panel builder" id="custom-practice">
           <summary>
             <span class="builder-title" id="pb-title">Customize practice</span>
@@ -1004,6 +1032,17 @@
         </div>
         <div class="review-list" id="mistakes-list"></div>
         <p class="muted small" id="mistakes-more" hidden></p>
+      </section>
+      <section class="workon" id="workon" hidden aria-labelledby="workon-title">
+        <div class="progress-head">
+          <div>
+            <h3 class="section-title" id="workon-title">Work on these</h3>
+            <p class="progress-sub">From your own practice sessions and exams.</p>
+          </div>
+        </div>
+        <ul class="workon-list" id="workon-list"></ul>
+        <p class="muted-on-dark" id="workon-empty" hidden></p>
+        <p class="status" id="workon-status" role="status"></p>
       </section>
       <p class="guest-note" id="practice-guest" hidden></p>
       <section class="history" id="practice-history" hidden aria-labelledby="ph-title">
@@ -1153,6 +1192,8 @@
   <script src="sets.js"></script>
   <script src="school.js"></script>
   <script src="progress.js"></script>
+<script src="bosses.js"></script>
+<script src="arcade.js"></script>
   <script src="seasons.js"></script>
 </body>
 </html>

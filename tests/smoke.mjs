@@ -14,7 +14,7 @@ const pageErrors = [];
 async function newPage(width = 1200, { tourDone = true } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   // Skip the first-visit tour (it has its own test) unless asked.
-  await page.addInitScript((done) => { if (done) localStorage.setItem("cram-tour-done", "yes"); }, tourDone);
+  await page.addInitScript((done) => { if (done) localStorage.setItem("cram-tour-done", "yes"); if (!localStorage.getItem("cram-game-level")) localStorage.setItem("cram-game-level", "easy"); }, tourDone);
   page.on("pageerror", (e) => pageErrors.push(e.message));
   page.on("console", (m) => { if (/Content Security Policy|Refused to/.test(m.text())) pageErrors.push(m.text()); });
   await page.route("**/accounts.google.com/**", (r) => r.abort()); // no real Google in tests
@@ -379,7 +379,7 @@ await step("quiz: answer every question and earn tickets", async () => {
   await p.evaluate(() => { showView("quiz"); startQuiz(); });
   for (let i = 0; i < 30; i++) {
     if (!(await p.$("#quiz-body .option:not([disabled])"))) break;
-    await p.evaluate(() => { const q = state.set.quiz[quiz.i]; document.querySelectorAll("#quiz-body .option")[q.answer].click(); });
+    await p.evaluate(() => { const q = quiz.list[quiz.i]; document.querySelectorAll("#quiz-body .option")[q.answer].click(); });
     const next = await p.$('#quiz-body button:has-text("Next question"), #quiz-body button:has-text("See my score")');
     if (next) await next.click();
   }
@@ -398,7 +398,7 @@ await step("boss battle: Play button opens it and the boss can be beaten", async
   await p.waitForTimeout(1200);
   for (let i = 0; i < 40; i++) {
     if (await p.$(".boss-end")) break;
-    await p.evaluate(() => { if (boss.active && !boss.locked && boss.q) bossAnswer(boss.q.answer); });
+    await p.evaluate(() => { if (boss.active && !boss.locked && boss.q) bossAnswer(rightResponse(boss.q)); });
     await p.waitForTimeout(250);
   }
   await p.waitForSelector(".boss-end", { timeout: 8000 });
@@ -417,11 +417,11 @@ await step("boss arena: all four bosses fight, react, change phase and can be wo
     const startHp = await p.evaluate(() => boss.hp);
     // A wrong answer: the boss attacks and the rules apply as before.
     const before = await p.evaluate(() => ({ hearts: boss.hearts, clock: boss.clockLeft }));
-    await p.evaluate(() => bossAnswer((boss.q.answer + 1) % 4));
+    await p.evaluate(() => bossAnswer(wrongResponse(boss.q)));
     check(await p.evaluate(() => document.querySelector("#fx-layer .fx-shot") !== null), `${type}: the boss didn't attack on a wrong answer`);
     const after = await p.evaluate(() => ({ hearts: boss.hearts, clock: boss.clockLeft, hp: boss.hp, shield: boss.shield }));
     // The fight stops on the answer until it's been read, and nothing counts down meanwhile.
-    const review = await p.evaluate(() => ({ answer: document.querySelector(".br-answer")?.textContent, right: boss.q.options[boss.q.answer], paused: boss.paused, missed: boss.q.prompt }));
+    const review = await p.evaluate(() => ({ answer: document.querySelector(".br-answer")?.textContent, right: answerText(boss.q), paused: boss.paused, missed: boss.q.prompt }));
     check(review.answer === review.right && review.paused, `${type}: a miss should show the answer and wait (${JSON.stringify(review)})`);
     await p.waitForTimeout(700);
     check(await p.evaluate((c) => boss.locked && Math.abs(boss.clockLeft - c) < 50 && Boolean(document.getElementById("boss-continue")), after.clock), `${type}: the fight should wait on the answer, with the clock stopped`);
@@ -439,7 +439,7 @@ await step("boss arena: all four bosses fight, react, change phase and can be wo
         if (!boss.active) return null;
         if (boss.type === "clock" && boss.energy >= 5) useAttack("blast");
         else if (boss.type === "clock" && boss.energy >= 1 && boss.hp <= 60 * boss.energy) useAttack("jab");
-        else if (!boss.locked && boss.q) bossAnswer(boss.q.answer);
+        else if (!boss.locked && boss.q) bossAnswer(rightResponse(boss.q));
         return { back: boss.q?.back && boss.q.prompt, level: boss.level, phase: boss.phase, shield: boss.shield, rings: document.querySelectorAll("#barrier i:not(.down)").length, heads: document.querySelectorAll(".hy-head:not(.chopped)").length, hp: boss.hp, attr: document.getElementById("arena")?.dataset.phase };
       });
       if (st) {
@@ -464,7 +464,7 @@ await step("boss arena: all four bosses fight, react, change phase and can be wo
   // Losing: three wrong answers, then a defeat screen with a rematch.
   await p.evaluate(() => startBoss("exam"));
   for (let i = 0; i < 8 && !(await p.$(".boss-end")); i++) {
-    await p.evaluate(() => { if (boss.active && !boss.locked) bossAnswer((boss.q.answer + 1) % 4); });
+    await p.evaluate(() => { if (boss.active && !boss.locked) bossAnswer(wrongResponse(boss.q)); });
     await p.waitForTimeout(300);
     if (i === 2) check((await p.textContent("#boss-continue")) === "See how it went" && (await p.textContent(".br-note")).includes("last heart"), "the last miss should still show its answer before the defeat screen");
     await p.evaluate(() => document.getElementById("boss-continue")?.click());
@@ -849,16 +849,24 @@ await step("mock exam: navigator, flags, hand-in check, marking, full review, an
 
 await step("feedback after games: quiz, match and flashcards show what to review and what to do next", async () => {
   await p.evaluate(() => { goStudy("quiz"); startQuiz(); });
-  for (let i = 0; i < 6; i++) {
-    await p.click(i === 0 ? "#opt-0" : "#opt-1"); // the first one wrong, the rest right
+  const length = await p.evaluate(() => quizLength());
+  check(length === 10, `a quiz should be ten questions when the set has enough (${length})`);
+  for (let i = 0; i < length; i++) {
+    // the first one wrong, the rest right; the right answer isn't always in the same place
+    await p.evaluate((first) => { const q = quiz.list[quiz.i]; document.querySelectorAll("#quiz-body .option")[first ? wrongResponse(q) : rightResponse(q)].click(); }, i === 0);
     await p.click("#quiz-body .btn-primary");
   }
   const fb = await p.textContent("#quiz-body .game-feedback");
-  check(fb.includes("83%") && fb.includes("Your answer:") && fb.includes("Because B is right."), `quiz feedback is missing the summary or the explanation: ${fb.slice(0, 120)}`);
+  const first = await p.evaluate(() => ({ prompt: quiz.list[0].prompt, spread: new Set(quiz.list.map((q) => q.answer)).size }));
+  check(fb.includes("90%") && fb.includes("Your answer:") && fb.includes("Correct answer:"), `quiz feedback is missing the summary or the answers: ${fb.slice(0, 120)}`);
+  check(first.spread >= 2, "the right answer should not always be in the same place");
+  // The match report: real numbers from the answers just given.
+  const report = await p.evaluate(() => ({ text: document.querySelector("#quiz-body .match-report").textContent, bars: document.querySelectorAll("#quiz-body .mr-strip i").length, wrongBars: document.querySelectorAll("#quiz-body .mr-strip i.is-wrong").length, times: quiz.tally.times.length }));
+  check(report.text.includes("Match report") && report.text.includes("Average time per question") && report.text.includes("9 of 10 right") && report.text.includes("Best streak") && report.bars === 10 && report.wrongBars === 1 && report.times === 10, `match report: ${JSON.stringify(report).slice(0, 300)}`);
   check(await p.isVisible("#quiz-body .next-step"), "quiz feedback should offer next steps");
   await p.click("#quiz-body .next-step >> nth=0");
   await p.waitForSelector("#session[open] .q-card");
-  check(await p.evaluate(() => sess.questions.length === 1 && sess.questions[0].prompt === "Question 1?"), "retrying the missed quiz question didn't start with it");
+  check(await p.evaluate((prompt) => sess.questions.length === 1 && sess.questions[0].prompt === prompt, first.prompt), "retrying the missed quiz question didn't start with it");
   await p.evaluate(() => closeSession());
   // Flashcards: sort every card, two as still learning.
   await p.evaluate(() => goStudy("cards"));
@@ -875,6 +883,169 @@ await step("feedback after games: quiz, match and flashcards show what to review
   await p.waitForSelector("#view-match .game-feedback");
   const m = await p.textContent("#view-match .game-feedback");
   check(m.includes("1 wrong pick") && m.includes("to review"), "match feedback should name the wrong pick");
+});
+
+await step("practice page: games first, each in its own colour, and a difficulty that sticks", async () => {
+  await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); goPage("practice"); });
+  const page = await p.evaluate(() => {
+    const top = (q) => document.querySelector(q).getBoundingClientRect().top;
+    const tones = [...document.querySelectorAll("#page-practice .game-row")].map((r) => getComputedStyle(r.querySelector(".game-ico")).backgroundColor);
+    return { gamesFirst: top(".games-panel") <= top("#pm-sessions"), aboveWorkon: document.getElementById("workon").hidden || top(".practice-modes") < top("#workon"), games: [...document.querySelectorAll(".games-panel .game-row")].map((r) => r.dataset.game), distinct: new Set(tones).size, rows: tones.length };
+  });
+  check(page.gamesFirst && page.aboveWorkon && page.games.join() === "cards,quiz,match,boss,blitz,tower" && page.distinct === page.rows && page.rows === 9, `Practice layout: ${JSON.stringify(page)}`);
+  await p.click('#game-level [data-value="hard"]');
+  check(await p.evaluate(() => gameLevelPick() === "hard" && document.querySelector('#game-level [data-value="hard"]').getAttribute("aria-checked") === "true" && document.getElementById("game-level-desc").textContent.includes("typed")), "picking Hard should stick and say what it means");
+});
+
+await step("hard quiz: typed answers, small typos forgiven, and the level adapts", async () => {
+  await p.evaluate(() => { goStudy("quiz"); startQuiz(); });
+  const kinds = await p.evaluate(() => ({ range: [quiz.range.min, quiz.range.max], typed: quiz.pool.filter((q) => q.typed).length, input: Boolean(document.querySelector("#quiz-body .typed-input")) }));
+  check(kinds.range.join() === "2,3" && kinds.typed >= 6 && kinds.input, `a Hard quiz should ask typed questions: ${JSON.stringify(kinds)}`);
+  // A typo in a long answer still counts; nonsense doesn't, and the answer is shown.
+  const typo = await p.evaluate(() => { const a = quiz.list[quiz.i].accept[0]; return a.length >= 6 ? a.slice(0, 2) + a.slice(3) : a; });
+  await p.fill("#quiz-body .typed-input", typo.toUpperCase());
+  await p.press("#quiz-body .typed-input", "Enter");
+  check((await p.textContent("#quiz-body .feedback")).startsWith("Correct."), `a near-miss spelling should count (typed ${typo})`);
+  await p.click("#quiz-body .quiz-card > .btn-primary");
+  const want = await p.evaluate(() => (quiz.list[quiz.i].typed ? answerText(quiz.list[quiz.i]) : null));
+  if (want) {
+    await p.fill("#quiz-body .typed-input", "definitely not it");
+    await p.click("#quiz-body .typed-go");
+    check((await p.textContent("#quiz-body .feedback")).includes(`The answer is ${want}.`), "a wrong typed answer should show the right one");
+  }
+  // Adapting: on "Adapts to you", two right in a row move the level up and a miss moves it down.
+  await p.evaluate(() => { localStorage.setItem("cram-game-level", "auto"); localStorage.setItem(skillKey(), "1"); startQuiz(); });
+  const moved = await p.evaluate(() => {
+    const at = [quiz.level];
+    for (const ok of [true, true, false]) { const q = quiz.list[quiz.i]; answer(ok ? rightResponse(q) : wrongResponse(q), document.querySelector("#quiz-body .quiz-card")); at.push(quiz.level); quiz.i++; renderQuestion(); }
+    return at;
+  });
+  check(moved.join() === "1,1,2,1", `the level should go up after two right and down after a miss: ${moved}`);
+  await p.evaluate(() => localStorage.setItem("cram-game-level", "easy"));
+});
+
+await step("twelve bosses: each new one fights by its own rule and can be beaten", async () => {
+  const roster = await p.evaluate(() => Object.keys(BOSS_TYPES).map((t) => ({ t, art: Boolean(BOSS_ART[t]) || t === "hydra", scene: Boolean(BOSS_SCENES[t]), lines: Boolean(BOSS_FLAVOR[t]?.intro), rules: BOSS_TYPES[t].rules.length, vars: 0 })));
+  check(roster.length === 12 && roster.every((b) => b.art && b.scene && b.lines && b.rules >= 3), `every boss needs art, an arena, lines and rules: ${JSON.stringify(roster.filter((b) => !(b.art && b.scene && b.lines)))}`);
+  await p.evaluate(() => goStudy("boss"));
+  const start = (t) => p.evaluate((t) => { renderBossIntro(t); startBoss(t); }, t);
+  const right = () => p.evaluate(() => { bossAnswer(rightResponse(boss.q)); });
+  const next = async () => { await p.waitForFunction(() => !boss.locked || !boss.active, null, { timeout: 5000 }); };
+  // The Pop Quiz Phantom: the 4th question is an ambush worth triple.
+  await start("phantom");
+  for (let i = 0; i < 3; i++) { await right(); await next(); }
+  check(await p.evaluate(() => boss.round === 4 && boss.turn?.dmg === 3 && boss.turn.time === 0.5 && document.getElementById("arena").dataset.turn === "ambush"), "the Phantom's 4th question should be a pop quiz");
+  // The Procrastinator: a slow right answer lets it heal.
+  await start("sloth");
+  await right(); await next();
+  const slow = await p.evaluate(() => { const before = boss.hp; boss.qStart = performance.now() - boss.limit * 0.8; bossAnswer(rightResponse(boss.q)); return { before, after: boss.hp, log: document.getElementById("boss-log").textContent }; });
+  check(slow.log.includes("napped"), `a slow answer should let the Procrastinator heal: ${JSON.stringify(slow)}`);
+  // The Curve Dragon: missing a fire question costs two hearts.
+  await start("dragon");
+  await right(); await next(); await right(); await next();
+  const burn = await p.evaluate(() => { const h = boss.hearts, turn = boss.turn?.cls; bossAnswer(wrongResponse(boss.q)); return { turn, lost: h - boss.hearts, hearts: boss.maxHearts }; });
+  check(burn.turn === "breath" && burn.lost === 2 && burn.hearts === 4, `the Dragon's fire question should cost 2 hearts: ${JSON.stringify(burn)}`);
+  // The All-Nighter: a miss heals it, four in a row wins a heart back.
+  await start("bat");
+  await right(); await next();
+  const drain = await p.evaluate(() => { const hp = boss.hp; bossAnswer(wrongResponse(boss.q)); return { healed: boss.hp - hp, hearts: boss.hearts }; });
+  check(drain.healed > 0 && drain.hearts === 2, `the All-Nighter should drain health back on a miss: ${JSON.stringify(drain)}`);
+  await p.click("#boss-continue");
+  for (let i = 0; i < 4; i++) { await next(); await right(); }
+  check(await p.evaluate(() => boss.hearts === 3), "four right in a row should win a heart back from the All-Nighter");
+  // The Spelling Bee: every answer is typed.
+  await start("bee");
+  check(await p.evaluate(() => boss.pool.every((q) => q.typed) && Boolean(document.getElementById("boss-typed"))), "the Spelling Bee should only take typed answers");
+  await p.fill("#boss-typed", await p.evaluate(() => boss.q.accept[0]));
+  await p.press("#boss-typed", "Enter");
+  check(await p.evaluate(() => boss.right === 1 && boss.dealt > 0), "a typed answer should hit the Spelling Bee");
+  // The Time Thief: a shorter clock, and right answers win time back.
+  await start("thief");
+  const time = await p.evaluate(() => { boss.clockLeft = 40000; bossAnswer(rightResponse(boss.q)); return { ms: boss.clock.ms, left: boss.clockLeft, hearts: boss.maxHearts }; });
+  check(time.ms === 60000 && time.left > 42000 && time.hearts === 0, `the Time Thief should give time back: ${JSON.stringify(time)}`);
+  // The Bandit: betting double hits harder and risks two hearts.
+  await start("bandit");
+  await p.click(".stake-2");
+  const bet = await p.evaluate(() => { const h = boss.hearts; bossAnswer(wrongResponse(boss.q)); return { stake: boss.stake, lost: h - boss.hearts, status: document.getElementById("boss-status").textContent }; });
+  check(bet.stake === 2 && bet.lost === 2, `a doubled bet should cost 2 hearts when wrong: ${JSON.stringify(bet)}`);
+  // The Yeti: no timer, and hits that double.
+  await start("yeti");
+  const hits = [];
+  for (let i = 0; i < 3; i++) { const before = await p.evaluate(() => boss.hp); await right(); hits.push(before - (await p.evaluate(() => boss.hp))); await next(); }
+  check(hits.join() === "60,120,240" && await p.evaluate(() => document.getElementById("timer").classList.contains("no-timer")), `the Yeti's hits should snowball with no timer: ${hits}`);
+  // Any of them can be beaten, and the roster remembers it.
+  for (const t of ["phantom", "bee", "yeti"]) {
+    await start(t);
+    for (let i = 0; i < 40; i++) { if (await p.$(".boss-end")) break; await p.evaluate(() => { if (boss.active && !boss.locked && boss.q) bossAnswer(rightResponse(boss.q)); }); await p.waitForTimeout(150); }
+    await p.waitForSelector(".boss-end.won", { timeout: 8000 });
+    check((await p.textContent(".boss-end .match-report")).includes("Average time per question"), `${t}: the end screen should have a match report`);
+  }
+  await p.click('.boss-end button:has-text("All bosses")');
+  const cards = await p.evaluate(() => ({ n: document.querySelectorAll(".roster-card").length, beaten: [...document.querySelectorAll(".roster-card.is-beaten")].map((c) => c.dataset.boss), count: document.querySelector(".roster-count").textContent }));
+  check(cards.n === 12 && ["phantom", "bee", "yeti"].every((t) => cards.beaten.includes(t)) && /of 12 beaten/.test(cards.count), `roster: ${JSON.stringify(cards)}`);
+  await p.click('.roster-card[data-boss="dragon"]');
+  check((await p.textContent(".boss-title")) === "The Curve Dragon" && await p.isVisible("#boss-start"), "picking a boss on the roster should open its briefing");
+});
+
+await step("Blitz and The Tower: a minute on the clock, and a climb that ends after three slips", async () => {
+  await p.evaluate(() => { goStudy("blitz"); });
+  await p.click("#blitz-start");
+  const answer = (host, ok) => p.evaluate(([host, ok]) => { const run = host === "blitz" ? blitz : tower, q = run.q, box = document.getElementById(`${host}-q`); if (q.typed) { box.querySelector("input").value = ok ? q.accept[0] : "zzzz"; box.querySelector("form").requestSubmit(); } else box.querySelectorAll(".option")[ok ? q.answer : (q.answer + 1) % 4].click(); }, [host, ok]);
+  await answer("blitz", true);
+  await p.waitForFunction(() => blitz.answered === 1 && blitz.ask && blitz.tally.times.length === 1);
+  await p.waitForTimeout(400);
+  await answer("blitz", true);
+  await p.waitForTimeout(400);
+  check(await p.evaluate(() => blitz.score === 225 && blitz.streak === 2), "two right in a row should score 100 then 125");
+  await answer("blitz", false);
+  const paused = await p.evaluate(async () => { const a = blitz.left; await new Promise((r) => setTimeout(r, 300)); return { paused: blitz.paused, moved: a - blitz.left, streak: blitz.streak, log: document.getElementById("blitz-log").textContent }; });
+  check(paused.paused && paused.moved < 30 && paused.streak === 0 && paused.log.includes("The answer is"), `the clock should wait while a wrong answer is shown: ${JSON.stringify(paused)}`);
+  await p.waitForFunction(() => !blitz.paused);
+  await p.evaluate(() => { blitz.left = 30; });
+  await p.waitForSelector("#blitz-body .run-end", { timeout: 5000 });
+  const end = await p.evaluate(() => ({ text: document.querySelector("#blitz-body .run-end").textContent, best: localStorage.getItem(blitzKey()) }));
+  check(end.text.includes("2 right answers") && end.text.includes("Match report") && end.best === "225", `Blitz result: ${end.text.slice(0, 120)} best ${end.best}`);
+
+  await p.evaluate(() => goStudy("tower"));
+  await p.click("#tower-start");
+  for (let i = 0; i < 5; i++) { await p.waitForFunction((n) => tower.answered === n && !document.querySelector("#tower-q .option:disabled, #tower-q input:disabled"), i); await answer("tower", true); }
+  check(await p.evaluate(() => tower.floor === 5 && document.getElementById("tower-log").textContent.includes("landing")), "five right answers should reach the first landing");
+  await p.waitForFunction(() => tower.answered === 5 && !document.querySelector("#tower-q .option:disabled, #tower-q input:disabled"));
+  check(await p.evaluate(() => towerLevel() >= tower.range.min + 1 || tower.range.min === tower.range.max), "the questions should get harder higher up");
+  for (let i = 0; i < 3; i++) { await answer("tower", false); await p.click("#tower-next button"); }
+  await p.waitForSelector("#tower-body .run-end", { timeout: 5000 });
+  const climb = await p.evaluate(() => ({ text: document.querySelector("#tower-body .run-end").textContent, best: localStorage.getItem(towerKey()) }));
+  check(climb.text.includes("The climb is over") && climb.text.includes("Match report") && climb.best === "5" && await p.evaluate(() => tower.floor === 5 && tower.slips === 0), `Tower result: ${climb.text.slice(0, 100)}`);
+});
+
+await step("daily quests: three a day, one of them study, progress from real answers, claimed once", async () => {
+  await p.evaluate(() => { localStorage.removeItem("cram-quests"); goPage("practice"); renderQuests(); });
+  const quests = await p.evaluate(() => ({ list: todaysQuests().map((q) => q.id), shown: document.querySelectorAll("#quest-list .quest").length, study: document.querySelectorAll("#quest-list .quest.is-study").length, disabled: [...document.querySelectorAll(".quest-claim")].every((b) => b.disabled) }));
+  check(quests.shown === 3 && quests.study === 1 && quests.list[0] === "study" && new Set(quests.list).size === 3 && quests.disabled, `quests: ${JSON.stringify(quests)}`);
+  const t0 = await p.evaluate(() => player.tickets);
+  await p.evaluate(() => countRound("practice")); // a finished practice session
+  check(await p.evaluate(() => document.querySelector("#quest-list .quest.is-study").classList.contains("is-done")), "finishing a practice session should complete the study quest");
+  await p.click("#quest-list .quest.is-study .quest-claim");
+  const got = (await p.evaluate(() => player.tickets)) - t0;
+  check(got === 30 && await p.evaluate(() => document.querySelector("#quest-list .quest.is-study .quest-claim").disabled && document.querySelector("#quest-list .quest.is-study").classList.contains("is-claimed")), `claiming should pay once (${got})`);
+  // Game answers move the other quests.
+  const moved = await p.evaluate(() => { const key = todaysQuests()[1]; const before = questState().done[key.key] || 0; const t = newTally(); for (let i = 0; i < 8; i++) tallyAnswer(t, { typed: true, tier: 2 }, true, 900); if (key.id === "boss" || key.id === "bosshard") questEvent(key.id, 1, "exam"); if (key.id === "blitz" || key.id === "tower") questEvent(key.id, 12); return (questState().done[key.key] || 0) > before; });
+  check(moved, "answers in a game should move a quest forward");
+});
+
+await step("a big monitor: the same layout, larger, instead of a narrow column", async () => {
+  const big = await newPage(1920);
+  await big.setViewportSize({ width: 1920, height: 1080 });
+  const at1920 = await big.evaluate(() => ({ font: parseFloat(getComputedStyle(document.documentElement).fontSize), content: document.querySelector("#page-home").getBoundingClientRect().width, wide: document.documentElement.scrollWidth > innerWidth + 1 }));
+  await big.setViewportSize({ width: 2560, height: 1300 });
+  const at2560 = await big.evaluate(() => ({ font: parseFloat(getComputedStyle(document.documentElement).fontSize), content: document.querySelector("#page-home").getBoundingClientRect().width, wide: document.documentElement.scrollWidth > innerWidth + 1 }));
+  await big.setViewportSize({ width: 1366, height: 800 });
+  const laptop = await big.evaluate(() => ({ font: parseFloat(getComputedStyle(document.documentElement).fontSize), content: document.querySelector("#page-home").getBoundingClientRect().width }));
+  check(laptop.font === 16 && laptop.content === 960, `a laptop should be unchanged: ${JSON.stringify(laptop)}`);
+  check(at1920.font > 17 && at1920.content / 1920 > 0.6 && !at1920.wide, `1920 wide: ${JSON.stringify(at1920)}`);
+  check(at2560.font > at1920.font && at2560.content / 2560 > 0.6 && !at2560.wide, `2560 wide: ${JSON.stringify(at2560)}`);
+  for (const pg of ["practice", "progress", "library", "assess", "learn"]) { await big.evaluate((x) => goPage(x), pg); await big.setViewportSize({ width: 2560, height: 1300 }); check(!(await big.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${pg} overflows on a big monitor`); }
+  await big.close();
 });
 
 await step("crew: start a crew and a friend joins it", async () => {

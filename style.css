@@ -3724,3 +3724,287 @@ html[data-motion="reduce"] .exam-group > summary::before { transition: none; }
   .hc-item:hover { background: var(--panel-2); }
 }
 @media (prefers-reduced-motion: reduce) { .hc-day, .hc-arrow, .hc-item { transition: none; } }
+
+/* ================= Practice: every way to play has its own colour =================
+   The colour is on the icon, the edge and a tint of the row, so the eye finds a game by
+   colour. Flashcards yellow, Quiz blue, Match green, Boss battle red, Blitz orange,
+   The Tower purple; the three question sessions in teal, sky and coral. */
+.game-row { --g: var(--practice); position: relative; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; padding: 12px 14px; border-color: color-mix(in srgb, var(--g) 38%, var(--edge)); background: color-mix(in srgb, var(--g) 9%, var(--panel)); transition: background-color 120ms ease-out, border-color 120ms ease-out, transform 120ms ease-out; touch-action: manipulation; }
+.game-row[data-tone="cards"] { --g: var(--yellow); } .game-row[data-tone="quiz"] { --g: var(--blue); } .game-row[data-tone="match"] { --g: var(--green); }
+.game-row[data-tone="boss"] { --g: #ff5d6c; } .game-row[data-tone="blitz"] { --g: #ff9a3c; } .game-row[data-tone="tower"] { --g: #b594ff; }
+.game-row[data-tone="quick"] { --g: #4fd8c4; } .game-row[data-tone="custom"] { --g: #7fb7ff; } .game-row[data-tone="mistakes"] { --g: #ff8a7a; }
+.game-row.is-main { border-color: color-mix(in srgb, var(--g) 60%, var(--edge)); background: color-mix(in srgb, var(--g) 13%, var(--panel)); }
+.game-row[aria-expanded="true"] { border-color: var(--g); }
+.game-row:active { transform: scale(0.985); }
+.game-ico { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--g); color: #14092e; }
+.game-ico svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.gi-blitz svg, .gi-quick svg path { fill: currentColor; }
+.game-row strong { color: color-mix(in srgb, var(--g) 30%, #ffffff); }
+@media (hover: hover) and (pointer: fine) { .game-row:hover { border-color: var(--g); background: color-mix(in srgb, var(--g) 16%, var(--panel)); } }
+.game-row:focus-visible { outline: 2px solid var(--g); outline-offset: 2px; }
+.games-panel .game-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 520px) { .games-panel .game-list { grid-template-columns: minmax(0, 1fr); } }
+/* Games get the wider column: there are more of them. */
+.practice-modes { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+@media (max-width: 860px) { .practice-modes { grid-template-columns: minmax(0, 1fr); } }
+.level-pick { display: grid; gap: 6px; }
+.level-pick-label { font-size: 0.86rem; font-weight: 700; color: var(--carpet-muted); }
+.seg-small .seg-btn { padding: 7px 12px; font-size: 0.9rem; }
+.level-pick .seg { flex-wrap: wrap; }
+.level-pick-desc { margin: 0; font-size: 0.86rem; color: var(--carpet-muted); min-height: 2.5em; }
+.game-blitz { --mode: #ff9a3c; } .game-tower { --mode: #b594ff; }
+.game-blitz .art-fill { fill: #ffd9b0; } .game-tower .art-fill { fill: #e2d6ff; }
+
+/* Daily quests */
+.quests { display: grid; gap: var(--s2); }
+.quests-head { display: flex; align-items: baseline; gap: var(--s2); flex-wrap: wrap; }
+.quests-head .section-title { margin: 0; }
+.quests-sub { margin: 0; color: var(--carpet-muted); font-size: 0.95rem; }
+.quest-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s2); }
+.quest { display: grid; gap: 10px; align-content: start; padding: var(--s2); border-radius: 14px; background: var(--panel); border: 1px solid var(--edge); }
+.quest.is-study { border-color: color-mix(in srgb, var(--learn) 45%, var(--edge)); }
+.quest-text { display: grid; gap: 4px; }
+.quest-text strong { font-size: 0.98rem; line-height: 1.3; }
+.quest-count { font-size: 0.84rem; color: var(--carpet-muted); font-variant-numeric: tabular-nums; }
+.quest-bar { height: 8px; border-radius: 999px; background: #0d0726; overflow: hidden; }
+.quest-bar span { display: block; height: 100%; border-radius: inherit; background: var(--yellow); transition: width 300ms ease-out; }
+.quest.is-done .quest-bar span { background: var(--green); }
+.quest-claim { justify-self: start; }
+.quest-claim:disabled { opacity: 0.6; }
+.quest.is-done:not(.is-claimed) { border-color: var(--green); background: color-mix(in srgb, var(--green) 9%, var(--panel)); }
+.quest.is-done:not(.is-claimed) .quest-claim { background: var(--yellow); color: var(--ink); }
+@media (max-width: 760px) { .quest-list { grid-template-columns: minmax(0, 1fr); } }
+
+/* ================= Typed answers ================= */
+.options.is-typed { grid-template-columns: minmax(0, 1fr); }
+.typed { display: flex; gap: 10px; align-items: stretch; }
+.typed-input { flex: 1; min-width: 0; font-size: 1.1rem; padding: 14px 16px; border-radius: 14px; }
+.typed-input.is-right { border-color: var(--green); background: color-mix(in srgb, var(--green) 14%, var(--panel)); }
+.typed-input.is-wrong { border-color: var(--red); background: color-mix(in srgb, var(--red) 12%, var(--panel)); }
+.typed-go { flex: none; }
+.quiz-kind:empty { display: none; }
+.quiz-meta { display: flex; justify-content: space-between; gap: 12px; }
+.quiz-level { color: var(--yellow); }
+
+/* ================= The match report ================= */
+.match-report { display: grid; gap: 14px; margin-top: var(--s3); padding: var(--s2); border-radius: 16px; background: color-mix(in srgb, #000000 22%, var(--panel)); border: 1px solid var(--edge); text-align: left; }
+.mr-head { display: flex; align-items: center; gap: 10px; }
+.mr-title { margin: 0; font-family: var(--sign); font-weight: 400; font-size: 1.25rem; letter-spacing: 0.01em; }
+.mr-level { padding: 3px 10px; border-radius: 999px; background: var(--yellow); color: var(--ink); font-size: 0.78rem; font-weight: 800; }
+.mr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; margin: 0; }
+.mr-tile { display: grid; gap: 2px; align-content: start; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); }
+.mr-tile.is-main { grid-column: span 2; background: color-mix(in srgb, var(--yellow) 10%, var(--panel-2)); }
+.mr-value { margin: 0; font-family: var(--sign); font-size: 1.45rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.mr-tile.is-main .mr-value { font-size: 2rem; color: var(--yellow); }
+.mr-label { font-size: 0.82rem; color: var(--muted); }
+.mr-note { font-size: 0.8rem; color: var(--carpet-text); }
+.mr-strip { display: flex; align-items: flex-end; gap: 3px; height: 64px; padding: 8px 10px 0; border-radius: 12px; background: var(--panel-2); }
+.mr-strip i { flex: 1; max-width: 22px; min-width: 3px; border-radius: 4px 4px 0 0; background: var(--green); }
+.mr-strip i.is-wrong { background: var(--pink); }
+.mr-cap { display: flex; gap: 14px; margin: -6px 0 0; font-size: 0.8rem; color: var(--muted); }
+.mr-cap > span:first-child { margin-right: auto; }
+.mr-key::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--green); }
+.mr-key.is-wrong::before { background: var(--pink); }
+.mr-best { margin: 0; color: var(--yellow); font-weight: 700; }
+@media (max-width: 520px) { .mr-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ================= Blitz and The Tower ================= */
+.run-intro, .run-end, .run { display: grid; gap: var(--s2); max-width: 760px; margin-inline: auto; width: 100%; }
+.run-intro, .run-end { padding: var(--s3); border-radius: 18px; background: var(--panel); border: 1px solid var(--edge); }
+.run-title { margin: 0; font-family: var(--sign); font-weight: 400; font-size: clamp(1.5rem, 4vw, 2.1rem); line-height: 1.1; }
+.run-blitz .run-title, .run-blitz .eyebrow { color: #ffb066; } .run-tower .run-title, .run-tower .eyebrow { color: #c9b1ff; }
+.run-best, .run-sub { margin: 0; color: var(--carpet-text); }
+.run-end { text-align: center; justify-items: center; }
+.run-end .match-report, .run-end .game-feedback { width: 100%; }
+.run-hud { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s2); padding: 12px 16px; border-radius: 14px; background: var(--panel); border: 1px solid var(--edge); }
+.run-stat { display: grid; justify-items: center; min-width: 64px; }
+.run-stat strong { font-family: var(--sign); font-weight: 400; font-size: 1.7rem; line-height: 1; font-variant-numeric: tabular-nums; }
+.run-stat span { font-size: 0.78rem; color: var(--muted); }
+.run-clock { display: grid; gap: 4px; justify-items: center; }
+.run-clock .timer { width: 100%; height: 12px; }
+.run-clock .timer span { display: block; height: 100%; background: #ff9a3c; border-radius: inherit; }
+.run-clock .timer.low span { background: var(--red); }
+.run-q { display: grid; gap: 12px; padding: var(--s2); border-radius: 16px; background: var(--panel); border: 1px solid var(--edge); min-height: 210px; align-content: start; }
+.run-q .quiz-q { margin: 0; }
+.run .feedback { min-height: 1.6em; margin: 0; }
+.run-tower.run { grid-template-columns: 96px minmax(0, 1fr); align-items: start; max-width: 860px; }
+.tower-main { display: grid; gap: var(--s2); min-width: 0; }
+.run-tower .run-hud { grid-template-columns: auto auto; justify-content: space-between; }
+.tower-shaft { display: grid; gap: 4px; padding: 6px; border-radius: 14px; background: linear-gradient(#2a1f5c, #17103a); border: 1px solid var(--edge); }
+.tower-row { position: relative; display: grid; place-items: center; height: 46px; border-radius: 8px; background: rgba(255, 255, 255, 0.05); font-family: var(--sign); color: var(--muted); font-size: 0.95rem; }
+.tower-row.is-done { background: color-mix(in srgb, #b594ff 26%, transparent); color: #e2d6ff; }
+.tower-row.is-landing { box-shadow: inset 0 0 0 2px var(--yellow); }
+.tower-row.is-here { background: #b594ff; color: #14092e; }
+.tower-me { position: absolute; right: 2px; bottom: 0; width: 30px; height: 38px; }
+.tower-me svg { width: 100%; height: 100%; }
+.tower-row.is-here .tower-n { margin-right: 26px; }
+.tower-shaft.climb { animation: climb 0.42s cubic-bezier(.2, .9, .3, 1); }
+@keyframes climb { 0% { transform: translateY(-46px); } 100% { transform: none; } }
+@media (max-width: 620px) {
+  .run-tower.run { grid-template-columns: minmax(0, 1fr); }
+  .tower-side { order: 2; } .tower-shaft { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); direction: rtl; } .tower-row { height: 40px; direction: ltr; } .tower-me { display: none; }
+}
+
+/* ================= The boss roster: eight more worlds ================= */
+.boss-sprite .ol { stroke: #0d0726; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.boss-phantom { --t1: #0d0a2a; --t2: #2c2470; --glow: #b9a6ff; --lit: #efeaff; --floor: #141038; }
+.boss-sloth   { --t1: #0a1a2a; --t2: #1f4a6e; --glow: #7fb7ff; --lit: #dff0ff; --floor: #0e2233; }
+.boss-dragon  { --t1: #1a0406; --t2: #6a1a14; --glow: #ff7a3c; --lit: #ffe0c2; --floor: #2a0a0a; }
+.boss-bat     { --t1: #0a0620; --t2: #33206a; --glow: #c08cff; --lit: #f0e2ff; --floor: #140c30; }
+.boss-bee     { --t1: #2a1c04; --t2: #8a6a14; --glow: #ffd24a; --lit: #fff4c4; --floor: #3a2808; }
+.boss-thief   { --t1: #1c1206; --t2: #7a5a1e; --glow: #ffc66a; --lit: #fff0cf; --floor: #2c1e0a; }
+.boss-bandit  { --t1: #1c0416; --t2: #6a1654; --glow: #ff5fa8; --lit: #ffe0f0; --floor: #2a0820; }
+.boss-yeti    { --t1: #06182a; --t2: #2a6aa0; --glow: #9fd8ff; --lit: #f0faff; --floor: #0c2a44; }
+.motes-phantom .mote { width: 5px; height: 5px; border-radius: 50%; background: #d9d2ff; box-shadow: 0 0 8px #b9a6ff; animation-name: mote-float; }
+.motes-sloth .mote { width: 4px; height: 4px; border-radius: 50%; background: #dff0ff; opacity: 0.5; animation-name: mote-float; }
+.motes-dragon .mote { width: 5px; height: 5px; border-radius: 50%; background: #ffb066; box-shadow: 0 0 8px #ff7a1a; animation-name: mote-rise; }
+.motes-bat .mote { width: 3px; height: 3px; border-radius: 50%; background: #fff3c4; box-shadow: 0 0 6px #fff3c4; animation-name: mote-float; }
+.motes-bee .mote { width: 6px; height: 6px; border-radius: 50%; background: #ffe27a; box-shadow: 0 0 8px #ffc93c; animation-name: mote-float; }
+.motes-thief .mote { width: 3px; height: 3px; border-radius: 50%; background: #ffd98a; animation-name: mote-fall; }
+.motes-bandit .mote { width: 8px; height: 8px; border-radius: 50%; background: #ffc93c; box-shadow: inset -2px -2px 0 #c9952b; animation-name: mote-fall; }
+.motes-yeti .mote { width: 6px; height: 6px; border-radius: 50%; background: #ffffff; opacity: 0.8; animation-name: mote-fall; }
+.shot-phantom { border-radius: 50% 50% 40% 40%; background: #f5f2ff; box-shadow: 0 0 14px #b9a6ff; }
+.shot-sloth { border-radius: 40%; background: #7fb7ff; box-shadow: 0 0 12px #7fb7ff; }
+.shot-dragon { border-radius: 50% 0 50% 50%; background: radial-gradient(#fff3c4, #ff7a1a 60%, #d92d3f); box-shadow: 0 0 22px #ff7a1a; width: 44px; height: 44px; }
+.shot-bat { border-radius: 50%; background: #6a3fa0; box-shadow: 0 0 14px #c08cff; }
+.shot-bee { background: #0d0726; clip-path: polygon(0 50%, 100% 30%, 100% 70%); width: 40px; }
+.shot-thief { border-radius: 50%; background: #ffc93c; box-shadow: 0 0 14px #ffc66a; }
+.shot-bandit { border-radius: 50%; background: #ffc93c; box-shadow: inset -4px -4px 0 #c9952b, 0 0 12px #ff5fa8; }
+.shot-yeti { border-radius: 50%; background: #ffffff; box-shadow: inset -5px -5px 0 #cfe4ff, 0 0 14px #9fd8ff; width: 38px; height: 38px; }
+
+/* Each boss stands and moves in its own way while it waits. */
+.boss-phantom .boss-sprite.idle svg { animation: ghost-float 3.4s ease-in-out infinite; }
+@keyframes ghost-float { 0%, 100% { transform: translateY(0); opacity: 1; } 50% { transform: translateY(-12px); opacity: 0.84; } }
+.boss-sloth .boss-sprite.idle svg { animation: slow-breath 4.6s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes slow-breath { 50% { transform: scale(1.02, 1.035); } }
+.boss-sprite .zzz text { animation: zzz 3s ease-in-out infinite; } .boss-sprite .zzz text:nth-child(2) { animation-delay: 0.5s; } .boss-sprite .zzz text:nth-child(3) { animation-delay: 1s; }
+@keyframes zzz { 0%, 100% { opacity: 0.2; transform: translateY(4px); } 50% { opacity: 1; transform: translateY(-4px); } }
+.boss-sprite[data-mood] .lid, .boss-sprite[data-mood] .zzz, [data-phase="3"] .lid, [data-phase="3"] .zzz { display: none; }
+.boss-dragon .boss-sprite.idle .b-arm, .boss-bat .boss-sprite.idle .b-arm { animation: flap 1.5s ease-in-out infinite; }
+.boss-bat .boss-sprite.idle .b-arm { animation-duration: 0.7s; }
+.boss-dragon .boss-sprite.idle .b-arm-r, .boss-bat .boss-sprite.idle .b-arm-r { animation-name: flap-r; }
+@keyframes flap { 50% { transform: rotate(-14deg); } } @keyframes flap-r { 50% { transform: rotate(14deg); } }
+.boss-bat .boss-sprite.idle svg { animation: hover 1.4s ease-in-out infinite; }
+@keyframes hover { 50% { transform: translateY(-9px); } }
+.boss-bee .boss-sprite.idle svg { animation: buzz 0.9s ease-in-out infinite; }
+@keyframes buzz { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(3px, -5px); } 50% { transform: translate(-2px, -8px); } 75% { transform: translate(-4px, -3px); } }
+.boss-bee .boss-sprite .wing { animation: wing 0.12s linear infinite alternate; transform-box: fill-box; transform-origin: center; }
+@keyframes wing { to { transform: scaleY(0.55); } }
+.boss-thief .boss-sprite.idle svg { animation: tilt 3s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes tilt { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg); } }
+.boss-sprite .sand-fall { animation: sand 0.5s linear infinite; }
+@keyframes sand { to { stroke-dashoffset: -10; } }
+.boss-bandit .boss-sprite.idle svg { animation: jitter 2.2s steps(1) infinite; }
+@keyframes jitter { 0%, 100% { transform: none; } 46% { transform: translateY(-2px) rotate(-1deg); } 50% { transform: translateY(1px) rotate(1deg); } 54% { transform: none; } }
+.boss-bandit .boss-sprite .reels text { animation: reel 1.2s steps(2) infinite; } .boss-bandit .boss-sprite .reels text:nth-child(2) { animation-delay: 0.2s; } .boss-bandit .boss-sprite .reels text:nth-child(3) { animation-delay: 0.4s; }
+@keyframes reel { 50% { opacity: 0.35; } }
+.boss-yeti .boss-sprite.idle svg { animation: heave 2.8s ease-in-out infinite; transform-origin: 50% 100%; }
+@keyframes heave { 50% { transform: scale(1.03, 1.04); } }
+.boss-yeti .boss-sprite.idle .b-arm { animation: flap 2.8s ease-in-out infinite; } .boss-yeti .boss-sprite.idle .b-arm-r { animation-name: flap-r; }
+.boss-sprite[data-mood="roar"] .fangs { display: none; }
+/* Every boss looks around while it waits. */
+.boss-sprite.idle .pupil { animation: look 7s ease-in-out infinite; }
+@keyframes look { 0%, 40%, 100% { transform: none; } 48%, 62% { transform: translateX(-3px); } 72%, 86% { transform: translate(2px, 1px); } }
+.boss-sprite[data-mood] .pupil { animation: none; }
+
+/* The arenas have depth: far, middle and near slide against each other. */
+.battle { --px: 0; }
+.scene-art .s-far, .scene-art .s-windows, .scene-art .s-bars, .scene-art .s-beams, .scene-art .s-dial, .scene-art .s-dial-in, .scene-art .s-moon { transform: translateX(calc(var(--px) * -10px)); transition: transform 0.5s ease-out; }
+.scene-art .s-mid, .scene-art .s-pillars { transform: translateX(calc(var(--px) * -22px)); transition: transform 0.5s ease-out; }
+.scene-art .s-near, .scene-art .s-desks, .scene-art .s-books { transform: translateX(calc(var(--px) * -40px)); transition: transform 0.5s ease-out; }
+.s-flicker { animation: flicker 2.4s ease-in-out infinite; }
+@keyframes flicker { 0%, 100% { opacity: 0.85; } 45% { opacity: 0.55; } 55% { opacity: 0.95; } 70% { opacity: 0.65; } }
+.s-drift { animation: drift 16s ease-in-out infinite alternate; }
+@keyframes drift { to { transform: translateX(46px); } }
+.s-sway { animation: sway 4.2s ease-in-out infinite alternate; transform-box: fill-box; transform-origin: 50% 100%; }
+@keyframes sway { from { transform: rotate(-2.5deg); } to { transform: rotate(2.5deg); } }
+.s-lava { animation: lava 3.2s ease-in-out infinite alternate; }
+@keyframes lava { from { transform: translateY(0); opacity: 0.85; } to { transform: translateY(-6px); opacity: 1; } }
+.s-bats { animation: bats 9s linear infinite; }
+@keyframes bats { 0% { transform: translate(-80px, 10px); } 50% { transform: translate(120px, -14px); } 100% { transform: translate(320px, 6px); opacity: 0; } }
+.s-bulbs circle { animation: blink-bulb 1.2s steps(1) infinite; } .s-bulbs circle:nth-child(even) { animation-delay: 0.6s; }
+.s-coins { animation: hover 1.8s ease-in-out infinite; }
+
+/* The fighter is alive too: it breathes, blinks, and winds up before it swings. */
+.fighter .h-eye { transform-box: fill-box; transform-origin: center; animation: blink 5.2s infinite 1.3s; }
+.fighter.idle .h-body { transform-box: fill-box; transform-origin: 50% 100%; animation: breathe 3.2s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scaleY(1.04); } }
+.fighter.idle:not(.strike):not(.leap):not(.cast):not(.hurt):not(.power-up) .h-sword { transform-box: fill-box; transform-origin: 50% 100%; animation: sword-ready 2.6s ease-in-out infinite; }
+@keyframes sword-ready { 50% { transform: rotate(5deg); } }
+@keyframes hero-strike { 0%, 100% { transform: none; } 16% { transform: translateX(-16%) rotate(-7deg) scaleX(0.96); } 40% { transform: translateX(150%) rotate(8deg); } 58% { transform: translateX(140%) rotate(4deg); } }
+/* A critical hit holds the frame for a beat. */
+.battle.hitstop *, .battle.hitstop { animation-play-state: paused !important; }
+/* A boss's special turn changes the light in the room. */
+.arena[data-turn="ambush"] .scene-vignette, .arena[data-turn="breath"] .scene-vignette { animation: warn 0.7s ease-in-out infinite alternate; }
+@keyframes warn { to { box-shadow: inset 0 0 90px color-mix(in srgb, var(--glow) 65%, transparent); } }
+.arena[data-turn="breath"] .boss-sprite svg { animation: inhale 0.8s ease-in-out infinite alternate; }
+@keyframes inhale { to { transform: scale(1.08) translateY(-4px); } }
+.arena[data-turn="ambush"] .boss-sprite svg { animation: ghost-float 0.7s ease-in-out infinite; }
+.timer.no-timer { opacity: 0.35; }
+.hud-level { margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: rgba(255, 255, 255, 0.14); font-size: 0.72rem; font-weight: 700; color: #ffffff; }
+.boss-level { margin: 0; font-size: 0.92rem; color: var(--muted); }
+.stakes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.stake { display: grid; gap: 2px; padding: 10px 14px; border: 2px solid var(--edge); border-radius: 12px; background: var(--panel-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.stake span { font-size: 0.82rem; color: var(--muted); }
+.stake[aria-checked="true"] { border-color: var(--yellow); background: color-mix(in srgb, var(--yellow) 14%, var(--panel-2)); }
+.stake-2[aria-checked="true"] { border-color: var(--red); background: color-mix(in srgb, var(--red) 16%, var(--panel-2)); }
+.stake:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+/* The fight opens with the arena sliding in. */
+.arena { animation: arena-in 0.45s cubic-bezier(.2, .9, .3, 1); }
+@keyframes arena-in { from { opacity: 0; transform: scale(0.97); } }
+.boss-intro .intro-battle { height: clamp(240px, 38vh, 380px); }
+.boss-intro .boss-stage { height: 82%; }
+
+/* Choosing a boss */
+.roster { display: grid; gap: var(--s2); }
+.roster-head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s2); flex-wrap: wrap; }
+.roster-title { margin: 0; font-family: var(--sign); font-weight: 400; font-size: 1.6rem; }
+.roster-count { margin: 0; color: var(--yellow); font-weight: 700; }
+.roster-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.roster-card { display: grid; grid-template-rows: 150px auto auto; gap: 10px; padding: 0 0 14px; overflow: hidden; border: 2px solid color-mix(in srgb, var(--glow) 45%, transparent); border-radius: 16px; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: transform 140ms ease-out, border-color 140ms ease-out; touch-action: manipulation; }
+.roster-art { position: relative; display: grid; place-items: end center; background: linear-gradient(var(--t1), var(--t2)); overflow: hidden; }
+.roster-art .boss-sprite { width: 118px; height: 130px; filter: none; }
+.roster-art .boss-sprite svg { width: 100%; height: 100%; }
+.roster-text { display: grid; gap: 2px; padding: 0 14px; }
+.roster-text strong { font-size: 1.02rem; line-height: 1.25; }
+.roster-place { font-size: 0.8rem; color: var(--glow); font-weight: 700; }
+.roster-tag { font-size: 0.86rem; color: var(--muted); }
+.roster-badge { margin: 0 14px; justify-self: start; padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.08); font-size: 0.78rem; color: var(--muted); }
+.roster-card.is-beaten .roster-badge { background: var(--yellow); color: var(--ink); font-weight: 700; }
+.roster-card:not(.is-beaten) .roster-art .boss-sprite { filter: brightness(0.5) saturate(0.6); }
+.roster-card:active { transform: scale(0.98); }
+.roster-card:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .roster-card:hover { transform: translateY(-3px); border-color: var(--glow); } .roster-card:hover .roster-art .boss-sprite { filter: none; } }
+@media (max-width: 520px) { .roster-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .roster-card { grid-template-rows: 110px auto auto; } .roster-art .boss-sprite { width: 86px; height: 96px; } .roster-tag { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .boss-sprite.idle svg, .boss-sprite.idle .b-arm, .boss-sprite .wing, .boss-sprite .zzz text, .boss-sprite .sand-fall, .boss-sprite .reels text, .boss-sprite.idle .pupil, .s-flicker, .s-drift, .s-sway, .s-lava, .s-bats, .s-bulbs circle, .s-coins, .fighter .h-eye, .fighter.idle .h-body, .fighter.idle .h-sword, .arena, .arena[data-turn] .scene-vignette, .arena[data-turn] .boss-sprite svg, .tower-shaft.climb { animation: none !important; }
+  .scene-art g { transform: none !important; }
+}
+html[data-motion="reduce"] :is(.boss-sprite.idle svg, .boss-sprite.idle .b-arm, .boss-sprite .wing, .boss-sprite .zzz text, .boss-sprite .sand-fall, .boss-sprite .reels text, .boss-sprite.idle .pupil, .s-flicker, .s-drift, .s-sway, .s-lava, .s-bats, .s-bulbs circle, .s-coins, .fighter .h-eye, .fighter.idle .h-body, .fighter.idle .h-sword, .arena, .arena[data-turn] .scene-vignette, .arena[data-turn] .boss-sprite svg, .tower-shaft.climb) { animation: none !important; }
+
+/* ================= Large monitors =================
+   Past a laptop's width everything grows together: text, spacing and the page's content
+   width scale with the screen, so a big monitor shows the same layout, larger, instead of
+   a narrow column with empty space either side. */
+:root { --s1: 0.5rem; --s2: 1rem; --s3: 1.5rem; --s4: 2rem; --content: 60rem; }
+@media (min-width: 1500px) {
+  html { font-size: clamp(16px, 0.62vw + 6.7px, 26px); }
+  :root { --content: clamp(60rem, 64vw, 110rem); }
+  .sidenav { width: 13.75rem; }
+  .home-split.has-cal { grid-template-columns: minmax(0, 1fr) 19rem; }
+  .hc-day { height: 2.375rem; }
+  .game-row { grid-template-columns: 2.75rem minmax(0, 1fr); } .game-ico { width: 2.75rem; height: 2.75rem; } .game-ico svg { width: 1.5rem; height: 1.5rem; }
+  .battle { height: clamp(250px, 42vh, 34rem); }
+  .run-intro, .run-end, .run { max-width: 47.5rem; } .run-tower.run { max-width: 54rem; grid-template-columns: 6rem minmax(0, 1fr); } .tower-row { height: 2.9rem; }
+}
+@media (min-width: 1500px) {
+  /* The page stays centred in the space beside the rail, at its new width. */
+  .wrap { max-width: calc(var(--content) + 10rem); }
+  main.wrap, footer.wrap { margin-left: calc(13.75rem + max(0px, (100vw - 13.75rem - var(--content) - 10rem) / 2)); padding-inline: 1.75rem; }
+}
+/* A streak heats the combo counter up. */
+.combo { transition: transform 160ms ease-out, color 160ms ease-out; transform-origin: 50% 50%; }
+.combo[data-heat="1"] { transform: scale(1.12); color: #ffd966; }
+.combo[data-heat="2"] { transform: scale(1.26); color: #ff9a3c; text-shadow: 0 0 12px rgba(255, 154, 60, 0.7); }
+.combo[data-heat="3"] { transform: scale(1.4); color: #ff5d6c; text-shadow: 0 0 16px rgba(255, 93, 108, 0.8); }
