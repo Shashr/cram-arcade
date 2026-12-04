@@ -350,9 +350,9 @@ await step("subjects: a new set goes under the subject you pick, and Practice an
   check(!(await p.isVisible('#exam-sets .check-row:has-text("Enzymes")')), "a subject should fold away");
   await p.evaluate(() => { examPick.clear(); goPage("home"); });
 
-  // Home: greeting, focus next, recent sets, then the new-set bar; the bar has shrunk now there's a library.
+  // Home: greeting, focus next, the new-set bar, then recent sets last; the bar has shrunk now there's a library.
   const home = await p.evaluate(() => ({ order: [...document.querySelectorAll("#home-head, #my-top, #continue, #create-hero")].filter((x) => x.offsetParent).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top).map((x) => x.id), bar: document.getElementById("create-hero").classList.contains("is-bar"), modes: document.getElementById("home-modes").hidden, title: document.querySelector("#create-hero h2, #create-hero .create-title")?.textContent || "" }));
-  check(home.order.join() === "home-head,my-top,continue,create-hero" && home.bar && home.modes, `Home order: ${JSON.stringify(home)}`);
+  check(home.order.join() === "home-head,my-top,create-hero,continue" && home.bar && home.modes, `Home order: ${JSON.stringify(home)}`);
   // The ticket chip says what the number is and shows the level.
   const chip = await p.evaluate(() => ({ text: document.getElementById("ticket-count").textContent.replace(/\s+/g, " ").trim(), title: document.getElementById("ticket-count").title, bar: document.getElementById("chip-xp").style.width }));
   check(/^\d+ ?tickets Level \d+$/.test(chip.text) && chip.title.includes("Tickets") && /%$/.test(chip.bar), `ticket chip: ${JSON.stringify(chip)}`);

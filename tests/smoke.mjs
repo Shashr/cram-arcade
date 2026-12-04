@@ -90,10 +90,10 @@ await step("screens: Home leads to Learn, Practice and Assess; the nav has six p
     await p.evaluate((pg) => goPage(pg), page);
     check(await p.isVisible("#nav-create"), `Create isn't in the header on ${page}`);
   }
-  // Settings: reached from the account panel, and from Home's last row.
-  await p.click("#open-account");
-  await p.click("#account-settings-open");
-  check(await p.isVisible("#settings[open]") && !(await p.isVisible("#account")), "Settings didn't open from the account panel");
+  // Settings: its own button in the top right corner, on every page.
+  check(await p.evaluate(() => { const r = document.getElementById("open-settings").getBoundingClientRect(), a = document.getElementById("open-account").getBoundingClientRect(); return r.left >= a.right - 6 && r.top < 80 && innerWidth - r.right < 60; }), "Settings should be the last thing in the top right corner");
+  await p.click("#open-settings");
+  check(await p.isVisible("#settings[open]") && !(await p.isVisible("#account")), "Settings didn't open from the top bar");
   await p.click("#sound-btn");
   check((await p.textContent("#sound-state")) === "Off" && await p.evaluate(() => !fx.on), "the sound setting didn't switch off");
   await p.click("#sound-btn");
@@ -1028,7 +1028,7 @@ await step("full screen: a session can fill the screen and go back, and closing 
 
 await step("sign in and delete the account (fake Google)", async () => {
   await p.evaluate(async () => { await signIn({ action: "signin", credential: "good-tester" }); });
-  check((await p.textContent("#open-account")).includes("Tester"), "not signed in");
+  check((await p.textContent("#open-account")).includes("Tester") && (await p.textContent("#open-account .chip-avatar")) === "T" && !(await p.$("#open-account .brand-logo")), "the header should show the initial and first name, with no sign-in logo");
   const session = await p.evaluate(() => localStorage.getItem("cram-session"));
   const del = await p.request.post(`${stack.url}/api/account`, { headers: { authorization: `Bearer ${session}` }, data: { action: "delete" } });
   check(del.ok(), "delete failed");
@@ -1084,7 +1084,7 @@ await step("phone size: nothing scrolls sideways, tabs at the bottom, header but
   const tabsTop = await phone.evaluate(() => document.querySelector(".tabbar").getBoundingClientRect().top);
   check(tabsTop > 600, `the tab bar should sit at the bottom of a phone screen (it's at ${Math.round(tabsTop)})`);
   // Nothing covers the header's buttons (a click lands on the button itself).
-  for (const id of ["nav-create", "ticket-count", "open-account"]) {
+  for (const id of ["nav-create", "ticket-count", "open-account", "open-settings"]) {
     const hit = await phone.evaluate((id) => { const r = document.getElementById(id).getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest("button")?.id; }, id);
     check(hit === id, `#${id} is covered by something else on a phone (${hit})`);
   }

@@ -53,6 +53,9 @@
           <span class="chip-xp" aria-hidden="true"><i id="chip-xp"></i></span>
         </button>
         <button id="open-account" class="chip-btn account-chip" type="button">Sign in</button>
+        <button id="open-settings" class="icon-btn bar-settings" type="button" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+        </button>
       </div>
     </div>
   </header>
@@ -124,10 +127,6 @@
     <div id="account-body"></div>
     <div class="account-prefs">
       <div id="account-links"></div>
-      <button id="account-settings-open" class="pref-row" type="button">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1"/></svg>
-        <span>Settings</span><span class="pref-state pref-go" aria-hidden="true">›</span>
-      </button>
     </div>
     <div id="account-settings" class="account-settings"></div>
   </dialog>
@@ -443,16 +442,7 @@
         <ol id="focus-list" class="focus-list"></ol>
       </section>
 
-      <!-- 3. The sets opened most recently, each with its last real score -->
-      <section class="resume" id="continue" hidden aria-labelledby="continue-heading">
-        <div class="section-head">
-          <h2 class="section-title" id="continue-heading">Recent sets</h2>
-          <button class="link-btn" type="button" data-go="library">All sets in Library</button>
-        </div>
-        <div class="resume-list" id="recent-list"></div>
-      </section>
-
-      <!-- 4. A new study set: a compact bar once there are sets, the big welcome for someone new -->
+      <!-- 3. A new study set: a compact bar once there are sets, the big welcome for someone new -->
       <section class="create-hero" id="create-hero" aria-labelledby="create-hero-title">
         <h2 class="create-title" id="create-hero-title">What are you studying today?</h2>
         <p class="create-sub">Type a topic or add your notes. Cram Arcade turns it into flashcards, a quiz, practice questions and a mock exam.</p>
@@ -508,6 +498,15 @@
             <span class="mode-has">Mock exams, timed or untimed, results by topic</span>
           </button>
         </div>
+      </section>
+
+      <!-- 4. Last on the page: the sets opened most recently, each with its last real score -->
+      <section class="resume" id="continue" hidden aria-labelledby="continue-heading">
+        <div class="section-head">
+          <h2 class="section-title" id="continue-heading">Recent sets</h2>
+          <button class="link-btn" type="button" data-go="library">All sets in Library</button>
+        </div>
+        <div class="resume-list" id="recent-list"></div>
       </section>
 
     </div>

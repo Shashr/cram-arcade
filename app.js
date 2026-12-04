@@ -1719,8 +1719,9 @@ function renderAccountChip() {
   const chip = $("open-account");
   chip.innerHTML = "";
   if (account.profile) {
-    if (LOGOS[account.profile.provider]) chip.insertAdjacentHTML("beforeend", LOGOS[account.profile.provider]);
-    chip.append(el("span", "", account.profile.name || "Account"));
+    // Your initial in a circle, and your first name where there's room. How you signed in is said inside the account screen.
+    const name = (account.profile.name || "").trim();
+    chip.append(el("span", "chip-avatar", (name || "?").slice(0, 1).toUpperCase()), el("span", "chip-name", name.split(/\s+/)[0] || "Account"));
     chip.setAttribute("aria-label", `Your account: ${account.profile.name || ""}, signed in with ${{ microsoft: "Microsoft", google: "Google" }[account.profile.provider] || "email"}`);
   } else {
     chip.textContent = "Sign in";
@@ -3674,7 +3675,7 @@ function openSheet(id) {
 }
 $("open-shop").addEventListener("click", () => openSheet("shop"));
 $("open-crew").addEventListener("click", () => openSheet("crew"));
-$("account-settings-open").addEventListener("click", () => { $("account").close(); openSheet("settings"); });
+$("open-settings").addEventListener("click", () => openSheet("settings"));
 $("ticket-count").addEventListener("click", () => openSheet("shop"));
 
 
@@ -7844,7 +7845,7 @@ const TOUR_STEPS = [
   { target: "#ticket-count", title: "Tickets, levels and prizes", text: "Studying earns tickets and levels. Tap here for the prize counter. Your crew and your class are in the menu under your name (or at the side on a wide screen)." },
   { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess, Progress and your Library of saved sets." },
   { target: "#nav-create", title: "Create is always here", text: "Wherever you are, this starts a new study set." },
-  { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in to save your tickets and sets on every device. Sound and this tour are in here too." },
+  { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in to save your tickets and sets on every device. Sound and this tour are under the cog beside it." },
 ];
 const tour = { i: -1, layer: null, spot: null, card: null };
 

@@ -151,12 +151,12 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | One colour per mode | Done | Learn blue, Practice green, Assess pink, in the tabs, page marks, the week's mix and the practice list. Yellow stays the colour for the main action. |
 | Names | Done | "New study set", "Lesson", "Study set", with a small AI badge where the AI made it. |
 | Spacing scale | Partly | 8, 16, 24, 32 are used by the shared layout and everything added in this pass. Older components (games, boss battle, lesson whiteboard) keep their own spacing. |
-| Navigation | Done | Tickets say "tickets" and show the level beside them. Settings lives in the account menu. Prize counter, Crew and Class sit in the side rail on wide screens and in the account menu otherwise. The footer holds only legal links. |
+| Navigation | Done | Tickets say "tickets" and show the level beside them. Settings is a cog in the top right corner, next to your initial (first name beside it on wide screens). Prize counter, Crew and Class sit in the side rail on wide screens and in the account menu otherwise. The footer holds only legal links. |
 | Background | Done | The moving background shows on Home only. |
 | Subjects | Done | Every new set or lesson gets a subject: yours if you pick one, otherwise the AI files it under one of your subjects. You can add your own subject, change a set's subject from the Library or the editor, and common misspellings are corrected ("pysch" becomes "Psychology"). |
 | Grouping by subject | Done | Library, the Practice set menu and the Assess picker all list sets under their subject. |
 | Existing sets | Done by hand, once | The owner's existing sets were read and filed under a subject on the live site after this shipped. Other students' older sets stay under "No subject" until they pick one. |
-| Home | Done | Greeting, Focus next, Recent sets, then the new-set bar. Mistakes to review appear once, in Focus next. "Study it three ways" goes once there are three sets. |
+| Home | Done | Greeting, Focus next, the new-set bar, then Recent sets last (the owner's choice after trying it the other way round). Mistakes to review appear once, in Focus next. "Study it three ways" goes once there are three sets. |
 | Learn | Done | Your lessons first with a New lesson button. A new lesson asks for the topic only; notes, files, subject and style sit behind "Add notes or options". |
 | Practice | Done | What to work on sits directly under the set menu. |
 | Assess | Done | The scrolling box is gone: chosen sets as chips, a search box once there are six sets, and subjects that fold. |
