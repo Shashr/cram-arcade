@@ -1955,8 +1955,9 @@ function renderTests() {
 function addTest(test) {
   player.tests ||= [];
   if (test.calendarId && player.tests.some((t) => t.calendarId === test.calendarId)) return;
-  player.tests.push({ id: newPlayerId(), updatedAt: Date.now(), ...test });
-  if (typeof trackEvent === "function") trackEvent(test.result ? "result_added" : "test_added");
+  const added = { id: newPlayerId(), updatedAt: Date.now(), ...test };
+  player.tests.push(added);
+  if (typeof trackEvent === "function") trackEvent(test.result ? "result_added" : "test_added", test.result && typeof markChange === "function" ? markChange(added) : {});
 }
 // Remembers that it was removed, so a copy on another device doesn't bring it back.
 function removeTest(id) {

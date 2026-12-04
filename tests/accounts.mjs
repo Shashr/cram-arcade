@@ -117,6 +117,22 @@ try {
   check("the report holds no names, emails or account ids", !/@|Sam|Owner|em:|example\.test/.test(JSON.stringify(rep)), JSON.stringify(rep).slice(0, 300));
   check("it shows AI spending against the budget", rep.ai.todayUsd > 0 && rep.ai.dailyBudgetUsd > 0, JSON.stringify(rep.ai));
 
+  // The numbers buyers ask for.
+  await api("/api/admin", { action: "event", name: "result_added", change: 12.5 }, session);
+  await api("/api/admin", { action: "event", name: "result_added", change: -4 }, session);
+  await api("/api/admin", { action: "event", name: "result_added", change: 9999 }, session); // impossible, ignored
+  await api("/api/admin", { action: "event", name: "result_added" }, session); // a first mark: nothing to compare
+  const k = (await api("/api/admin", null, dev.session)).data.kpis;
+  check("mark changes are totalled: count, up, down and the average", k.marks.pairs === 2 && k.marks.up === 1 && k.marks.down === 1 && Math.abs(k.marks.avgChange - 4.25) < 1e-9, JSON.stringify(k.marks));
+  check("retention says it has no old enough accounts yet instead of inventing a rate", k.retention.d7.cohort === 0 && k.retention.d7.rate === null && k.everStarted >= 3, JSON.stringify(k.retention));
+  check("growth and stickiness are counted", k.growth.thisWeek >= 3 && k.stickiness.mau >= 3, JSON.stringify([k.growth, k.stickiness]));
+  check("study against games is counted", k.studyShare.study >= 1 && k.studyShare.games >= 2, JSON.stringify(k.studyShare));
+  const csv = await fetch(origin + "/api/admin?format=csv", { headers: { authorization: `Bearer ${dev.session}` } });
+  const csvText = await csv.text();
+  check("the daily totals download as a spreadsheet", csv.status === 200 && /text\/csv/.test(csv.headers.get("content-type")) && csvText.split("\n")[0].startsWith("date,active_accounts,ai_set") && csvText.trim().split("\n").length === 31, csvText.slice(0, 120));
+  check("the spreadsheet holds no names or emails", !/@|Sam|Owner/.test(csvText));
+  check("a student can't download it", (await fetch(origin + "/api/admin?format=csv", { headers: { authorization: `Bearer ${session}` } })).status === 403);
+
   check("a developer can give an account Premium", (await api("/api/admin", { action: "plan", email: email.toUpperCase(), plan: "premium" }, dev.session)).data.plan === "premium");
   const up = await usage("/api/generate", session);
   check("Premium raises the daily limits on the server", up.limit === 25 && up.plan === "premium" && (await usage("/api/practice", session)).limit === 60 && (await account(null, session)).data.plan === "premium", JSON.stringify(up));

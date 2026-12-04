@@ -12,7 +12,7 @@ import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
 import { planOf } from "./_plans.js";
-import { count, seen } from "./_analytics.js";
+import { count, seen, studied } from "./_analytics.js";
 import { LIMITS, AI_ENABLED, QUESTIONS, costMicro, originAllowed, clientIp, whoIs, questionsWho, usageFor, reserve, settle, chargeExtra } from "./_aiguard.js";
 import { fileBlocks, UserError, setsForMaterial, gradeLevel } from "./generate.js";
 
@@ -855,7 +855,7 @@ export default async function handler(req, res) {
     console.error(err);
   }
   await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
-  if (out.result) { count("ai_lesson"); seen(session?.sub); }
+  if (out.result) { count("ai_lesson"); seen(session?.sub); studied(session?.sub); }
   console.log("AI lesson", { ok: Boolean(out.result), provider, steps: out.result?.steps.length, cost_usd: out.spent / 1_000_000, files: blocks.length, signedIn: who.signedIn });
   const u = await usageFor(who).catch(() => null);
   if (!out.result) return res.status(502).json({ error: "Couldn't make a lesson from that. Try again, or reword it. (This one didn't count toward your limit.)", ...(u || {}) });

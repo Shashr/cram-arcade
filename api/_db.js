@@ -39,6 +39,7 @@ export const db = REDIS_URL && REDIS_TOKEN ? {
   },
   hset: (key, field, value) => redis(["HSET", key, field, value]),
   hincrby: (key, field, n) => redis(["HINCRBY", key, field, n]),
+  hsetnx: (key, field, value) => redis(["HSETNX", key, field, value]),
   hdel: (key, field) => redis(["HDEL", key, field]),
   exists: async (key) => (await redis(["EXISTS", key])) === 1,
   expire: (key, seconds) => redis(["EXPIRE", key, seconds]),
@@ -55,6 +56,7 @@ export const db = REDIS_URL && REDIS_TOKEN ? {
     h.set(field, String(next));
     return next;
   },
+  async hsetnx(key, field, value) { const h = hash(key); if (h.has(field)) return 0; h.set(field, String(value)); return 1; },
   async hdel(key, field) { if (memory.get(key) instanceof Map) memory.get(key).delete(field); },
   async exists(key) { return memory.has(key); },
   async expire() {},

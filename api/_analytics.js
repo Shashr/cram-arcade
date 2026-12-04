@@ -25,16 +25,43 @@ export async function count(event, n = 1) {
     console.error("analytics count failed", err.message); // never breaks the request it's counting
   }
 }
-// Marks an account as active today, as a keyed hash of its id.
+// An account's analytics id: a keyed hash of its real id. It can't be turned back into the
+// account, and it's only ever stored next to dates, never next to anything about the student.
+const hid = (sub) => crypto.createHmac("sha256", SECRET).update(`active:${sub}`).digest("hex").slice(0, 20);
+
+// Marks an account as active today, and remembers the first day it was ever active (which is
+// what retention is measured from).
 export async function seen(sub) {
   if (!sub || !SECRET) return;
   try {
     const key = `an:u:${day()}`;
-    const who = crypto.createHmac("sha256", SECRET).update(`active:${sub}`).digest("hex").slice(0, 20);
+    const who = hid(sub);
     await db.hset(key, who, "1");
     await db.expire(key, ACTIVE_DAYS * 86400);
+    await db.hsetnx("an:first", who, day());
   } catch (err) {
     console.error("analytics seen failed", err.message);
+  }
+}
+// The first day an account did any real studying (a lesson, practice, a mock exam, or made
+// an AI set). "Activated" means this happened within a week of the account's first day.
+export const STUDY_EVENTS = ["learn", "practice", "exam", "ai_set", "ai_lesson", "ai_practice"];
+export async function studied(sub) {
+  if (!sub || !SECRET) return;
+  try { await db.hsetnx("an:studied", hid(sub), day()); } catch (err) { console.error("analytics studied failed", err.message); }
+}
+// Learning results: when a student types in a mark and has an earlier mark in the same
+// subject, the page sends only the change in points. Totals are kept, never the marks.
+export async function countMarkChange(delta) {
+  const d = Math.round(Number(delta) * 10);
+  if (!Number.isFinite(d) || Math.abs(d) > 1000) return;
+  try {
+    await db.hincrby("an:marks", "pairs", 1);
+    await db.hincrby("an:marks", "sum10", d);
+    if (d > 0) await db.hincrby("an:marks", "up", 1);
+    if (d < 0) await db.hincrby("an:marks", "down", 1);
+  } catch (err) {
+    console.error("analytics marks failed", err.message);
   }
 }
 // Grade and subjects, counted once when someone finishes setting up. Subjects outside the
@@ -52,17 +79,74 @@ export async function countSetup(grade, subjects) {
 }
 
 const numbers = (hash) => Object.fromEntries(Object.entries(hash || {}).map(([k, v]) => [k, Number(v) || 0]));
+const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+
 export async function report(days = 30) {
   const out = { days: [], grades: numbers(await db.hgetall("an:grades")), subjects: numbers(await db.hgetall("an:subjects")), totals: numbers(await db.hgetall("an:total")) };
+  // Who was active on each of the last 45 days (hashed ids), for retention.
+  const activeOn = new Map();
+  for (let i = ACTIVE_DAYS - 1; i >= 0; i--) {
+    const date = day(-i);
+    activeOn.set(date, new Set(Object.keys((await db.hgetall(`an:u:${date}`)) || {})));
+  }
   const week = new Set(), month = new Set();
   for (let i = days - 1; i >= 0; i--) {
     const date = day(-i);
-    const [events, active] = await Promise.all([db.hgetall(`an:d:${date}`), db.hgetall(`an:u:${date}`)]);
-    const ids = Object.keys(active || {});
+    const events = await db.hgetall(`an:d:${date}`);
+    const ids = activeOn.get(date) || new Set();
     for (const id of ids) { month.add(id); if (i < 7) week.add(id); }
-    out.days.push({ date, active: ids.length, events: numbers(events) });
+    out.days.push({ date, active: ids.size, events: numbers(events) });
   }
   out.active = { today: out.days.at(-1).active, week: week.size, month: month.size };
+  out.kpis = await kpis(out, activeOn);
   return out;
+}
+
+// The handful of numbers anyone judging the product asks for first. Each comes with the
+// count it's based on, so a small sample can't pass for a trend.
+async function kpis(out, activeOn) {
+  const today = day();
+  const first = (await db.hgetall("an:first")) || {};
+  const studiedOn = (await db.hgetall("an:studied")) || {};
+  // Retention: of the accounts that started on a day, the share active again N days later.
+  // Only cohorts old enough to have reached day N (and recent enough that we still know who
+  // was active then) are counted.
+  const retention = {};
+  for (const n of [1, 7, 30]) {
+    let cohort = 0, back = 0;
+    for (const [id, start] of Object.entries(first)) {
+      const target = addDays(start, n);
+      if (target > today || !activeOn.has(target) || !activeOn.has(start)) continue;
+      cohort++;
+      if (activeOn.get(target).has(id)) back++;
+    }
+    retention[`d${n}`] = { cohort, back, rate: cohort ? back / cohort : null };
+  }
+  // Activation: of accounts that started 7 to 37 days ago, the share that studied within a week.
+  let started = 0, activated = 0;
+  for (const [id, start] of Object.entries(first)) {
+    if (addDays(start, 7) > today || addDays(start, 37) < today) continue;
+    started++;
+    if (studiedOn[id] && studiedOn[id] <= addDays(start, 7)) activated++;
+  }
+  // Growth: new accounts this week against the week before.
+  const newIn = (from, to) => Object.values(first).filter((d) => d > addDays(today, -from) && d <= addDays(today, -to)).length;
+  const thisWeek = newIn(7, 0), lastWeek = newIn(14, 7);
+  // Stickiness: the average day's active accounts as a share of the month's.
+  const last7 = out.days.slice(-7);
+  const avgDau = last7.reduce((n, d) => n + d.active, 0) / last7.length;
+  // Study against games, last 30 days.
+  const sum = (names) => out.days.reduce((n, d) => n + names.reduce((a, k) => a + (d.events[k] || 0), 0), 0);
+  const study = sum(["learn", "practice", "exam"]), games = sum(["game_cards", "game_quiz", "game_match", "game_boss"]);
+  const marks = numbers(await db.hgetall("an:marks"));
+  return {
+    retention,
+    activation: { started, activated, rate: started ? activated / started : null },
+    growth: { thisWeek, lastWeek, change: lastWeek ? (thisWeek - lastWeek) / lastWeek : null },
+    stickiness: { avgDau, mau: out.active.month, rate: out.active.month ? avgDau / out.active.month : null },
+    studyShare: { study, games, rate: study + games ? study / (study + games) : null },
+    marks: { pairs: marks.pairs || 0, up: marks.up || 0, down: marks.down || 0, avgChange: marks.pairs ? (marks.sum10 || 0) / 10 / marks.pairs : null },
+    everStarted: Object.keys(first).length,
+  };
 }
 export const bumpTotal = (field, n = 1) => db.hincrby("an:total", field, n).catch(() => {});

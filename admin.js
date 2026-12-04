@@ -83,6 +83,34 @@ function bars(host, rows) {
   }
 }
 
+const pct = (r) => (r == null ? "Not yet" : `${Math.round(r * 100)}%`);
+// One measure: the figure, what it means, and what it's based on.
+function kpiBlocks(k) {
+  const host = $("ad-kpis");
+  host.replaceChildren();
+  const block = (title, value, what, basis, good) => {
+    const b = el("article", "ad-kpi");
+    b.append(el("h3", "", title), el("p", `ad-kpi-num${good === false ? " is-low" : ""}${/^[A-Z][a-z]/.test(value) ? " is-empty" : ""}`, value), el("p", "ad-kpi-what", what), el("p", "ad-kpi-basis", basis));
+    host.append(b);
+  };
+  const r = k.retention;
+  const ret = (x, n) => (x.cohort ? `${x.back} of ${x.cohort} accounts came back on day ${n}` : `No account is ${n} ${n === 1 ? "day" : "days"} old yet`);
+  block("Day-1 retention", pct(r.d1.rate), "Came back the day after they started.", ret(r.d1, 1));
+  block("Day-7 retention", pct(r.d7.rate), "Came back a week after they started. The number buyers look at first.", ret(r.d7, 7));
+  block("Day-30 retention", pct(r.d30.rate), "Still using it a month in.", ret(r.d30, 30));
+  block("Activation", pct(k.activation.rate), "Did real studying (an AI set, a lesson, practice or a mock exam) within their first week.",
+    k.activation.started ? `${k.activation.activated} of ${k.activation.started} accounts that started 7 to 37 days ago` : "Needs accounts at least a week old");
+  block("Stickiness", pct(k.stickiness.rate), "The average day's active accounts as a share of the month's. Around 20% is good for a study app.",
+    `${k.stickiness.avgDau.toFixed(1)} a day on average, ${k.stickiness.mau} in 30 days`);
+  block("Growth", k.growth.change == null ? (k.growth.thisWeek ? "New" : "Not yet") : `${k.growth.change >= 0 ? "+" : ""}${Math.round(k.growth.change * 100)}%`, "New accounts this week against last week.",
+    `${k.growth.thisWeek} this week, ${k.growth.lastWeek} last week`);
+  const m = k.marks;
+  block("Marks after using it", m.avgChange == null ? "Not yet" : `${m.avgChange >= 0 ? "+" : ""}${m.avgChange.toFixed(1)} points`, "The average change from a student's previous mark to their next one in the same subject. Students type their own marks in, so it's self-reported.",
+    m.pairs ? `${m.pairs} pairs of marks: ${m.up} went up, ${m.down} went down` : "Needs students with two marks in one subject", m.avgChange == null ? undefined : m.avgChange >= 0);
+  block("Studying, not just playing", pct(k.studyShare.rate), "Of everything finished in 30 days, the share that was lessons, practice or mock exams rather than games.",
+    `${k.studyShare.study} study sessions, ${k.studyShare.games} game rounds`);
+}
+
 function render(d) {
   const tiles = $("ad-tiles");
   const tile = (value, label, sub) => { const box = el("div", ""); box.append(el("dd", "", String(value)), el("dt", "", label)); if (sub) box.append(el("span", "ad-sub", sub)); tiles.append(box); };
@@ -92,6 +120,9 @@ function render(d) {
   tile(d.active.week, "Active in 7 days");
   tile(d.active.month, "Active in 30 days");
   tile(`$${d.ai.todayUsd.toFixed(2)}`, "AI cost today", `of $${d.ai.dailyBudgetUsd.toFixed(2)} a day; $${d.ai.monthUsd.toFixed(2)} of $${d.ai.monthlyBudgetUsd.toFixed(2)} this month`);
+  // Cost per active account: what each user costs to serve, which sets the lowest price that works.
+  tile(d.active.month ? `$${(d.ai.monthUsd / d.active.month).toFixed(3)}` : "–", "AI cost per active account", "this month so far");
+  kpiBlocks(d.kpis);
 
   lineChart($("ad-active"), d.days, [{ name: "Active accounts", color: COLOR.a, values: d.days.map((x) => x.active) }]);
   lineChart($("ad-mix"), d.days, [
@@ -131,5 +162,17 @@ $("ad-plan").addEventListener("submit", async (e) => {
   const reply = await api({ action: "plan", email: $("ad-email").value.trim(), plan: $("ad-plan-pick").value }).catch(() => ({ status: 0, data: {} }));
   if (reply.status === 200) status.textContent = `Done. That account is now on ${reply.data.plan === "premium" ? "Premium" : "Free"}.`;
   else { status.classList.add("error"); status.textContent = reply.data.error || "Couldn't save that. Try again."; }
+});
+// The CSV is fetched with the sign-in (a plain link wouldn't carry it), then saved.
+$("ad-csv").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const res = await fetch("/api/admin?format=csv", { headers: { authorization: `Bearer ${session}` } });
+  if (!res.ok) return;
+  const url = URL.createObjectURL(await res.blob());
+  const a = el("a", "");
+  a.href = url;
+  a.download = (res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || "cram-arcade-usage.csv";
+  document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
 });
 start();

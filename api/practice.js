@@ -10,7 +10,7 @@ import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
 import { planOf } from "./_plans.js";
-import { count, seen } from "./_analytics.js";
+import { count, seen, studied } from "./_analytics.js";
 import { LIMITS, AI_ENABLED, PRACTICE, costMicro, originAllowed, clientIp, whoIs, practiceWho, usageFor, reserve, settle } from "./_aiguard.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
@@ -288,7 +288,7 @@ export default async function handler(req, res) {
       });
     } catch (err) { console.error(err); }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
-    if (out.result) { count("ai_practice"); seen(session?.sub); }
+    if (out.result) { count("ai_practice"); seen(session?.sub); studied(session?.sub); }
     const u = await usageFor(who).catch(() => null);
     console.log("AI practice build", { ok: Boolean(out.result), asked: total, got: out.result?.length, level, cost_usd: out.spent / 1_000_000 });
     if (!out.result) return res.status(502).json({ error: "Couldn't build questions from that set. Try again. (It didn't count.)", ...(u || {}) });
@@ -333,7 +333,7 @@ export default async function handler(req, res) {
       });
     } catch (err) { console.error(err); }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
-    if (out.result) { count("ai_practice"); seen(session?.sub); }
+    if (out.result) { count("ai_practice"); seen(session?.sub); studied(session?.sub); }
     const u = await usageFor(who).catch(() => null);
     if (!out.result) return res.status(502).json({ error: "Couldn't mark those answers. Try again. (It didn't count.)", ...(u || {}) });
     return res.status(200).json({ results: out.result, ...(u || {}) });

@@ -454,6 +454,12 @@ await step("the developer dashboard shows totals to a developer and one sentence
   await d.waitForSelector("#admin-body:not([hidden]) .ad-tiles div", { timeout: 8000 });
   const tiles = await d.$$eval(".ad-tiles div", (n) => Object.fromEntries(n.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent])));
   check(Number(tiles.Accounts) >= 3 && Number(tiles["Active today"]) >= 2 && tiles["AI cost today"].startsWith("$"), `tiles: ${JSON.stringify(tiles)}`);
+  const kpis = await d.$$eval(".ad-kpi h3", (n) => n.map((x) => x.textContent));
+  check(kpis.join() === "Day-1 retention,Day-7 retention,Day-30 retention,Activation,Stickiness,Growth,Marks after using it,Studying, not just playing", `buyer numbers: ${kpis}`);
+  check((await d.textContent(".ad-kpis")).includes("No account is 7 days old yet"), "retention should say why there's no rate yet");
+  const download = d.waitForEvent("download");
+  await d.click("#ad-csv");
+  check((await download).suggestedFilename().startsWith("cram-arcade-usage-"), "the CSV should download");
   check((await d.$$("#ad-active .ad-line")).length === 1 && (await d.$$("#ad-mix .ad-line")).length === 2 && (await d.$$("#ad-mix .ad-legend li")).length === 2, "the charts didn't draw");
   const used = await d.$$eval("#ad-features .ad-bar", (n) => Object.fromEntries(n.map((x) => [x.firstChild.textContent, Number(x.lastChild.textContent)])));
   check(used["Practice sessions"] >= 1 && used["Boss battle"] >= 1 && used["AI study sets"] >= 1, `feature counts: ${JSON.stringify(used)}`);

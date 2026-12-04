@@ -87,6 +87,15 @@ function trackEvent(name, extra = {}) {
   fetch(API + "/api/admin", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${session}` }, body: JSON.stringify({ action: "event", name, ...extra }), keepalive: true }).catch(() => {});
 }
 
+// For the developers' totals: how far this mark moved from the student's previous mark in the
+// same subject. Only the number of points is sent, never the marks, the test or the subject.
+function markChange(test) {
+  if (!test?.result || !test.course) return {};
+  const before = (player.tests || []).filter((t) => t !== test && t.result && t.course === test.course && t.date <= test.date)
+    .sort((a, b) => b.date.localeCompare(a.date) || (b.result.at || 0) - (a.result.at || 0))[0];
+  return before ? { change: Math.round((test.result.pct - before.result.pct) * 10) / 10 } : {};
+}
+
 /* ---------- Plans ----------
    The server decides the plan and its limits; this only shows them. Nothing is on sale. */
 function noteAccount(reply) {
@@ -827,7 +836,7 @@ function renderResults() {
       const read = readScore(marks.score.value, marks.total.value);
       if (typeof read === "string") { status.className = "status error"; status.textContent = read; return marks.score.focus(); }
       Object.assign(t, { result: { ...read, at: Date.now() }, updatedAt: Date.now() });
-      trackEvent("result_added");
+      trackEvent("result_added", markChange(t));
       savePlayer(); fx.play("good"); renderTests();
     };
     save.addEventListener("click", run);

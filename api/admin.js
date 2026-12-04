@@ -14,7 +14,7 @@ import { db } from "./_db.js";
 import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
 import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
-import { PAGE_EVENTS, count, seen, countSetup, report } from "./_analytics.js";
+import { PAGE_EVENTS, STUDY_EVENTS, count, seen, studied, countSetup, countMarkChange, report } from "./_analytics.js";
 import { PLANS, PRICING, setPlan, planOf } from "./_plans.js";
 import { LIMITS } from "./_aiguard.js";
 
@@ -43,6 +43,8 @@ export default async function handler(req, res) {
     if (!PAGE_EVENTS.includes(name)) return res.status(400).json({ error: "Unknown event." });
     await Promise.all([count(name), seen(session.sub)]);
     if (name === "setup_done") await countSetup(req.body.grade, req.body.subjects);
+    if (STUDY_EVENTS.includes(name)) await studied(session.sub);
+    if (name === "result_added" && req.body.change != null) await countMarkChange(req.body.change);
     return res.status(200).json({ ok: true });
   }
 
@@ -52,6 +54,14 @@ export default async function handler(req, res) {
 
   if (req.method === "GET") {
     const data = await report(30);
+    // A spreadsheet of the daily totals, for anyone who asks for the numbers.
+    if (req.query?.format === "csv") {
+      const cols = ["ai_set", "ai_lesson", "ai_question", "ai_practice", "learn", "practice", "exam", "game_cards", "game_quiz", "game_match", "game_boss", "signup", "setup_done", "test_added", "result_added", "account_deleted"];
+      const rows = [["date", "active_accounts", ...cols].join(","), ...data.days.map((d) => [d.date, d.active, ...cols.map((c) => d.events[c] || 0)].join(","))];
+      res.setHeader("content-type", "text/csv; charset=utf-8");
+      res.setHeader("content-disposition", `attachment; filename="cram-arcade-usage-${data.days.at(-1).date}.csv"`);
+      return res.status(200).end(rows.join("\n") + "\n");
+    }
     const [dayCost, monthCost] = await Promise.all([db.hgetall(`ai:${toronto()}`), db.hgetall(`aim:${toronto().slice(0, 7)}`)]);
     return res.status(200).json({
       ...data,
