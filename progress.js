@@ -359,8 +359,8 @@ addEventListener("resize", () => {
   dashTimer = setTimeout(() => { if (currentPage === "progress") renderDash(); }, 150);
 });
 
-// Home's calendar: a full month with each test and study session written on its day, and a
-// countdown to the next test beside it. A day opens the full calendar there, where things are added.
+// Home's calendar: this month beside Focus next, with test days and study sessions marked and
+// the next three tests underneath. A day opens the full calendar there, where things are added.
 function homeCalDay(iso) {
   cal.selected = iso;
   const d = new Date(`${iso}T12:00:00`);
@@ -371,6 +371,7 @@ function renderHomeCal() {
   const box = $("home-cal");
   if (!box) return;
   box.hidden = typeof isVisitor === "function" && isVisitor();
+  $("home-split").classList.toggle("has-cal", !box.hidden);
   if (box.hidden) return;
   const now = new Date();
   homeCal.month ||= new Date(now.getFullYear(), now.getMonth(), 1);
@@ -386,14 +387,13 @@ function renderHomeCal() {
   const start = new Date(year, month, 1 - first.getDay());
   for (let i = 0; i < 7; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
-    const head = el("span", "hc-dow");
+    const head = el("span", "hc-dow", d.toLocaleDateString([], { weekday: "narrow" }));
     head.setAttribute("role", "columnheader");
     head.setAttribute("aria-label", d.toLocaleDateString([], { weekday: "long" }));
-    head.append(el("span", "hc-dow-long", d.toLocaleDateString([], { weekday: "short" })), el("span", "hc-dow-short", d.toLocaleDateString([], { weekday: "narrow" })));
     grid.append(head);
   }
-  const rows = Math.ceil((first.getDay() + new Date(year, month + 1, 0).getDate()) / 7);
-  for (let i = 0; i < rows * 7; i++) {
+  const weeks = Math.ceil((first.getDay() + new Date(year, month + 1, 0).getDate()) / 7);
+  for (let i = 0; i < weeks * 7; i++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i);
     const iso = isoOf(d);
     const dayTests = tests.filter((t) => t.date === iso);
@@ -407,16 +407,11 @@ function renderHomeCal() {
     cell.classList.toggle("past", iso < today);
     cell.classList.toggle("has-test", dayTests.length > 0);
     cell.append(el("span", "hc-num", String(d.getDate())));
-    // On wide screens each thing is written on its day; on a phone it's a dot.
-    const things = [...dayTests.map((t) => ({ kind: "test", text: t.name })), ...daySessions.map((x) => ({ kind: "study", text: x.done ? "Studied" : "Study" }))];
-    if (things.length) {
-      const marks = el("span", "hc-marks");
-      for (const x of things.slice(0, 2)) { const chip = el("span", `hc-chip is-${x.kind}`); chip.append(el("span", "", x.text)); marks.append(chip); }
-      if (things.length > 2) marks.append(el("span", "hc-more", `+${things.length - 2} more`));
+    if (dayTests.length || daySessions.length) {
       const dots = el("span", "hc-dots");
       if (dayTests.length) dots.append(el("i", "hc-dot is-test"));
       if (daySessions.length) dots.append(el("i", "hc-dot is-study"));
-      cell.append(marks, dots);
+      cell.append(dots);
     }
     const what = [...dayTests.map((t) => t.name), ...daySessions.map((x) => (typeof sessionTitle === "function" ? sessionTitle(x) : "Study session"))];
     cell.setAttribute("aria-label", [iso === today ? `Today, ${prettyDate(iso)}` : prettyDate(iso), ...what].join(", "));
@@ -424,57 +419,36 @@ function renderHomeCal() {
     cell.addEventListener("click", () => homeCalDay(iso));
     grid.append(cell);
   }
-
-  // Beside the month: a countdown to the next test, then the ones after it.
-  const side = $("hc-side");
-  side.replaceChildren();
-  const coming = upcomingTests();
-  const when = (t) => new Date(`${t.date}T12:00:00`).toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
-  if (!coming.length) {
-    const empty = el("div", "hc-empty");
-    empty.append(el("h3", "hc-side-title", "Nothing coming up"), el("p", "", "Add your next test and Home will count down to it."));
-    const add = el("button", "btn btn-small", "Add a test");
+  // The next three tests, nearest first.
+  const list = $("hc-list");
+  list.replaceChildren();
+  const next = upcomingTests().slice(0, 3);
+  for (const t of next) {
+    const d = new Date(`${t.date}T12:00:00`);
+    const days = daysUntil(t.date);
+    const row = el("li", "");
+    const btn = el("button", `hc-item${days <= 3 ? " is-soon" : ""}`);
+    btn.type = "button";
+    const date = el("span", "hc-date");
+    date.append(el("span", "hc-date-m", d.toLocaleDateString([], { month: "short" })), el("span", "hc-date-d", String(d.getDate())));
+    const text = el("span", "hc-item-text");
+    const tag = typeof assessmentTag === "function" ? assessmentTag(t) : "";
+    text.append(el("strong", "", t.name), el("span", "hc-item-meta", [tag, inDaysText(days)].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase())));
+    btn.append(date, text);
+    btn.addEventListener("click", () => homeCalDay(t.date));
+    row.append(btn);
+    list.append(row);
+  }
+  if (!next.length) {
+    const row = el("li", "hc-empty");
+    const add = el("button", "link-btn", "Add a test");
     add.type = "button";
     add.addEventListener("click", () => homeCalDay(today));
-    empty.append(add);
-    side.append(empty);
-    return;
-  }
-  const [next, ...rest] = coming;
-  const days = daysUntil(next.date);
-  const hero = el("button", `hc-next${days <= 3 ? " is-soon" : ""}`);
-  hero.type = "button";
-  hero.id = "hc-next-test";
-  const count = el("span", "hc-count");
-  if (days === 0) count.append(el("span", "hc-count-word", "Today"));
-  else if (days === 1) count.append(el("span", "hc-count-word", "Tomorrow"));
-  else count.append(el("span", "hc-count-num", String(days)), el("span", "hc-count-unit", "days to go"));
-  const tag = typeof assessmentTag === "function" ? assessmentTag(next) : "";
-  hero.append(el("span", "hc-side-title", "Next test"), count, el("strong", "hc-next-name", next.name), el("span", "hc-next-meta", [tag, when(next)].filter(Boolean).join(" on ")));
-  hero.addEventListener("click", () => homeCalDay(next.date));
-  side.append(hero);
-  if (rest.length) {
-    const list = el("ol", "hc-list");
-    for (const t of rest.slice(0, 3)) {
-      const d = new Date(`${t.date}T12:00:00`);
-      const row = el("li", "");
-      const btn = el("button", "hc-item");
-      btn.type = "button";
-      const date = el("span", "hc-date");
-      date.append(el("span", "hc-date-m", d.toLocaleDateString([], { month: "short" })), el("span", "hc-date-d", String(d.getDate())));
-      const text = el("span", "hc-item-text");
-      const kind = typeof assessmentTag === "function" ? assessmentTag(t) : "";
-      text.append(el("strong", "", t.name), el("span", "hc-item-meta", [kind, inDaysText(daysUntil(t.date))].filter(Boolean).join(", ").replace(/^./, (c) => c.toUpperCase())));
-      btn.append(date, text);
-      btn.addEventListener("click", () => homeCalDay(t.date));
-      row.append(btn);
-      list.append(row);
-    }
-    side.append(el("h3", "hc-side-title hc-after", "After that"), list);
-    if (rest.length > 3) side.append(el("p", "hc-more-tests", `and ${rest.length - 3} more later on`));
+    row.append(el("span", "", "No tests coming up. "), add);
+    list.append(row);
   }
 }
 $("hc-prev").addEventListener("click", () => { homeCal.month = new Date(homeCal.month.getFullYear(), homeCal.month.getMonth() - 1, 1); renderHomeCal(); });
 $("hc-next").addEventListener("click", () => { homeCal.month = new Date(homeCal.month.getFullYear(), homeCal.month.getMonth() + 1, 1); renderHomeCal(); });
 $("hc-today").addEventListener("click", () => { homeCal.month = null; renderHomeCal(); });
-$("hc-add").addEventListener("click", () => homeCalDay(todayISO()));
+$("hc-open").addEventListener("click", () => homeCalDay(todayISO()));

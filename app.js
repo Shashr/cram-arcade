@@ -352,8 +352,6 @@ function renderHome() {
   const hero = $("create-hero");
   hero.classList.toggle("is-bar", recent.length > 0);
   $("create-hero-title").textContent = recent.length ? "New study set" : "What are you studying today?";
-  // With nothing saved yet, making the first set comes before the calendar.
-  if (recent.length) $("home-cal").after(hero); else $("home-cal").before(hero);
   // The "three ways" introduction has done its job once there's a small library.
   $("home-modes").hidden = all.length >= 3;
   if (typeof renderDash === "function") renderDash();

@@ -1091,13 +1091,13 @@ await step("phone size: nothing scrolls sideways, tabs at the bottom, header but
   // On a phone, the create box and its button fit on the first screen.
   const fold = await phone.evaluate(() => document.getElementById("home-create").getBoundingClientRect().bottom);
   check(fold < 700, `Create a study set should be on the first phone screen (button ends at ${Math.round(fold)})`);
-  // Home's calendar on a phone: days big enough to tap, a dot instead of the test's name.
+  // Home's calendar on a phone: one column, under New study set, with days big enough to tap.
   const pc = await phone.evaluate(() => {
     addTest({ name: "Phone calendar test", date: todayISO(), source: "manual" }); savePlayer(); renderTests();
-    const day = document.querySelector("#hc-grid .hc-day.today"), r = day.getBoundingClientRect();
-    return { shown: !document.getElementById("home-cal").hidden, w: r.width, h: r.height, dot: getComputedStyle(day.querySelector(".hc-dots")).display, chip: getComputedStyle(day.querySelector(".hc-marks")).display, count: document.querySelector("#hc-next-test .hc-count").textContent, wide: document.documentElement.scrollWidth > innerWidth + 1 };
+    const day = document.querySelector("#hc-grid .hc-day.today").getBoundingClientRect();
+    return { shown: !document.getElementById("home-cal").hidden, w: day.width, h: day.height, below: document.getElementById("home-cal").getBoundingClientRect().top > document.getElementById("create-hero").getBoundingClientRect().bottom, first: document.querySelector("#hc-list .hc-item strong")?.textContent, wide: document.documentElement.scrollWidth > innerWidth + 1 };
   });
-  check(pc.shown && pc.w >= 40 && pc.h >= 40 && pc.dot === "flex" && pc.chip === "none" && pc.count === "Today" && !pc.wide, `phone calendar: ${JSON.stringify(pc)}`);
+  check(pc.shown && pc.w >= 40 && pc.h >= 40 && pc.below && pc.first === "Phone calendar test" && !pc.wide, `phone calendar: ${JSON.stringify(pc)}`);
   for (const page of ["practice", "assess", "learn", "library", "create"]) {
     await phone.evaluate((pg) => goPage(pg), page);
     check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${page} is wider than the phone screen`);

@@ -436,62 +436,67 @@
         </div>
       </header>
 
-      <!-- 2. Focus next: what to do now, from real activity -->
-      <section id="my-top" class="my-top" hidden aria-labelledby="focus-title">
-        <h2 class="section-title" id="focus-title">Focus next</h2>
-        <ol id="focus-list" class="focus-list"></ol>
-      </section>
+      <!-- 2. Two columns that start and end together: Focus next and New study set on the left,
+           this month and what's coming up on the right. One column on narrow screens. -->
+      <div class="home-split" id="home-split">
+        <div class="home-main">
+          <!-- Focus next: up to three things to do now, from real activity -->
+          <section id="my-top" class="my-top" hidden aria-labelledby="focus-title">
+            <h2 class="section-title" id="focus-title">Focus next</h2>
+            <ol id="focus-list" class="focus-list"></ol>
+          </section>
 
-      <!-- 3. This month: test days and study sessions, with a countdown to the next test.
-           app.js puts the new-set panel above this for someone with no sets yet. -->
-      <section class="home-cal" id="home-cal" hidden aria-labelledby="hc-month">
-        <div class="hc-head">
-          <h2 class="hc-month" id="hc-month" aria-live="polite">Calendar</h2>
-          <div class="hc-nav">
+          <!-- A new study set: a compact bar once there are sets, the big welcome for someone new -->
+          <section class="create-hero" id="create-hero" aria-labelledby="create-hero-title">
+            <h2 class="create-title" id="create-hero-title">What are you studying today?</h2>
+            <p class="create-sub">Type a topic or add your notes. Cram Arcade turns it into flashcards, a quiz, practice questions and a mock exam.</p>
+            <form class="create-form" id="home-create-form">
+              <label class="visually-hidden" for="home-topic">Topic or notes</label>
+              <input id="home-topic" class="text-input create-input" maxlength="200" autocomplete="off" placeholder="A topic, like photosynthesis or the causes of World War I" enterkeyhint="go">
+              <button class="btn btn-primary create-go" id="home-create" type="submit">Make study set</button>
+            </form>
+            <p class="create-limit guest-only">Creating your own sets needs a free account. <button class="link-btn" type="button" data-signin="create study sets">Sign in or create one</button></p>
+            <p class="create-limit ai-meter" id="home-limit" role="status">
+              <span class="ai-limit-dots" aria-hidden="true"></span>
+              <span class="ai-meter-line"><strong class="ai-meter-num">3 of 3</strong> AI study sets left today.</span>
+              <span class="ai-meter-note"></span>
+            </p>
+            <div class="create-ways" role="group" aria-label="Other ways to create a set">
+              <span class="create-ways-label">Or start from</span>
+              <button class="way-btn" id="home-upload" type="button">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Notes, a PDF or a photo
+              </button>
+              <button class="way-btn" id="home-voice" type="button" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Your voice
+              </button>
+              <button class="way-btn" id="mode-own" type="button" data-go="create" data-make="own">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Your own cards
+              </button>
+            </div>
+            <p class="create-try" id="create-try">New here? <button class="link-btn" id="try-example" type="button" data-go="practice">Try the example set first</button>.</p>
+          </section>
+        </div>
+        <aside class="home-cal" id="home-cal" hidden aria-labelledby="hc-month">
+          <div class="hc-head">
+            <h2 class="section-title hc-month" id="hc-month" aria-live="polite">Calendar</h2>
             <button class="hc-today" id="hc-today" type="button" hidden>Today</button>
             <button class="hc-arrow" id="hc-prev" type="button" aria-label="Previous month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
             <button class="hc-arrow" id="hc-next" type="button" aria-label="Next month"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
           </div>
-          <button class="btn btn-small hc-add" id="hc-add" type="button">Add a test</button>
-        </div>
-        <div class="hc-body">
-          <div class="hc-month-view">
-            <div class="hc-grid" id="hc-grid" role="grid" aria-labelledby="hc-month"></div>
-            <div class="hc-key" aria-hidden="true"><span class="hc-key-test">Test</span><span class="hc-key-study">Study session</span></div>
+          <div class="hc-card">
+            <div class="hc-month-view">
+              <div class="hc-grid" id="hc-grid" role="grid" aria-labelledby="hc-month"></div>
+              <div class="hc-key" aria-hidden="true"><span class="hc-key-test">Test</span><span class="hc-key-study">Study session</span></div>
+            </div>
+            <div class="hc-side">
+              <h3 class="hc-sub">Coming up</h3>
+              <ol class="hc-list" id="hc-list"></ol>
+              <button class="link-btn hc-open" id="hc-open" type="button">Open the full calendar</button>
+            </div>
           </div>
-          <div class="hc-side" id="hc-side"></div>
-        </div>
-      </section>
+        </aside>
+      </div>
 
-      <!-- 4. A new study set: a compact bar once there are sets, the big welcome for someone new -->
-      <section class="create-hero" id="create-hero" aria-labelledby="create-hero-title">
-        <h2 class="create-title" id="create-hero-title">What are you studying today?</h2>
-        <p class="create-sub">Type a topic or add your notes. Cram Arcade turns it into flashcards, a quiz, practice questions and a mock exam.</p>
-        <form class="create-form" id="home-create-form">
-          <label class="visually-hidden" for="home-topic">Topic or notes</label>
-          <input id="home-topic" class="text-input create-input" maxlength="200" autocomplete="off" placeholder="A topic, like photosynthesis or the causes of World War I" enterkeyhint="go">
-          <button class="btn btn-primary create-go" id="home-create" type="submit">Make study set</button>
-        </form>
-        <p class="create-limit guest-only">Creating your own sets needs a free account. <button class="link-btn" type="button" data-signin="create study sets">Sign in or create one</button></p>
-        <p class="create-limit ai-meter" id="home-limit" role="status">
-          <span class="ai-limit-dots" aria-hidden="true"></span>
-          <span class="ai-meter-line"><strong class="ai-meter-num">3 of 3</strong> AI study sets left today.</span>
-          <span class="ai-meter-note"></span>
-        </p>
-        <div class="create-ways" role="group" aria-label="Other ways to create a set">
-          <span class="create-ways-label">Or start from</span>
-          <button class="way-btn" id="home-upload" type="button">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M5 20h14"/></svg>Notes, a PDF or a photo
-          </button>
-          <button class="way-btn" id="home-voice" type="button" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Your voice
-          </button>
-          <button class="way-btn" id="mode-own" type="button" data-go="create" data-make="own">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Your own cards
-          </button>
-        </div>
-        <p class="create-try" id="create-try">New here? <button class="link-btn" id="try-example" type="button" data-go="practice">Try the example set first</button>.</p>
-      </section>
 
 
       <!-- 5. What you can do with a set (for someone still finding their way around) -->
@@ -522,7 +527,7 @@
         </div>
       </section>
 
-      <!-- 5. Last on the page: the sets opened most recently, each with its last real score -->
+      <!-- 3. Last on the page: the sets opened most recently, each with its last real score -->
       <section class="resume" id="continue" hidden aria-labelledby="continue-heading">
         <div class="section-head">
           <h2 class="section-title" id="continue-heading">Recent sets</h2>
