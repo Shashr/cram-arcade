@@ -913,6 +913,9 @@ await step("hard quiz: typed answers, small typos forgiven, and the level adapts
     await p.click("#quiz-body .typed-go");
     check((await p.textContent("#quiz-body .feedback")).includes(`The answer is ${want}.`), "a wrong typed answer should show the right one");
   }
+  // Fair marking of typed answers: a number is right with or without its unit, spacing doesn't matter, and a question is never the "term" to type.
+  const fair = await p.evaluate(() => ({ unit: answerRight({ typed: true, accept: ["10 m/s"] }, "10"), unit2: answerRight({ typed: true, accept: ["2 A"] }, "2a"), wrongNum: answerRight({ typed: true, accept: ["10 m/s"] }, "12"), spaces: answerRight({ typed: true, accept: ["F = ma"] }, "f=ma"), question: typeable("What was Reconstruction?"), term: typeable("Cell wall") }));
+  check(fair.unit && fair.unit2 && !fair.wrongNum && fair.spaces && !fair.question && fair.term, `typed marking: ${JSON.stringify(fair)}`);
   // Adapting: on "Adapts to you", two right in a row move the level up and a miss moves it down.
   await p.evaluate(() => { localStorage.setItem("cram-game-level", "auto"); localStorage.setItem(skillKey(), "1"); startQuiz(); });
   const moved = await p.evaluate(() => {

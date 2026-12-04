@@ -3855,7 +3855,7 @@ function gameTuning(level = gameRange().start) {
   return [{ label: "Easy", time: 1.15, hp: 1, tickets: 1 }, { label: "Medium", time: 1, hp: 1.15, tickets: 1.25 }, { label: "Hard", time: 0.8, hp: 1.35, tickets: 1.6 }][tier];
 }
 // Short enough to type: one to three words, no punctuation to trip over.
-const typeable = (text) => { const t = String(text || "").trim(); return t.length >= 2 && t.length <= 28 && t.split(/\s+/).length <= 3 && !/[,;:()"]/.test(t); };
+const typeable = (text) => { const t = String(text || "").trim(); return t.length >= 2 && t.length <= 28 && t.split(/\s+/).length <= 3 && !/[,;:()"?]/.test(t); };
 function gameQuestions() {
   const set = state.set;
   const out = [];
@@ -3891,7 +3891,14 @@ function answerRight(q, response) {
   if (!q.typed) return response === q.answer;
   if (typeof response !== "string" || !response.trim() || typeof normal !== "function") return false;
   const mine = normal(response);
-  return q.accept.some((a) => { const want = normal(a); return want === mine || nearMiss(want, mine); });
+  const tight = (t) => t.replace(/\s+/g, "");
+  return q.accept.some((a) => {
+    const want = normal(a);
+    if (want === mine || tight(want) === tight(mine) || tight(String(a).toLowerCase()) === tight(response.toLowerCase()) || nearMiss(want, mine)) return true;
+    // A number with its unit ("2 A", "10 m/s") is also right as the number alone.
+    const num = String(a).trim().match(/^(-?\d+(?:\.\d+)?)\s*[^\d\s].*$/);
+    return Boolean(num) && tight(String(response)) === num[1];
+  });
 }
 // The box for a typed answer. `submit(text)` is called once, on Enter or the button.
 function typedBox(submit, id = "typed-answer") {
@@ -4527,6 +4534,7 @@ function renderBossIntro(type) {
           <p class="boss-tagline"></p>
           <p class="boss-record">${best ? `Your best: <strong>${best.toFixed(1)} s</strong>` : "Not beaten yet on this set"}</p>
           <p class="boss-level">Difficulty: <strong>${gameTuning().label}</strong>${gameLevelPick() === "auto" ? " (adapts to you)" : ""}</p>
+          ${t.typedOnly && new Set(gameQuestions().filter((q) => q.typed).map((q) => q.prompt)).size < 4 ? '<p class="boss-level">This set doesn\'t have enough short answers to type, so this fight uses its usual questions.</p>' : ""}
           <p class="muted small boss-source">Questions from ${state.set.title.length > 40 ? "this set" : "<span class='set-ref'></span>"}</p>
         </div>
         <div class="boss-rules">
