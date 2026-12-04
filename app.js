@@ -11,6 +11,7 @@ if (NATIVE) document.documentElement.classList.add("native");
 
 const EXAMPLE_SET = {
   title: "Digital logic basics",
+  subject: "Computer science",
   cards: [
     { front: "AND gate", back: "Outputs 1 only when all inputs are 1." },
     { front: "OR gate", back: "Outputs 1 when at least one input is 1." },
