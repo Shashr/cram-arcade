@@ -396,6 +396,23 @@ async function findVideo(chId, search) {
   return video;
 }
 
+// ---------- Videos without the AI: pick channels by subject, from simple word rules ----------
+// Used by the Videos tab, so it keeps working when tutor time (or Gemini) has run out.
+const SUBJECTS = [
+  { words: /\b(linear algebra|matri(x|ces)|eigen|vector space|determinant|neural network|fourier)/, channels: ["3Blue1Brown", "Khan Academy", "Professor Leonard"] },
+  { words: /\b(deriv|differentiat|integra|limit|calculus|chain rule|product rule|quotient rule|related rate|optimi[sz]|antideriv|series|taylor|differential equation)/, channels: ["JensenMath", "The Organic Chemistry Tutor", "Prime Newtons", "Professor Leonard", "3Blue1Brown", "Khan Academy"] },
+  { words: /\b(lenz|faraday|flux|induct|magnet|electromagnet|circuit|current|voltage|ohm|resist|capacit|electric (field|charge|potential)|coulomb|force|motion|velocity|acceleration|kinematic|projectile|momentum|impulse|collision|newton'?s|friction|torque|rotation|gravity|gravitation|orbit|work done|kinetic|potential energy|power|wave|frequency|wavelength|sound|light|optic|lens|mirror|refraction|reflection|diffraction|interference|thermodynamic|heat|pressure|fluid|buoyan|spring|pendulum|oscillat|nuclear|radioactiv|half.life|relativity|quantum|physics)/, channels: ["Flipping Physics", "The Organic Chemistry Tutor", "Physics Ninja", "Jeff Hanson", "Khan Academy"] },
+  { words: /\b(organic|alkane|alkene|alkyne|alcohol|aldehyde|ketone|ester|amine|carboxylic|isomer|chiral|stereo|sn1|sn2|e1|e2|mechanism|nomenclature|benzene|aromatic)/, channels: ["Chad's Prep", "The Organic Chemistry Tutor", "Khan Academy", "Crash Course"] },
+  { words: /\b(mole|molar|stoichiometr|acid|base|ph\b|buffer|titration|bond|ionic|covalent|lewis|vsepr|electron config|orbital|periodic|ion|redox|oxidation|reduction|equilibri|le chatelier|enthalpy|entropy|gibbs|gas law|ideal gas|solution|concentration|rate law|kinetics|electrochem|chemistry|chemical|reaction|atom)/, channels: ["Chad's Prep", "The Organic Chemistry Tutor", "Crash Course", "Khan Academy", "Jeff Hanson"] },
+  { words: /\b(algebra|equation|quadratic|polynomial|factor|expand|fraction|ratio|percent|exponent|logarithm|log\b|function|graph|slope|gradient|linear|inequalit|simultaneous|system of|sequence|surd|radical|trig|sine|cosine|tangent|unit circle|pythagor|geometry|angle|triangle|circle|area|volume|probability|statistic|mean|median|standard deviation|distribution|hypothesis|regression|vector|complex number|proof|induction|math)/, channels: ["Khan Academy", "1st Class Maths", "JensenMath", "The Organic Chemistry Tutor", "Prime Newtons", "Jeff Hanson"] },
+];
+const DEFAULT_CHANNELS = ["Crash Course", "Khan Academy"]; // biology, history, economics, English and anything else
+export const channelsFor = (topic) => (SUBJECTS.find((x) => x.words.test(topic.toLowerCase()))?.channels || DEFAULT_CHANNELS).slice(0, 3);
+const STOP = new Set(["the", "and", "for", "with", "how", "what", "why", "does", "from", "into", "that", "this", "law", "laws", "rule", "rules", "intro", "introduction", "basics", "part"]);
+const keyWords = (t) => t.toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\s+/).map((w) => w.replace(/'s$/, "")).filter((w) => w.length >= 3 && !STOP.has(w));
+// A video "covers" another topic if its title has every important word of that topic.
+export const titleCovers = (title, topic) => { const t = title.toLowerCase(); const w = keyWords(topic); return w.length > 0 && w.every((x) => t.includes(x)); };
+
 // ---------- Practice questions ----------
 const STR = { type: "string" };
 const STRS = { type: "array", items: STR };
@@ -580,8 +597,9 @@ export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
   if (!originAllowed(req)) return res.status(403).json({ error: "The tutor can only be used from Cram Arcade." });
   if (needsAccount(req, res)) return;
-  if (!AI_ENABLED) return res.status(503).json({ error: "The AI tutor is paused right now." });
-  if (!process.env.GEMINI_API_KEY) return res.status(500).json({ error: "The tutor isn't set up on this server yet (it's missing its Gemini key)." });
+  const videoAction = ["videos", "find"].includes(req.body?.action); // YouTube only: no AI involved
+  if (!AI_ENABLED && !videoAction) return res.status(503).json({ error: "The AI tutor is paused right now." });
+  if (!process.env.GEMINI_API_KEY && !videoAction) return res.status(500).json({ error: "The tutor isn't set up on this server yet (it's missing its Gemini key)." });
   const ip = clientIp(req);
   const b = req.body || {};
 
@@ -687,6 +705,48 @@ export default async function handler(req, res) {
     }
     if (!videos.length) return res.status(limited ? 429 : 404).json({ error: limited ? "Video search is resting until tomorrow. Your tutor can still explain it." : "Couldn't find a good video in those channels." });
     return res.status(200).json({ videos });
+  }
+  // ---- The Videos tab: topics in, the fewest videos that cover them out (no AI, so it always works) ----
+  if (b.action === "find") {
+    if (!YT_KEY()) return res.status(503).json({ error: "Video search isn't set up yet." });
+    const topics = [...new Set((Array.isArray(b.topics) ? b.topics : []).map((t) => str(t, 80)).filter(Boolean))].slice(0, 6);
+    if (!topics.length) return res.status(400).json({ error: "Write at least one topic." });
+    const dayKey = `yt:who:${today()}`;
+    const mine = Number(await db.hincrby(dayKey, tWho.counters[0][0], topics.length));
+    if (mine === topics.length) db.expire(dayKey, 2 * 86400).catch(() => {});
+    if (mine > (Number(process.env.YOUTUBE_PER_PERSON_DAY) || 20)) {
+      await db.hincrby(dayKey, tWho.counters[0][0], -topics.length);
+      return res.status(429).json({ error: "That's enough video searches for today. They refill at midnight." });
+    }
+    const groups = [], missing = [], remaining = [...topics];
+    let limited = false;
+    while (remaining.length && !limited) {
+      const topic = remaining.shift();
+      let v = null;
+      for (const name of channelsFor(topic)) {
+        try {
+          const id = await channelId(name);
+          v = id && (await findVideo(id, topic));
+          if (v) break;
+        } catch (err) {
+          if (err instanceof QuotaError) { limited = true; break; }
+          console.error(err);
+        }
+      }
+      if (!v) { if (!limited) missing.push(topic); continue; }
+      // One video for as many topics as it covers: fewer videos, same ground.
+      const covers = [topic, ...remaining.filter((t) => titleCovers(v.title, t))];
+      for (const t of covers.slice(1)) remaining.splice(remaining.indexOf(t), 1);
+      const same = groups.find((g) => g.id === v.id);
+      if (same) same.covers.push(...covers);
+      else groups.push({ ...v, covers, url: `https://www.youtube.com/watch?v=${v.id}` });
+    }
+    if (limited) missing.push(...remaining);
+    return res.status(groups.length ? 200 : limited ? 429 : 404).json({
+      videos: groups,
+      missing,
+      ...(groups.length ? {} : { error: limited ? "Video search is resting until tomorrow." : "Couldn't find videos for those. Try wording them differently." }),
+    });
   }
   return res.status(400).json({ error: "Unknown action." });
 }

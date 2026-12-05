@@ -3708,7 +3708,8 @@ html[data-motion="reduce"] :is(.boss-sprite.idle svg, .boss-sprite.idle .b-arm, 
 [data-state="thinking"] .state-dot { background: var(--yellow); animation: blink-bulb 0.9s ease-in-out infinite; }
 [data-state="listening"] .state-dot { background: #ff7a7a; animation: blink-bulb 1.2s ease-in-out infinite; }
 [data-state="ready"] .t-bulb { fill: var(--green); }
-.tutor-tabs { justify-self: stretch; display: grid; grid-template-columns: 1fr 1fr; }
+.tutor-tabs { justify-self: stretch; display: grid; grid-template-columns: repeat(3, 1fr); }
+.tutor-tabs .tab { padding-inline: 8px; white-space: nowrap; }
 .tutor-tabs .tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .tutor-count { font-size: 0.75rem; min-width: 1.5em; padding: 0 5px; border-radius: 99px; background: color-mix(in srgb, currentColor 18%, transparent); }
 .tutor-count:empty { display: none; }
@@ -3791,7 +3792,20 @@ html[data-motion="reduce"] :is(.boss-sprite.idle svg, .boss-sprite.idle .b-arm, 
 .tutor-fine { margin: 0; font-size: 0.74rem; line-height: 1.4; color: var(--muted); }
 .tutor-fine a { color: var(--carpet-muted); }
 #tutor-time:not(:empty) { color: var(--carpet-text); font-weight: 700; }
-.tutor.is-practice .tutor-dock { display: none; }
+.tutor.is-practice .tutor-dock, .tutor.is-videos .tutor-dock { display: none; }
+
+/* Videos: topics in, the fewest videos out */
+.tutor-vids { gap: 16px; }
+.tutor-vform { display: grid; gap: 10px; }
+.tutor-v-title { margin: 0; font-size: 1.1rem; }
+.tutor-vform .muted { margin: 0; line-height: 1.5; }
+.tutor-vform textarea { min-height: 6.5em; line-height: 1.5; }
+.tutor-v-actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.tutor-vresults { display: grid; gap: 8px; }
+.tutor-vresults:empty { display: none; }
+.tutor-vresults > .t-check-label { color: var(--pink); margin: 0; }
+.tutor-vresults .t-note { text-align: left; align-self: auto; }
+.t-video-for { font-size: 0.8rem; font-weight: 700; color: var(--learn); overflow-wrap: anywhere; }
 
 /* "I'm lost", the topic tick-list and videos to watch later */
 .tutor-lost {
@@ -3945,6 +3959,9 @@ body.tutor-full { overflow: hidden; }
   .tutor-who { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 10px 12px; }
   .tutor-tabs { justify-self: end; }
   .tutor.is-full { grid-template-columns: minmax(0, 1fr); }
+  /* Practice and Videos don't use the board: on tablets and phones they get the whole area. */
+  .tutor:is(.is-practice, .is-videos) { grid-template-rows: minmax(0, 1fr); }
+  .tutor:is(.is-practice, .is-videos) .tutor-stage { display: none; }
 }
 /* Phones: the board becomes a notebook that grows downwards and scrolls */
 @media (max-width: 640px) {
@@ -3966,11 +3983,11 @@ body.tutor-full { overflow: hidden; }
   .tutor-form-row { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .tutor-empty-title { font-size: 1.6rem; }
 }
-@media (max-width: 380px) {
+@media (max-width: 480px) {
   .tutor-who { grid-template-columns: minmax(0, 1fr); }
   .tutor-tabs { justify-self: stretch; }
-  .tutor-mic span#tutor-mic-label { display: none; }
 }
+@media (max-width: 380px) { .tutor-mic span#tutor-mic-label { display: none; } }
 @media (prefers-reduced-motion: reduce) {
   .t-msg, .t-dots i, .t-spin, .tutor-writing i, [data-state] .t-bulb, [data-state] .state-dot { animation: none; }
   .tutor-log { scroll-behavior: auto; }

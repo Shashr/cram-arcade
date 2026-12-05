@@ -15,7 +15,7 @@ async function newPage(width = 1200, { tourDone = true } = {}) {
   const page = await browser.newPage({ viewport: { width, height: 900 } });
   // Skip the first-visit tour (it has its own test) unless asked.
   await page.addInitScript((done) => { if (done) localStorage.setItem("cram-tour-done", "yes"); if (!localStorage.getItem("cram-game-level")) localStorage.setItem("cram-game-level", "easy"); }, tourDone);
-  page.on("pageerror", (e) => pageErrors.push(e.message));
+  page.on("pageerror", (e) => pageErrors.push(`${e.message} @ ${String(e.stack).split("\n").slice(1, 3).join(" ").trim()}`));
   page.on("console", (m) => { if (/Content Security Policy|Refused to/.test(m.text())) pageErrors.push(m.text()); });
   await page.route("**/accounts.google.com/**", (r) => r.abort()); // no real Google in tests
   await page.goto(stack.url);
@@ -258,6 +258,22 @@ await step("AI tutor: a live session talks, writes on the whiteboard, checks und
   stack.gemini.ctl.quota = false;
   const after = await q.evaluate(() => fetch(`/api/tutor?device=${DEVICE_ID}`).then((r) => r.json()));
   check(!(await q.evaluate(() => tutor.state.connected)) && after.tutor.used === 0, "a refused free-limit session should say so and not count");
+  // Videos tab: no AI and no tutor time. Topics in; the fewest videos out, each saying what it's for.
+  stack.gemini.ctl.quota = false;
+  await q.route("**/i.ytimg.com/**", (r) => r.fulfill({ status: 200, contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAAAAACw=", "base64") }));
+  await q.click("#tutor-tab-videos");
+  check(await q.isVisible("#tutor-vtopics") && !(await q.isVisible("#tutor-composer")), "the Videos tab doesn't show its form");
+  await q.fill("#tutor-vtopics", "Lenz's law and Faraday's law\nFaraday's law\nThe French Revolution");
+  await q.click("#tutor-vgo");
+  await q.waitForSelector("#tutor-vresults .t-video", { timeout: 8000 });
+  const found = await q.$$eval("#tutor-vresults .t-video", (a) => a.map((x) => ({ href: x.href, text: x.textContent })));
+  check(found.length === 2 && /UCflippingphysics-lesson$/.test(found[0].href) && /For: Lenz's law and Faraday's law, Faraday's law/.test(found[0].text) && /UCcrashcourse-lesson$/.test(found[1].href), `wrong videos: ${JSON.stringify(found)}`);
+  check(/2 videos cover it/.test(await q.textContent("#tutor-vresults")), "the result doesn't say how many videos");
+  const still = await q.evaluate(() => fetch(`/api/tutor?device=${DEVICE_ID}`).then((r) => r.json()));
+  check(still.tutor.used === 0, "finding videos shouldn't use tutor time");
+  await q.reload(); await q.waitForTimeout(500);
+  await q.evaluate(() => { goPage("learn"); document.getElementById("tutor-tab-videos").click(); });
+  check((await q.$$("#tutor-vresults .t-video")).length === 2, "the last video results should stay after a reload");
   await q.close();
   // Everything still fits on a phone: the board becomes a scrolling notebook.
   await t.setViewportSize({ width: 390, height: 844 });

@@ -639,6 +639,7 @@
             <div class="switch tutor-tabs" role="tablist" aria-label="Conversation or practice">
               <button class="tab" role="tab" type="button" id="tutor-tab-chat" aria-selected="true" aria-controls="tutor-chat">Chat</button>
               <button class="tab" role="tab" type="button" id="tutor-tab-practice" aria-selected="false" aria-controls="tutor-practice">Practice <span class="tutor-count" id="tutor-practice-count"></span></button>
+              <button class="tab" role="tab" type="button" id="tutor-tab-videos" aria-selected="false" aria-controls="tutor-videos">Videos</button>
             </div>
           </header>
 
@@ -650,6 +651,19 @@
             </div>
           </div>
           <div class="tutor-log tutor-practice" id="tutor-practice" role="tabpanel" aria-labelledby="tutor-tab-practice" hidden></div>
+          <div class="tutor-log tutor-vids" id="tutor-videos" role="tabpanel" aria-labelledby="tutor-tab-videos" hidden>
+            <form class="tutor-vform" id="tutor-vform">
+              <h3 class="tutor-v-title">Find videos</h3>
+              <p class="muted small">Write the topics you don't understand or need to study, one per line. You'll get the fewest videos that cover them, from channels like Khan Academy, Crash Course and 3Blue1Brown. It doesn't use your tutor time.</p>
+              <label class="visually-hidden" for="tutor-vtopics">Topics to find videos for</label>
+              <textarea id="tutor-vtopics" rows="4" maxlength="500" placeholder="Lenz's law&#10;Magnetic flux&#10;Quadratic equations"></textarea>
+              <div class="tutor-v-actions">
+                <button class="btn btn-primary btn-small" type="submit" id="tutor-vgo">Find videos</button>
+                <button class="link-btn" type="button" id="tutor-vlast" hidden>Use my last lesson's topics</button>
+              </div>
+            </form>
+            <div class="tutor-vresults" id="tutor-vresults" aria-live="polite"></div>
+          </div>
 
           <div class="tutor-dock">
             <div class="tutor-pending" id="tutor-pending" hidden>

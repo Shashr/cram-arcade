@@ -35,6 +35,7 @@ const GATES = [
   { sel: "#home-create-form, #home-upload, #home-voice, #own-form", what: "create study sets" },
   { sel: "#make-form", what: "create study sets" },
   { sel: "#tutor-composer, #tutor-start, .t-idea", what: "talk with the AI tutor" },
+  { sel: "#tutor-vform", what: "find videos" },
   { sel: "#mode-custom, #custom-practice", what: "build your own practice" },
   { sel: "#eb-start", what: "sit a mock exam" },
   { sel: "#test-add-toggle, #cal-connect, #cal-outlook, #result-add-toggle", what: "track your tests and results" },

@@ -266,7 +266,8 @@ function goPage(name, { fromHash = false } = {}) {
   if (name === "progress") renderTests(); // also redraws the charts
   if (name === "create") renderFormNote();
   // Learn is the live tutor (tutor.js, loaded after this file).
-  if (name === "learn" && window.tutor) window.tutor.opened();
+  // (tutor.js loads after this file; until then window.tutor is just the #tutor element.)
+  if (name === "learn" && typeof window.tutor?.opened === "function") window.tutor.opened();
   if (name === "library") renderSaved();
   // Practice and Assess live in practice.js (loaded after this file).
   if (name === "practice" && typeof renderPractice === "function") renderPractice();

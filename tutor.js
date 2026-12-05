@@ -1084,6 +1084,25 @@ function renderTopicPick(args) {
   ui.chat.append(card);
   scrollChat();
 }
+function videoRow(v, forLabel) {
+  const a = make("a", "t-video");
+  a.href = v.url;
+  a.target = "_blank";
+  a.rel = "noopener";
+  if (v.thumb) {
+    const img = make("img");
+    img.src = v.thumb;
+    img.alt = "";
+    img.loading = "lazy";
+    a.append(img);
+  }
+  const text = make("span", "t-video-text");
+  text.append(make("b", "", v.title), make("small", "", `${v.channel} · ${v.minutes} min`));
+  if (forLabel && v.covers?.length) text.append(make("span", "t-video-for", `For: ${v.covers.join(", ")}`));
+  else if (v.covers?.length) text.lastChild.textContent += ` · ${v.covers.join(", ")}`;
+  a.append(text);
+  return a;
+}
 async function showVideos(args) {
   const picks = (Array.isArray(args.videos) ? args.videos : []).slice(0, 3);
   const holder = make("div", "t-videos");
@@ -1096,23 +1115,7 @@ async function showVideos(args) {
   try {
     const { videos } = await tutorApi({ action: "videos", videos: picks });
     wait.remove();
-    for (const v of videos) {
-      const a = make("a", "t-video");
-      a.href = v.url;
-      a.target = "_blank";
-      a.rel = "noopener";
-      if (v.thumb) {
-        const img = make("img");
-        img.src = v.thumb;
-        img.alt = "";
-        img.loading = "lazy";
-        a.append(img);
-      }
-      const text = make("span", "t-video-text");
-      text.append(make("b", "", v.title), make("small", "", `${v.channel} · ${v.minutes} min${v.covers?.length ? ` · ${v.covers.join(", ")}` : ""}`));
-      a.append(text);
-      holder.append(a);
-    }
+    for (const v of videos) holder.append(videoRow(v));
     scrollChat();
     tellTutor(`[app: Shown in the chat: ${videos.map((v) => `"${safe(v.title)}" by ${safe(v.channel)} (${v.minutes} min), covering ${safe((v.covers || []).join(", ") || "the topic")}`).join("; ")}.]`);
   } catch (err) {
@@ -1124,9 +1127,12 @@ async function showVideos(args) {
 $("tutor-lost").addEventListener("click", () => {
   if (state.connecting) return;
   if (!state.connected) {
+    const topics = state.lastSession?.topics?.length ? state.lastSession.topics : learner.history.at(-1)?.topics || [];
+    // No tutor time left today: the Videos tab still works.
+    // (Unless they're still inside 10 minutes already paid for: restarting then is free.)
+    if (state.usage && state.usage.left <= 0 && !(state.lastSession?.paidUntil > Date.now())) { openVideos(topics); return; }
     // Between sessions: start one that begins with "which parts are unclear?".
     showTab("chat");
-    const topics = state.lastSession?.topics?.length ? state.lastSession.topics : learner.history.at(-1)?.topics || [];
     addMsg("student", "I don't understand.", "tapped");
     startSession(`[app: The student pressed "I'm lost" about what you covered: ${safe(topics.join(", ") || "the last topic")}. Call ask_which_topics with those topics.] I don't understand.`);
     return;
@@ -1289,7 +1295,10 @@ async function startSession(firstRequest = "") {
     if (live === t) live = null;
     if (err.data?.usage || err.data?.limit != null) setUsage(err.data);
     if (err.status === 401 && typeof openGate === "function") openGate("talk with the AI tutor");
-    else addNote(err.message, true);
+    else {
+      addNote(err.message, true);
+      if (err.status === 429 && err.data?.left === 0) addChip("Find videos for what you're stuck on instead", () => openVideos(state.lastSession?.topics || learner.history.at(-1)?.topics || []));
+    }
     render();
     return;
   }
@@ -1337,7 +1346,7 @@ function endSession(byUser = true) {
     state.awarded = true;
     award(10 + 5 * Math.min(4, state.session.correct), state.session.asked ? `Lesson with ${settings.name}: ${state.session.correct} of ${state.session.asked} checks right` : `Lesson with ${settings.name}`, "lesson");
   }
-  if (state.connected && state.session.turns) state.lastSession = { at: Date.now(), topics: state.session.topics.slice(-6), notes: state.session.notes.slice(-1500), conversation: t?.conversation || null };
+  if (state.connected && state.session.turns) state.lastSession = { at: Date.now(), topics: state.session.topics.slice(-6), notes: state.session.notes.slice(-1500), conversation: t?.conversation || null, paidUntil: state.usage?.paidUntil || 0 };
   saveLearner();
   state.connected = false;
   state.connecting = false;
@@ -2022,16 +2031,68 @@ async function ask(text) {
   } else await startSession(text);
 }
 function showTab(tab) {
-  const p = tab === "practice";
-  ui.chat.hidden = p;
-  ui.practice.hidden = !p;
-  ui.root.classList.toggle("is-practice", p);
-  $("tutor-tab-chat").setAttribute("aria-selected", String(!p));
-  $("tutor-tab-practice").setAttribute("aria-selected", String(p));
-  if (p) practice.render();
+  const panels = { chat: ui.chat, practice: ui.practice, videos: $("tutor-videos") };
+  for (const [name, panel] of Object.entries(panels)) {
+    panel.hidden = name !== tab;
+    $(`tutor-tab-${name}`).setAttribute("aria-selected", String(name === tab));
+  }
+  ui.root.classList.toggle("is-practice", tab === "practice");
+  ui.root.classList.toggle("is-videos", tab === "videos");
+  if (tab === "practice") practice.render();
+  if (tab === "videos") renderVideoTab();
 }
 $("tutor-tab-chat").addEventListener("click", () => showTab("chat"));
 $("tutor-tab-practice").addEventListener("click", () => showTab("practice"));
+$("tutor-tab-videos").addEventListener("click", () => showTab("videos"));
+
+/* ================= Videos: write your topics, get the fewest videos that cover them =================
+   No AI here (just a YouTube search inside the allowed channels), so it keeps working after the
+   day's tutor time runs out. The last results stay on this device. */
+const VIDEO_KEY = "cram-tutor-videos";
+let videoFind = loadJSON(VIDEO_KEY, null);
+function lastTopics() { return state.session.topics.length ? state.session.topics : state.lastSession?.topics?.length ? state.lastSession.topics : learner.history.at(-1)?.topics || []; }
+function renderVideoTab() {
+  const last = lastTopics();
+  $("tutor-vlast").hidden = !last.length;
+  const out = $("tutor-vresults");
+  out.replaceChildren();
+  if (!videoFind?.videos) return;
+  const n = videoFind.videos.length;
+  out.append(make("p", "t-check-label", n === 1 ? "One video covers it" : `${n} videos cover it`));
+  for (const v of videoFind.videos) out.append(videoRow(v, true));
+  if (videoFind.missing?.length) out.append(make("p", "t-note", `No video found for ${videoFind.missing.join(", ")}. Try wording it differently.`));
+}
+function openVideos(topics = []) {
+  showTab("videos");
+  if (topics.length && !$("tutor-vtopics").value.trim()) $("tutor-vtopics").value = topics.join("\n");
+  $("tutor-vtopics").focus();
+}
+$("tutor-vlast").addEventListener("click", () => { $("tutor-vtopics").value = lastTopics().join("\n"); $("tutor-vtopics").focus(); });
+$("tutor-vform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const topics = [...new Set($("tutor-vtopics").value.split(/\n|,|;/).map((t) => t.trim()).filter(Boolean))].slice(0, 6);
+  const go = $("tutor-vgo");
+  if (!topics.length || go.disabled) { $("tutor-vtopics").focus(); return; }
+  if (typeof needAccount === "function" && !needAccount("find videos")) return;
+  go.disabled = true;
+  go.textContent = "Finding…";
+  try {
+    const r = await tutorApi({ action: "find", topics });
+    videoFind = { topics, videos: r.videos, missing: r.missing || [], at: Date.now() };
+    saveJSON(VIDEO_KEY, videoFind);
+    renderVideoTab();
+    $("tutor-vresults").scrollIntoView({ block: "nearest", behavior: "smooth" });
+  } catch (err) {
+    if (err.status === 401 && typeof openGate === "function") openGate("find videos");
+    else {
+      const out = $("tutor-vresults");
+      out.replaceChildren(make("p", "t-note err", err.message));
+    }
+  } finally {
+    go.disabled = false;
+    go.textContent = "Find videos";
+  }
+});
 const practice = new PracticePanel();
 
 /* ================= What the tutor knows about you, and the tutor's settings ================= */
@@ -2137,6 +2198,7 @@ window.addEventListener("pagehide", () => { if (state.connected) endSession(true
 
 render();
 renderIntro();
+if (!$("page-learn").hidden) opened(); // the app opened straight onto Learn, before this file loaded
 requestAnimationFrame(frame);
 document.fonts?.load?.('30px "Patrick Hand"').catch(() => {});
 
