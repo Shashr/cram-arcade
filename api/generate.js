@@ -3,7 +3,7 @@
 // Runs on the server, so the API key is never sent to the browser.
 import { cors } from "./_cors.js";
 
-import { readSession } from "./_session.js";
+import { liveSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
 import { planOf } from "./_plans.js";
 import { count, seen, studied } from "./_analytics.js";
@@ -242,7 +242,7 @@ const LIMIT_MESSAGES = {
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;
-  const session = readSession(req);
+  const session = await liveSession(req);
   const who = whoIs(session, req.body?.device || req.query?.device, await planOf(session));
   // Tell the page when it sent a sign-in that's no longer valid, so it can sign out cleanly
   // instead of looking signed in while being counted as a guest.
@@ -255,7 +255,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
   if (!originAllowed(req)) return res.status(403).json({ error: "AI study sets can only be made from Cram Arcade." });
-  if (needsAccount(req, res)) return;
+  if (needsAccount(req, res, session)) return;
   if (!AI_ENABLED) return res.status(503).json({ error: "AI study sets are paused right now. You can still use \"Type my own\"." });
 
   const text = String(req.body?.text || "").trim();

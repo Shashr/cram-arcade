@@ -28,3 +28,17 @@ export function readSession(req) {
     return null;
   }
 }
+
+// Like readSession, but also refuses a sign-in made before the account was deleted or
+// signed out everywhere, so an old or stolen sign-in can't keep spending AI credit.
+export async function liveSession(req) {
+  const session = readSession(req);
+  if (!session) return null;
+  try {
+    const endedAt = Number(await db.get(`user:${session.sub}:ended`)) || 0;
+    return endedAt && !(session.iat > endedAt) ? null : session;
+  } catch (err) {
+    console.error("session check failed", err.message);
+    return session; // the AI limits still need the database, so nothing extra gets through
+  }
+}

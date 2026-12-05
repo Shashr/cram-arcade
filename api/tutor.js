@@ -18,7 +18,7 @@
 import crypto from "node:crypto";
 import { cors } from "./_cors.js";
 import { db } from "./_db.js";
-import { readSession } from "./_session.js";
+import { liveSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
 import { planOf, TUTOR_MINUTES } from "./_plans.js";
 import { count, seen, studied } from "./_analytics.js";
@@ -591,7 +591,7 @@ const LIMIT_MESSAGES = {
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;
-  const session = readSession(req);
+  const session = await liveSession(req);
   const device = req.method === "GET" ? req.query?.device : req.body?.device;
   const who = whoIs(session, device, await planOf(session));
   const tWho = tutorWho(who), pWho = practiceWho(who);
@@ -606,7 +606,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
   if (!originAllowed(req)) return res.status(403).json({ error: "The tutor can only be used from Cram Arcade." });
-  if (needsAccount(req, res)) return;
+  if (needsAccount(req, res, session)) return;
   const videoAction = ["videos", "find"].includes(req.body?.action); // YouTube only: no AI involved
   if (!AI_ENABLED && !videoAction) return res.status(503).json({ error: "The AI tutor is paused right now." });
   if (!process.env.GEMINI_API_KEY && !videoAction) return res.status(500).json({ error: "The tutor isn't set up on this server yet (it's missing its Gemini key)." });

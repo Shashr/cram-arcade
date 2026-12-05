@@ -6,8 +6,9 @@ import { readSession } from "./_session.js";
 
 export const signInRequired = () => process.env.REQUIRE_SIGN_IN !== "0";
 // Sends the 401 itself and returns true when the request has to stop.
-export function needsAccount(req, res) {
-  if (!signInRequired() || readSession(req)) return false;
+// Pass the session the caller already checked (from liveSession) so an ended sign-in is refused.
+export function needsAccount(req, res, session = readSession(req)) {
+  if (!signInRequired() || session) return false;
   res.status(401).json({ error: "Sign in to use this.", signIn: true });
   return true;
 }

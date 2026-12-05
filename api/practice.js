@@ -7,7 +7,7 @@
 // Auto-marked formats (multiple choice, true/false, fill in the blank, short answer,
 // numbers, ordering) are checked in the browser and never come here.
 import { cors } from "./_cors.js";
-import { readSession } from "./_session.js";
+import { liveSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
 import { planOf } from "./_plans.js";
 import { count, seen, studied } from "./_analytics.js";
@@ -238,7 +238,7 @@ const LIMIT_MESSAGES = {
 
 export default async function handler(req, res) {
   if (cors(req, res)) return;
-  const session = readSession(req);
+  const session = await liveSession(req);
   const who = practiceWho(whoIs(session, req.body?.device || req.query?.device, await planOf(session)));
   if (req.method === "GET") {
     const u = await usageFor(who).catch(() => ({ limit: who.limit, used: 0, left: who.limit, signedIn: who.signedIn }));
@@ -246,7 +246,7 @@ export default async function handler(req, res) {
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
   if (!originAllowed(req)) return res.status(403).json({ error: "Practice can only be built from Cram Arcade." });
-  if (needsAccount(req, res)) return;
+  if (needsAccount(req, res, session)) return;
   if (!AI_ENABLED) return res.status(503).json({ error: "AI practice is paused right now. Knowledge questions from your set still work.", unavailable: true });
   if (!process.env.ANTHROPIC_API_KEY) return res.status(500).json({ error: "The server is missing its API key." });
 

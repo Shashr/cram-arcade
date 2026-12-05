@@ -31,6 +31,7 @@ and it does not cover the companies the app relies on (Vercel, Upstash, Anthropi
 | 5 | One computer could fill a crew leaderboard with fake players | Low | New joins per crew from one network are limited (25 an hour) |
 | 6 | No limit on sign-in attempts or on guessing class and crew codes | Low | Sign-ins limited to 60 per 10 minutes per network; 60 wrong codes per 10 minutes; wrong teacher keys are counted and locked out |
 | 7 | Microsoft sign-in accepted a token made for any app, so another website a student signed in to could have signed in here as them. Microsoft sign-in is switched off on the live site, so nobody was exposed | High if it had been on | The token must now be one made for Cram Arcade |
+| 8 | (Added December 5, 2026.) The AI study sets, practice and tutor still accepted a sign-in from a deleted account, so an old or stolen sign-in could keep using AI credit for up to 60 days (still inside the daily limits and dollar budget) | Low | The AI functions now refuse a sign-in made before the account was deleted, like the account page already did (`tests/ended-session.mjs`) |
 
 ## What was attacked and held up
 
