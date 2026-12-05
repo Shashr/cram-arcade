@@ -645,7 +645,18 @@ class Board {
     const D = (pts, close) => `M${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}${close ? "Z" : ""}`;
     const head = (x1, y1, x2, y2, size) => { const t = Math.atan2(y2 - y1, x2 - x1), h = size || 13; return `M${(x2 - h * Math.cos(t - 0.42)).toFixed(1)} ${(y2 - h * Math.sin(t - 0.42)).toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}L${(x2 - h * Math.cos(t + 0.42)).toFixed(1)} ${(y2 - h * Math.sin(t + 0.42)).toFixed(1)}`; };
     for (const it of d.items) {
-      if (it.t === "text") { if (it.s) await this._text(gg, it.s, it.x, it.y, { s: it.size, c: it.c, anchor: it.anchor, bold: it.bold, instant: quick }); continue; }
+      if (it.t === "text") {
+        if (!it.s) continue;
+        const te = await this._text(gg, it.s, it.x, it.y, { s: it.size, c: it.c, anchor: it.anchor, bold: it.bold, instant: quick });
+        // A little arrow over each vector's name, measured from the letters as they were actually drawn.
+        for (const [from, to] of it.vec || []) {
+          try {
+            const x1 = te.getStartPositionOfChar(from).x - 1, x2 = te.getEndPositionOfChar(to).x + 2, y = it.y - it.size * 0.8;
+            svgEl("path", { d: `M${x1.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y.toFixed(1)}M${(x2 - 4.5).toFixed(1)} ${(y - 3.2).toFixed(1)}L${x2.toFixed(1)} ${y.toFixed(1)}L${(x2 - 4.5).toFixed(1)} ${(y + 3.2).toFixed(1)}`, fill: "none", stroke: col(it.c), "stroke-width": 1.7, "stroke-linecap": "round", "stroke-linejoin": "round", class: "board-vec" }, gg);
+          } catch { /* a browser that can't measure the letters just leaves the arrow off */ }
+        }
+        continue;
+      }
       const w = it.w ?? 3;
       if (it.t === "circle") {
         if (it.fill) { const e = svgEl("ellipse", { cx: it.x, cy: it.y, rx: it.rx, ry: it.ry, fill: col(it.fill) }, gg); e.style.opacity = it.op ?? 0.2; }
@@ -1250,14 +1261,24 @@ function runTool(name, args) {
       if (!state.session.topics.includes(title)) state.session.topics.push(title);
       return { ok: true, id };
     }
-    case "write": return { ok: true, id: board.write({ ...args, text: String(args.text || "").slice(0, 400) }) };
+    case "write": {
+      // The board is for notes, not for what is being said: a long spoken sentence is sent back to be cut down.
+      const text = String(args.text || "").trim();
+      if (text.length > 160 || text.split(/\s+/).length > 28) return { ok: false, written: false, note: "Nothing was written: that is a spoken sentence, not a board note. Write only the key term, rule or step in a few words (under 20), and say the rest out loud." };
+      return { ok: true, id: board.write({ ...args, text }) };
+    }
     case "write_math": return { ok: true, id: board.writeMath({ ...args, latex: String(args.latex || "").slice(0, 600) }) };
     case "draw_graph": return { ok: true, id: board.diagram("graph", args) };
     case "draw_force_diagram": return { ok: true, id: board.diagram("force", args) };
     case "draw_circuit": return { ok: true, id: board.diagram("circuit", args) };
     case "draw_magnet_coil": return { ok: true, id: board.diagram("magnet_coil", args) };
     case "draw_field_loop": return { ok: true, id: board.diagram("field_loop", args) };
-    case "draw_sketch": return { ok: true, id: board.diagram("sketch", args) };
+    case "draw_sketch": {
+      // A freehand sketch of something the app can draw exactly is how wrong diagrams got on the board. Send it back.
+      const kind = checkedKindFor(args);
+      if (kind) return { ok: false, drawn: false, note: `Nothing was drawn. This is a ${kind.what}: call draw_diagram with kind "${kind.kind}" so the app can draw it exactly.${kind.kind === "vectors" ? " Give each vector's components; the app joins them tip to tail and writes them in square brackets." : ""}` };
+      return { ok: true, id: board.diagram("sketch", args) };
+    }
     case "draw_diagram": {
       // Checked before anything is drawn. A specification that fails is never shown; the tutor
       // gets the reason and must correct it or explain in words.
@@ -1276,20 +1297,31 @@ function runTool(name, args) {
   }
 }
 
-// The sentence the tutor is saying, shown along the bottom of the board so it's easy to follow.
-let captionTimer = 0;
-function caption(said) {
-  const box = $("tutor-caption");
-  if (!box) return;
-  clearTimeout(captionTimer);
-  if (!said) { captionTimer = setTimeout(() => { box.hidden = true; }, 2600); return; }
-  // The current sentence (and the one before, when it's short), not the whole speech.
-  const parts = String(said).trim().split(/(?<=[.!?])\s+/);
-  let line = parts.pop() || "";
-  if (line.length < 40 && parts.length) line = `${parts.pop()} ${line}`;
-  box.textContent = line.length > 150 ? `…${line.slice(-150)}` : line;
-  box.hidden = !line;
+// Which checked diagram a freehand sketch is really asking for, judged from its title and labels. Only clear cases:
+// a sketch that merely mentions one of these words in passing (a concept map about "cell phones") is left alone.
+const CHECKED_SKETCHES = [
+  ["vectors", "vector diagram", /\bvectors?\b|\bresultant\b|tip[- ]to[- ]tail/i],
+  ["free_body", "free-body diagram", /free[- ]body|\bfbd\b|normal force|inclined plane/i],
+  ["triangle", "triangle", /\btriangle\b|pythagor|hypotenuse/i],
+  ["unit_circle", "unit circle", /unit circle/i],
+  ["ray", "ray diagram", /ray diagram|refraction|angle of incidence|converging lens|diverging lens|concave mirror|convex mirror/i],
+  ["molecule", "structural formula", /lewis (structure|diagram|dot)|structural formula/i],
+  ["punnett", "Punnett square", /punnett/i],
+  ["mitosis", "mitosis diagram", /\bmitosis\b/i],
+  ["food_web", "food web", /food (web|chain)/i],
+  ["bohr", "Bohr model", /bohr/i],
+];
+function checkedKindFor(args) {
+  const els = Array.isArray(args?.elements) ? args.elements : [];
+  const words = [args?.title, ...els.map((e) => e?.text)].filter(Boolean).join(" | ");
+  const hit = CHECKED_SKETCHES.find(([, , re]) => re.test(words));
+  if (!hit) return null;
+  // A vector or force sketch is only one if it actually has arrows; a page of notes about vectors is fine.
+  if ((hit[0] === "vectors" || hit[0] === "free_body" || hit[0] === "ray") && !els.some((e) => /arrow|line/.test(e?.shape || ""))) return null;
+  return { kind: hit[0], what: hit[1] };
 }
+
+// There are no captions: what the tutor says belongs in the chat beside the board, never on the board itself.
 
 // ----- the session -----
 function wire(t) {
@@ -1309,7 +1341,6 @@ function wire(t) {
     hideThinking();
     if (!state.tutorMsg) state.tutorMsg = addMsg("tutor");
     state.tutorMsg.body.textContent += e.detail;
-    caption(state.tutorMsg.body.textContent);
     remember(e.detail);
     state.awaiting = false;
     scrollChat();
@@ -1327,7 +1358,6 @@ function wire(t) {
     endTutorMsg();
   });
   t.addEventListener("turn-complete", () => {
-    caption("");
     const said = endTutorMsg();
     hideThinking();
     state.reconnects = 0; // a finished turn proves the connection is healthy

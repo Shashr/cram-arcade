@@ -129,7 +129,7 @@ export const DECLARATIONS = [
   { name: "draw_field_loop", description: "Magnetic field lines through a loop tilted at an angle, showing the normal and the resulting flux. 0° faces the field (max flux), 90° is edge-on (zero flux).", parameters: obj({ title: TITLE, size: SIZE, angle_deg: N("Angle between field and the loop normal, 0–90.") }, ["angle_deg"]) },
   {
     name: "draw_sketch",
-    description: "General-purpose sketch for anything else (concept maps, set-ups, vectors, cycles, cells, comparisons side by side). Coordinates run 0–100 left→right and top→bottom inside the diagram area. Keep it to about 3–12 elements and leave space between labels.",
+    description: "General-purpose sketch for things draw_diagram and draw_graph do not cover (concept maps, lab set-ups, cycles, comparisons side by side). Never use it for vectors, triangles, forces, circuits, rays, molecules, cells or anything else draw_diagram draws: the app will refuse it. Coordinates run 0–100 left→right and top→bottom inside the diagram area. Keep it to about 3–12 elements and leave space between labels.",
     parameters: obj({
       title: TITLE, size: SIZE,
       elements: arr(obj({
@@ -156,7 +156,10 @@ export const DECLARATIONS = [
       angles: arr(N("degrees"), "triangle: angles A, B, C in degrees, 0 for unknown. unit_circle: the angles to mark."),
       side_labels: arr(S("label"), "triangle: optional exact labels for sides a, b, c, e.g. 1, 1, √2. They are checked against the shape."),
       unit: S("Unit for lengths, forces or energies."),
-      vectors: arr(obj({ label: S("Name."), magnitude: N("Size."), direction_deg: N("Anticlockwise from the positive x-axis.") }, ["magnitude", "direction_deg"]), "vectors: added tip to tail; the resultant is computed."),
+      vectors: arr(obj({ label: S("Name, one letter such as a, b, u, v."), components: arr(N("component"), "Cartesian vector: [x, y] or [x, y, z]. Use this whenever the student's vectors are given in component or Cartesian form."), from: arr(N("coordinate"), "Only with operation \"show\": the point the vector starts at, for a vector between two points."), magnitude: N("Only for a vector given by size and direction."), direction_deg: N("Only with magnitude: anticlockwise from the positive x-axis.") }, []), "vectors: give every vector EITHER components OR magnitude and direction_deg. The app joins them tip to tail on a grid, writes each as [x, y] in square brackets, marks each tip with its coordinates and computes the resultant."),
+      operation: S("vectors with components: what to draw. Default add.", { enum: ["add", "subtract", "show"] }),
+      method: S("vectors with components, adding two: tip_to_tail (default) or parallelogram.", { enum: ["tip_to_tail", "parallelogram"] }),
+      resultant: arr(N("component"), "vectors with components: optional, your answer for the resultant (checked)."),
       show_components: { type: "BOOLEAN", description: "vectors: show x and y parts of a single vector. free_body: show the two parts of gravity on an incline." },
       surface: S("free_body: what the object is on.", { enum: ["flat", "incline", "hanging", "none"] }),
       incline_deg: N("free_body: angle of the incline."),
@@ -252,6 +255,8 @@ You are ${tutorName}, the one-to-one tutor inside Cram Arcade, a study app for s
 - For any function or equation, plot it with draw_graph using its formula in "expression". The app computes it exactly, so the graph is always right. Add asymptotes and label intercepts and turning points.
 - Accuracy comes before looks. For any maths or science diagram that draw_diagram covers (triangles, the unit circle, vectors, free-body diagrams, projectiles, circuits, magnetic fields and forces, ray diagrams, waves, Lewis and structural formulas, chemical equations, Bohr models, ionic bonding, energy profiles, cells, DNA, Punnett squares, mitosis, food webs, energy pyramids, the circulation), use draw_diagram, never draw_sketch. Give only facts you are sure of. If it replies that something is wrong, fix what it says and try again, or explain in words: never draw that diagram another way. Use the computed values it returns when you speak. Use draw_sketch only for loose concept maps, and say out loud that it is a rough sketch.
 - Match the student's course level (their grade and course are below): use that course's terms and conventions, and don't add university-level detail a high-school course doesn't use. If the student gave notes or a textbook section, keep its terminology.
+- Vectors: whenever vectors are given by components (Cartesian form), call draw_diagram with kind "vectors" and each vector's "components". Never place vector arrows yourself with draw_sketch or draw_graph. Write a vector's components in square brackets, [3, 4], and a point's coordinates in round brackets, (3, 4), on the board and in write_math, every time.
+- The board is not a transcript. Never write out what you are saying. The board holds a heading, key terms, equations, worked steps and drawings only: a note is a few words, not a spoken sentence.
 - Keep the board easy to follow: one idea per page, a heading, then at most five short lines beside one or two drawings. Say what you're about to draw, draw it, then talk about it.
 - Use highlight to point at things you've already drawn while you refer back to them.
 - Mark misconceptions with the "warning" style and the correct idea with the "check" style.

@@ -63,6 +63,7 @@ function inkOf(p) {
   const hard = [], soft = [];
   const run = (a, b, into) => { const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)); for (let k = 0; k <= n; k++) into.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n]); };
   for (const i of p.items) {
+    if (i.bg) continue; // graph paper: labels may sit on it
     if (i.t === "arrow") run([i.x1, i.y1], [i.x2, i.y2], hard);
     else if (i.t === "line") { const into = (i.w ?? 3) >= 2 ? hard : soft; i.pts.slice(1).forEach((q, k) => run(i.pts[k], q, into)); if (i.close) run(i.pts[i.pts.length - 1], i.pts[0], into); }
     else if (i.t === "circle") for (let a = 0; a < 360; a += 6) soft.push([i.x + i.rx * Math.cos(rad(a)), i.y + i.ry * Math.sin(rad(a))]);
@@ -79,7 +80,7 @@ const onInk = (t, pts, gap = 0) => { const b = textBox(t); return pts.some(([x, 
 function placeLabels(p, texts) {
   const { hard, soft } = inkOf(p);
   const steps = [];
-  for (const r of [8, 14, 22, 32, 44, 58, 74, 92]) for (const a of [90, 270, 0, 180, 45, 135, 225, 315, 22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5]) steps.push([r * Math.cos(rad(a)), -r * Math.sin(rad(a))]);
+  for (const r of [8, 14, 22, 32, 44, 58, 74, 92, 116, 144, 176]) for (const a of [90, 270, 0, 180, 45, 135, 225, 315, 22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5]) steps.push([r * Math.cos(rad(a)), -r * Math.sin(rad(a))]);
   for (const t of texts) {
     if (t.free) continue;
     const others = texts.filter((o) => o !== t), clash = () => others.some((o) => hit(textBox(t), textBox(o)));
@@ -114,7 +115,7 @@ function finish(p, { scale = "schematic", facts = {}, note = "" } = {}) {
   }
   for (let i = 0; i < texts.length; i++) for (let j = i + 1; j < texts.length; j++) need((texts[i].free && texts[j].free) || !hit(textBox(texts[i]), textBox(texts[j])), "This diagram would be too crowded to read: labels overlap. Show fewer things at once.");
   for (const t of texts) need(!astray(t, texts), `This diagram would be too crowded to read: the label "${t.s}" could be taken for something else's. Show fewer things at once.`);
-  for (const t of texts) need(!onInk(t, ink, -2), `This diagram would be too crowded to read: the label "${t.s}" would sit on a line. Show fewer things at once.`);
+  for (const t of texts) need(t.quiet || !onInk(t, ink, -2), `This diagram would be too crowded to read: the label "${t.s}" would sit on a line. Show fewer things at once.`);
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   const grow = (x, y) => { need(Number.isFinite(x) && Number.isFinite(y), "The diagram could not be drawn from these values."); x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
   for (const i of p.items) {
@@ -271,7 +272,115 @@ function unitCircle(spec) {
 /* ======================================================================================
    PHYSICS
    ====================================================================================== */
+/* Vectors given by their components, the way Calculus and Vectors writes them: a = [3, 4] in square
+   brackets, points in round brackets. Drawn on graph paper so every tail and tip can be read off the grid.
+   Each arrow starts exactly where the one before it ended (tip to tail) and the coordinates of a tip are
+   written at that tip, nowhere else. */
+const minus = (v, d = 2) => fmt(v, d).replace("-", "−");
+const bracket = (c) => `[${c.map((v) => minus(v)).join(", ")}]`;
+const point = (c) => `(${c.map((v) => minus(v)).join(", ")})`;
+const rootOf = (c) => { const q = c.reduce((t, v) => t + v * v, 0), r = Math.sqrt(q); return Number.isInteger(q) && !Number.isInteger(r) ? `√${q} ≈ ${fmt(r)}` : fmt(r); };
+const niceStep = (range, most) => { for (let e = -2; e < 7; e++) for (const m of [1, 2, 5]) { const st = m * 10 ** e; if (range / st <= most) return st; } return range; };
+function cartesianVectors(spec) {
+  const raw = list(spec.vectors);
+  need(raw.length >= 1 && raw.length <= 4, "Give between 1 and 4 vectors.");
+  const vs = raw.map((v, i) => ({ label: String(v?.label || "abcd"[i]).replace(/^(vec|vector)\s*/i, "").trim() || "abcd"[i], c: list(v?.components).map(num), from: has(v?.from?.[0]) ? list(v.from).map(num) : null }));
+  const dim = vs[0].c.length;
+  need(dim === 2 || dim === 3, "Give each vector's components as [x, y] or [x, y, z].");
+  vs.forEach((v) => { need(v.c.length === dim && v.c.every(Number.isFinite), `Vector ${v.label} needs ${dim} number components, like the others.`); need(v.c.some((x) => Math.abs(x) > 1e-12), `Vector ${v.label} is the zero vector: it has no direction, so it can't be drawn as an arrow. Say that in words.`); need(!v.from || (v.from.length === dim && v.from.every(Number.isFinite)), `Vector ${v.label}: "from" must be a point with ${dim} coordinates.`); });
+  need(new Set(vs.map((v) => v.label)).size === vs.length, "Two vectors have the same name.");
+  let op = word(spec.operation) || (vs.length > 1 ? "add" : "show");
+  need(["add", "subtract", "show"].includes(op), 'operation must be "add", "subtract" or "show".');
+  if (vs.length === 1) op = "show";
+  need(op !== "subtract" || vs.length === 2, "Subtraction is drawn for exactly two vectors: the first minus the second.");
+  const para = op === "add" && word(spec.method) === "parallelogram";
+  need(!para || (vs.length === 2 && dim === 2), "The parallelogram method is drawn for exactly two vectors in two dimensions.");
+  need(op === "show" || vs.every((v) => !v.from), 'Vectors being added or subtracted start from the origin and are joined tip to tail: leave out "from".');
+  const add = (a, b) => a.map((x, i) => x + b[i]), neg = (a) => a.map((x) => -x), zero = Array(dim).fill(0);
+  const cols = ["blue", "green", "purple", "orange"];
+  // What gets drawn: arrows with a tail, a tip, a name and a colour.
+  const arrows = [];
+  let total = null, totalName = "";
+  if (op === "show") vs.forEach((v, i) => arrows.push({ tail: v.from || zero, tip: add(v.from || zero, v.c), name: v.label, c: v.c, col: cols[i] }));
+  else {
+    const parts = vs.map((v, i) => (op === "subtract" && i === 1 ? { name: `−${v.label}`, c: neg(v.c) } : { name: v.label, c: v.c }));
+    let at = zero;
+    parts.forEach((q, i) => { arrows.push({ tail: para ? zero : at, tip: para ? q.c : add(at, q.c), name: q.name, c: q.c, col: cols[i] }); at = add(at, q.c); });
+    total = at; totalName = vs.map((v) => v.label).join(op === "subtract" ? " − " : " + ");
+    if (has(spec.resultant?.[0])) { const claim = list(spec.resultant).map(num); need(claim.length === dim && claim.every((x, i) => near(x, total[i], 0.001)), `That resultant is wrong: ${totalName} = ${bracket(total)}. Add the components one at a time.`); }
+  }
+  const zeroSum = total && total.every((x) => Math.abs(x) < 1e-9);
+  const facts = {
+    notation: "Vectors are written with square brackets, [x, y]. Points are written with round brackets, (x, y).",
+    vectors: vs.map((v) => ({ name: v.label, components: bracket(v.c), magnitude: rootOf(v.c), ...(dim === 2 ? { direction_deg: Number(fmt(norm360(deg(Math.atan2(v.c[1], v.c[0]))), 1)) } : {}), ...(v.from ? { from_point: point(v.from), to_point: point(add(v.from, v.c)) } : {}) })),
+  };
+  if (total) facts.resultant = { name: totalName, components: bracket(total), magnitude: rootOf(total), ...(dim === 2 && !zeroSum ? { direction_deg: Number(fmt(norm360(deg(Math.atan2(total[1], total[0]))), 1)) } : {}), worked: Array.from({ length: dim }, (_, i) => `${vs.map((v, n) => (n && op === "subtract" ? `− ${v.c[i] < 0 ? `(${minus(v.c[i])})` : fmt(v.c[i])}` : n ? `+ ${v.c[i] < 0 ? `(${minus(v.c[i])})` : fmt(v.c[i])}` : minus(v.c[i]))).join(" ")} = ${minus(total[i])}`) };
+  if (!para && op !== "show") facts.joined = "tip to tail: each vector starts where the one before it ends, and the resultant runs from the first tail to the last tip";
+
+  const p = pen();
+  const pts = [zero, ...arrows.flatMap((a) => [a.tail, a.tip]), ...(total ? [total] : [])];
+  // Flatten to the page. 2D: straight on. 3D: the usual textbook view, x towards you, y to the right, z up.
+  const flat = dim === 2 ? (q) => q : (q) => [q[1] - 0.354 * q[0], q[2] - 0.354 * q[0]];
+  const range = dim === 2 ? Math.max(...[0, 1].map((i) => Math.max(...pts.map((q) => q[i])) - Math.min(...pts.map((q) => q[i]))), 1e-9) : Math.max(...pts.flatMap((q) => q.map(Math.abs)), 1e-9);
+  // Whole-number components get a whole-number grid, so every tip lands on a crossing.
+  const whole = pts.every((q) => q.every((v) => Math.abs(v - Math.round(v)) < 1e-9));
+  const step = Math.max(niceStep(range, 10), whole ? 1 : 0), lo = [0, 1, 2].slice(0, dim).map((i) => Math.floor(Math.min(...pts.map((q) => q[i])) / step - 0.5) * step), hi = [0, 1, 2].slice(0, dim).map((i) => Math.ceil(Math.max(...pts.map((q) => q[i])) / step + 0.5) * step);
+  const k = dim === 2 ? 440 / Math.max(hi[0] - lo[0], hi[1] - lo[1]) : 210 / Math.max(...hi, step);
+  const S = (q) => { const f = flat(q); return [f[0] * k, -f[1] * k]; };
+  const tick = (v) => minus(v, 6);
+  if (dim === 2) {
+    const every = (hi[0] - lo[0]) / step > 12 || (hi[1] - lo[1]) / step > 12 ? 2 : 1;
+    for (let n = 0, x = lo[0]; x <= hi[0] + 1e-9; x = lo[0] + ++n * step) { p.line([S([x, lo[1]]), S([x, hi[1]])], { w: 1, c: "#dcd9e8", bg: true }); if (Math.abs(x) > 1e-9 && Math.round(x / step) % every === 0) p.text(S([x, 0])[0], S([x, Math.max(lo[1], Math.min(hi[1], 0))])[1] + 18, tick(x), { size: 14, c: "#6b6880", anchor: "middle", free: true, quiet: true }); }
+    for (let n = 0, y = lo[1]; y <= hi[1] + 1e-9; y = lo[1] + ++n * step) { p.line([S([lo[0], y]), S([hi[0], y])], { w: 1, c: "#dcd9e8", bg: true }); if (Math.abs(y) > 1e-9 && Math.round(y / step) % every === 0) p.text(S([Math.max(lo[0], Math.min(hi[0], 0)), y])[0] - 8, S([0, y])[1] + 5, tick(y), { size: 14, c: "#6b6880", anchor: "end", free: true, quiet: true }); }
+    const ax = Math.max(lo[0], Math.min(hi[0], 0)), ay = Math.max(lo[1], Math.min(hi[1], 0));
+    p.arrow(...S([lo[0], ay]), ...S([hi[0], ay]), { w: 1.8, c: "#4a4860", head: 9 }); p.arrow(...S([ax, lo[1]]), ...S([ax, hi[1]]), { w: 1.8, c: "#4a4860", head: 9 });
+    p.text(S([hi[0], ay])[0] + 10, S([hi[0], ay])[1] + 6, "x", { size: 19, free: true }); p.text(S([ax, hi[1]])[0], S([ax, hi[1]])[1] - 10, "y", { size: 19, anchor: "middle", free: true });
+  } else {
+    const far = Math.max(...hi, step), axes = [[[far, 0, 0], "x"], [[0, far, 0], "y"], [[0, 0, far], "z"]];
+    for (const [end, name] of axes) {
+      const e = S(end), b = S(end.map((v) => -v * 0.35));
+      p.line([b, [0, 0]], { w: 1.4, c: "#9a98ab", dash: "5 6" }); p.arrow(0, 0, e[0], e[1], { w: 1.8, c: "#4a4860", head: 9 });
+      p.text(e[0] + (name === "x" ? -14 : name === "y" ? 12 : 0), e[1] + (name === "x" ? 16 : name === "y" ? 6 : -10), name, { size: 19, anchor: "middle", free: true });
+      for (let v = step; v < far - 1e-9; v += step) { const q = S(end.map((u) => (u ? v : 0))); p.circle(q[0], q[1], 2, { fill: "#4a4860", op: 1, w: 0 }); p.text(q[0] + (name === "z" ? -10 : name === "x" ? -10 : 0), q[1] + (name === "y" ? 20 : name === "x" ? -4 : 5), tick(v), { size: 13, c: "#6b6880", anchor: name === "y" ? "middle" : "end", free: true, quiet: true }); }
+    }
+    // Where a tip sits in space: straight down to the floor (the xy-plane), then across to the two axes.
+    const drop = (q, c) => { const f = [q[0], q[1], 0]; p.line([S(q), S(f)], { w: 1.4, c, dash: "5 5" }); p.line([S([q[0], 0, 0]), S(f), S([0, q[1], 0])], { w: 1.4, c, dash: "5 5" }); };
+    (op === "show" ? arrows.map((a) => [a.tip, a.col]) : [[total, "red"]]).forEach(([q, c]) => drop(q, c));
+  }
+  const drawn = pts.map(S), G = [drawn.reduce((t, q) => t + q[0], 0) / drawn.length, drawn.reduce((t, q) => t + q[1], 0) / drawn.length];
+  // A vector's name and components go beside the middle of its arrow, on the side away from the rest of the drawing.
+  const name = (a, b, text, o, flip = 1) => {
+    const m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    let n = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+    const side = (m[0] - G[0]) * n[0] + (m[1] - G[1]) * n[1];
+    if (Math.abs(side) > 2 ? side < 0 : -n[1] * flip < 0) n = [-n[0], -n[1]];
+    const letters = []; text.split(" = ")[0].replace(/[A-Za-z]+/g, (w, at) => { letters.push([at, at + w.length - 1]); return w; });
+    p.text(m[0] + n[0] * 16, m[1] + n[1] * 16 + (n[1] > 0.35 ? 18 : n[1] < -0.35 ? -4 : 6), text, { ...o, anchor: n[0] > 0.35 ? "start" : n[0] < -0.35 ? "end" : "middle", ...(o.loose ? {} : { of: m, group: "vector" }), vec: letters });
+  };
+  // The coordinates of a point are written at the point itself, just past it, and nowhere else.
+  const marked = [];
+  const mark = (q, toward, c) => {
+    if (marked.some((m) => m.every((v, i) => Math.abs(v - q[i]) < 1e-9))) return; marked.push(q);
+    const at = S(q), L = Math.hypot(toward[0], toward[1]) || 1, u = [toward[0] / L, toward[1] / L];
+    p.dot(at[0], at[1], { c, rx: 4.5, ry: 4.5 });
+    p.text(at[0] + u[0] * 12, at[1] + u[1] * 12 + (u[1] > 0.35 ? 16 : u[1] < -0.35 ? -4 : 6), point(q), { size: 17, c, bold: true, anchor: u[0] > 0.3 ? "start" : u[0] < -0.3 ? "end" : "middle", of: at, group: "point" });
+  };
+  arrows.forEach((a) => { const t = S(a.tail), e = S(a.tip); p.arrow(t[0], t[1], e[0], e[1], { c: a.col, w: 4 }); });
+  if (para) { const [a, b] = arrows; p.line([S(a.tip), S(total)], { c: b.col, w: 2.2, dash: "8 6" }); p.line([S(b.tip), S(total)], { c: a.col, w: 2.2, dash: "8 6" }); }
+  if (total && !zeroSum) { const e = S(total); p.arrow(0, 0, e[0], e[1], { c: "red", w: 5 }); }
+  if (para) mark(total, S(total), "red");
+  arrows.forEach((a) => name(S(a.tail), S(a.tip), `${a.name} = ${bracket(a.c)}`, { c: a.col, size: 19, bold: true, loose: dim === 3 }));
+  if (total && !zeroSum) name([0, 0], S(total), `${totalName} = ${bracket(total)}`, { c: "red", size: 20, bold: true, loose: para || dim === 3 }, arrows.length > 1 && !para ? -1 : 1);
+  if (zeroSum) p.text(G[0], S(lo.map((v, i) => (i === 1 ? lo[1] : 0)))[1] + 46, `${totalName} = ${bracket(total)}: the chain ends back where it started.`, { c: "red", bold: true, anchor: "middle", size: 19 });
+  // Tails first, then tips, so a shared point is marked once.
+  arrows.forEach((a) => { const t = S(a.tail), e = S(a.tip); if (a.tail.some((v) => Math.abs(v) > 1e-9)) mark(a.tail, [t[0] - e[0], t[1] - e[1]], "#2b2a3a"); });
+  arrows.forEach((a) => { const t = S(a.tail), e = S(a.tip); mark(a.tip, [e[0] - t[0], e[1] - t[1]], total && a.tip.every((v, i) => Math.abs(v - total[i]) < 1e-9) ? "red" : a.col); });
+  p.dot(0, 0, { c: "#2b2a3a", rx: 4.5, ry: 4.5 }); p.text(-10, 20, "O", { size: 17, anchor: "end", bold: true });
+  const note = [dim === 3 ? "x comes towards you, y goes right, z goes up. Dashed lines show where a tip sits above the xy-plane." : "", para ? "Both vectors start at the origin; the resultant is the diagonal of the parallelogram." : op !== "show" ? "Each vector starts at the tip of the one before. The resultant runs from the first tail to the last tip." : "", "Square brackets are vectors; round brackets are points."].filter(Boolean).join(" ");
+  return finish(p, { scale: dim === 2 ? "scale" : "schematic", facts, note });
+}
 function vectors(spec) {
+  if (list(spec.vectors).some((v) => Array.isArray(v?.components))) return cartesianVectors(spec);
   const vs = list(spec.vectors).map((v, i) => ({ label: String(v?.label || `v${i + 1}`), mag: num(v?.magnitude), dir: num(v?.direction_deg) }));
   need(vs.length >= 1 && vs.length <= 5, "Give between 1 and 5 vectors.");
   vs.forEach((v) => need(v.mag > 0 && Number.isFinite(v.dir), `Vector ${v.label} needs a magnitude above 0 and a direction in degrees (anticlockwise from the positive x-axis).`));

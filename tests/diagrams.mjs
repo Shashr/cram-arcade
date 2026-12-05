@@ -95,6 +95,48 @@ test("vector addition: tip to tail, with the right resultant", () => {
   ok(close(L(b) / L(a), 4 / 3, 0.002) && close(L(r) / L(a), 5 / 3, 0.002), "lengths are not to scale");
   ok(d.facts.resultant.magnitude === 5 && d.facts.resultant.direction_deg === 53.1, JSON.stringify(d.facts.resultant));
 });
+test("Cartesian vectors: joined tip to tail, coordinates written at the tips, square brackets for vectors", () => {
+  const d = good("vectors", { vectors: [{ label: "a", components: [3, 4] }, { label: "b", components: [5, -2] }] });
+  const a = arrows(d, "blue")[0], b = arrows(d, "green")[0], r = arrows(d, "red")[0], O = [a.x1, a.y1], k = (a.x2 - a.x1) / 3;
+  const at = (x, y) => [O[0] + x * k, O[1] - y * k], same = (px, py, q) => Math.hypot(px - q[0], py - q[1]) < 0.01;
+  ok(same(a.x2, a.y2, at(3, 4)) && close((a.y1 - a.y2) / k, 4, 1e-6), "a must run from the origin to (3, 4), to scale");
+  ok(same(b.x1, b.y1, at(3, 4)) && same(b.x2, b.y2, at(8, 2)), "b must start at the tip of a and end at (8, 2)");
+  ok(same(r.x1, r.y1, O) && same(r.x2, r.y2, at(8, 2)), "the resultant must run from the first tail to the last tip");
+  // Coordinates sit at the point they give: nearer than 40 px to it, and never at the middle of an arrow.
+  for (const [label, x, y, arrow] of [["(3, 4)", 3, 4, a], ["(8, 2)", 8, 2, b]]) {
+    const t = d.items.find((i) => i.s === label), bx = box(t), p = at(x, y), gap = Math.hypot(Math.max(bx.x - p[0], 0, p[0] - bx.x - bx.w), Math.max(bx.y - p[1], 0, p[1] - bx.y - bx.h));
+    const mid = [(arrow.x1 + arrow.x2) / 2, (arrow.y1 + arrow.y2) / 2];
+    ok(gap < 40 && Math.hypot(t.x - mid[0], t.y - mid[1]) > 60, `${label} is ${gap.toFixed(0)} px from its point`);
+    ok(d.items.some((i) => i.t === "circle" && i.rx === 4.5 && same(i.x, i.y, p)), `${label} has no dot at its point`);
+  }
+  ok(hasText(d, "a = [3, 4]") && hasText(d, "b = [5, −2]") && hasText(d, "a + b = [8, 2]"), texts(d).join(" | "));
+  ok(!texts(d).some((t) => /= \(/.test(t)) && !texts(d).some((t) => /^\[/.test(t)), "a vector must never be in round brackets, nor a point in square ones");
+  ok(d.items.filter((i) => i.vec?.length).length === 3, "every vector name carries its arrow");
+  ok(d.facts.resultant.components === "[8, 2]" && d.facts.resultant.worked.join("; ") === "3 + 5 = 8; 4 + (−2) = 2" && d.scale === "scale" && /Square brackets/.test(d.caption), JSON.stringify(d.facts.resultant));
+  // every grid line is on a whole number, so a tip can be read off the paper
+  const grid = d.items.filter((i) => i.t === "line" && i.c === "#dcd9e8" && i.pts[0][0] === i.pts[1][0]).map((i) => (i.pts[0][0] - O[0]) / k);
+  ok(grid.length > 5 && grid.every((x) => Math.abs(x - Math.round(x)) < 1e-6), "grid lines are off the whole numbers");
+});
+test("Cartesian vectors: chains of three, subtraction, the parallelogram, 3D and a wrong answer", () => {
+  const three = good("vectors", { vectors: [{ label: "u", components: [2, 3] }, { label: "v", components: [-4, 1] }, { label: "w", components: [1, -5] }] });
+  const chain = ["blue", "green", "purple"].map((c) => arrows(three, c)[0]);
+  ok(chain.every((x, i) => i === 0 || (close(x.x1, chain[i - 1].x2, 1e-9) && close(x.y1, chain[i - 1].y2, 1e-9))), "each vector must start exactly where the last one ended");
+  ok(three.facts.resultant.components === "[−1, −1]" && hasText(three, "(−2, 4)") && hasText(three, "(−1, −1)"), JSON.stringify(three.facts.resultant));
+  const sub = good("vectors", { vectors: [{ label: "a", components: [3, 4] }, { label: "b", components: [5, -2] }], operation: "subtract" });
+  ok(sub.facts.resultant.components === "[−2, 6]" && hasText(sub, "−b = [−5, 2]") && hasText(sub, "a − b = [−2, 6]"), texts(sub).join(" | "));
+  const par = good("vectors", { vectors: [{ label: "a", components: [3, 1] }, { label: "b", components: [1, 4] }], method: "parallelogram" });
+  const [pa, pb, pr] = ["blue", "green", "red"].map((c) => arrows(par, c)[0]);
+  ok(close(pa.x1, pb.x1) && close(pa.y1, pb.y1) && close(pr.x1, pa.x1) && par.items.filter((i) => i.t === "line" && i.dash === "8 6").length === 2, "parallelogram: both from the origin, two dashed sides");
+  ok(close(pr.x2 - pr.x1, pa.x2 - pa.x1 + (pb.x2 - pb.x1), 1e-9) && close(pr.y2 - pr.y1, pa.y2 - pa.y1 + (pb.y2 - pb.y1), 1e-9), "the diagonal must be the sum");
+  const d3 = good("vectors", { vectors: [{ label: "a", components: [2, 3, 4] }, { label: "b", components: [1, -1, 2] }] });
+  ok(d3.facts.resultant.components === "[3, 2, 6]" && d3.facts.resultant.magnitude === "7" && hasText(d3, "(3, 2, 6)") && hasText(d3, "z") && d3.scale === "schematic", JSON.stringify(d3.facts.resultant));
+  const ab = good("vectors", { vectors: [{ label: "AB", components: [4, 3], from: [1, 2] }], operation: "show" });
+  ok(hasText(ab, "(1, 2)") && hasText(ab, "(5, 5)") && hasText(ab, "AB = [4, 3]") && ab.facts.vectors[0].magnitude === "5", texts(ab).join(" | "));
+  ok(/ends back where it started/.test(texts(good("vectors", { vectors: [{ label: "a", components: [3, 0] }, { label: "b", components: [-3, 0] }] })).join(" ")), "a zero sum should say so");
+  bad("vectors", { vectors: [{ label: "a", components: [3, 4] }, { label: "b", components: [5, -2] }], resultant: [8, 6] }, /a \+ b = \[8, 2\]/);
+  bad("vectors", { vectors: [{ label: "a", components: [3, 4] }, { label: "b", components: [5, -2, 1] }] }, /like the others/);
+  bad("vectors", { vectors: [{ label: "a", components: [0, 0] }] }, /zero/);
+});
 test("projectile: the curve is the real parabola", () => {
   const d = good("projectile", { speed: 20, angle_deg: 30 }), g = 9.8, th = Math.PI / 6;
   ok(close(d.facts.range_m, (400 * Math.sin(2 * th)) / g, 0.001) && close(d.facts.max_height_m, (400 * Math.sin(th) ** 2) / (2 * g), 0.001) && close(d.facts.time_of_flight_s, (40 * Math.sin(th)) / g, 0.001), JSON.stringify(d.facts));
@@ -363,7 +405,7 @@ test(`no label lies on a drawn line, arrow or outline, in any of ${CORPUS.length
     if (!d.ok) { problems.push(`${kind} ${JSON.stringify(spec).slice(0, 60)}: not drawn (${d.errors[0]})`); continue; }
     const segs = [];
     for (const i of d.items) { if (i.t === "arrow") segs.push([[i.x1, i.y1], [i.x2, i.y2]]); if (i.t === "line" && (i.w ?? 3) >= 2) { i.pts.slice(1).forEach((q, k) => segs.push([i.pts[k], q])); if (i.close) segs.push([i.pts[i.pts.length - 1], i.pts[0]]); } }
-    for (const t of d.items.filter((i) => i.t === "text" && !i.caption && i.s.trim())) {
+    for (const t of d.items.filter((i) => i.t === "text" && !i.caption && !i.quiet && i.s.trim())) {
       const b = box(t);
       if (segs.some(([[x1, y1], [x2, y2]]) => { const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 2)); for (let k = 0; k <= n; k++) { const x = x1 + ((x2 - x1) * k) / n, y = y1 + ((y2 - y1) * k) / n; if (x > b.x + 1 && x < b.x + b.w - 1 && y > b.y + 2 && y < b.y + b.h - 2) return true; } return false; })) problems.push(`${kind} ${JSON.stringify(spec).slice(0, 60)}: "${t.s}" lies on a line`);
     }
