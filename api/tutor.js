@@ -28,8 +28,9 @@ const API = (process.env.GEMINI_API_URL || "https://generativelanguage.googleapi
 const WS_URL = (process.env.GEMINI_WS_URL || "wss://generativelanguage.googleapis.com").replace(/\/$/, "");
 const LIVE_MODEL = process.env.GEMINI_LIVE_MODEL || "gemini-3.1-flash-live-preview";
 const TEXT_MODEL = process.env.GEMINI_TEXT_MODEL || "gemini-3.8-flash";
-// Dollars per million tokens for the text model, for the budget (set these to Google's prices).
-const TEXT_PRICE = { in: Number(process.env.GEMINI_TEXT_PRICE_IN_PER_M) || 0.5, out: Number(process.env.GEMINI_TEXT_PRICE_OUT_PER_M) || 3 };
+// Dollars per million tokens for the text model, for the budget. 0 by default, because the tutor
+// runs on a free Gemini key; set these to Google's prices if billing is turned on.
+const TEXT_PRICE = { in: Number(process.env.GEMINI_TEXT_PRICE_IN_PER_M) || 0, out: Number(process.env.GEMINI_TEXT_PRICE_OUT_PER_M) || 0 };
 const textCost = (inTok, outTok) => Math.ceil(inTok * TEXT_PRICE.in + outTok * TEXT_PRICE.out); // millionths of a dollar
 const STRETCH_MS = TUTOR_MINUTES * 60_000;
 const MAX_FILES = 4;
@@ -505,7 +506,7 @@ export default async function handler(req, res) {
   // ---- Practice questions: write, import, make a similar one, or mark an answer ----
   if (b.action === "practice") {
     const op = String(b.op || "");
-    if (!PRACTICE_WORST[op]) return res.status(400).json({ error: "Unknown practice request." });
+    if (!Object.hasOwn(PRACTICE_WORST, op)) return res.status(400).json({ error: "Unknown practice request." });
     const r = await reserve(pWho, ip, PRACTICE_WORST[op], PRACTICE).catch((err) => { console.error(err); return { reason: "site" }; });
     if (!r.ticket) return res.status(429).json({ error: LIMIT_MESSAGES[r.reason](pWho, "AI practice") });
     let out = { result: null, spent: 0 };
