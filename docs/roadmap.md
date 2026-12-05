@@ -184,4 +184,4 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | Blitz | Done | 60 seconds; a streak scores more; the clock waits while a wrong answer is shown. |
 | The Tower | Done | No clock; a floor per right answer, harder as you climb, three slips, a slip back every fifth floor. |
 | Daily quests | Done | Three a day, the same for everyone that day: one is always real study (a practice session, lesson or mock exam), two are game goals. Progress only moves with answers; tickets are claimed once. |
-| Syncing the new records | Not built | Best Blitz scores, Tower floors, boss wins, quest progress and the match-report history are kept on the device, like boss best times already were. |
+| Syncing the new records | Done | Best Blitz scores, Tower floors, how you are doing on each set, bosses beaten, today's quests, the match-report history and the chosen difficulty are saved to the account. Two devices merge by keeping the better record; a quest claimed on either stays claimed. Signing out clears them from the device. |

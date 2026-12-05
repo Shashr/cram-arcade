@@ -1428,7 +1428,7 @@ function bestTimes() {
 }
 function localData() {
   // Built practice questions stay on this device (they can be rebuilt, and would crowd the account's storage).
-  return { player: { ...player }, sets: savedSets().map(({ bank, ...s }) => s), bests: bestTimes(), study: studyData() };
+  return { player: { ...player }, sets: savedSets().map(({ bank, ...s }) => s), bests: bestTimes(), study: studyData(), games: typeof gameData === "function" ? gameData() : undefined };
 }
 // Learning progress: recent results, the last few exams in full, and remembered mistakes.
 const STUDY_KEYS = { results: "cram-results", exams: "cram-exams", memory: "cram-memory", activity: "cram-activity" };
@@ -1513,6 +1513,7 @@ function mergeData(local, cloud) {
     sets: sets.slice(0, MAX_SETS),
     bests,
     study: mergeStudy(local.study, cloud.study),
+    games: typeof mergeGames === "function" ? mergeGames(local.games, cloud.games) : local.games,
   };
 }
 function applyData(data) {
@@ -1527,6 +1528,7 @@ function applyData(data) {
     safeSet(STUDY_KEYS.activity, JSON.stringify(data.study.activity || {}));
     if (typeof renderProgress === "function") renderProgress();
   }
+  if (typeof applyGames === "function") applyGames(data.games);
   renderTickets();
   renderSaved();
   renderTests();
@@ -1645,7 +1647,7 @@ async function signOut(expired = false) {
   }
   try {
     for (const k of LOCAL_KEYS) localStorage.removeItem(k);
-    for (const k of Object.keys(localStorage)) if (k.startsWith("cram-best:") || k.startsWith("cram-boss:")) localStorage.removeItem(k);
+    for (const k of Object.keys(localStorage)) if (/^cram-(best|boss|blitz|tower|skill):/.test(k) || ["cram-boss-wins", "cram-quests", "cram-game-stats"].includes(k)) localStorage.removeItem(k);
   } catch { /* storage blocked */ }
   safeSet("cram-signed-out", "yes");
   location.reload();
@@ -1697,7 +1699,7 @@ function deleteAccountBox() {
       try { window.google?.accounts.id.disableAutoSelect(); } catch { /* ignore */ }
       try {
         for (const k of LOCAL_KEYS) localStorage.removeItem(k);
-        for (const k of Object.keys(localStorage)) if (k.startsWith("cram-best:") || k.startsWith("cram-boss:")) localStorage.removeItem(k);
+        for (const k of Object.keys(localStorage)) if (/^cram-(best|boss|blitz|tower|skill):/.test(k) || ["cram-boss-wins", "cram-quests", "cram-game-stats"].includes(k)) localStorage.removeItem(k);
       } catch { /* storage blocked */ }
       safeSet("cram-deleted", "yes");
       location.reload();
@@ -3841,6 +3843,7 @@ function noteSkill(right, total, level) {
   const was = gameSkill();
   const next = pct >= 0.85 ? Math.max(was, level) + 0.5 : pct < 0.55 ? Math.min(was, level) - 0.5 : was;
   safeSet(skillKey(), String(Math.max(0, Math.min(3, next))));
+  scheduleSync();
 }
 // The level a game starts at, and the range it may move in.
 function gameRange() {

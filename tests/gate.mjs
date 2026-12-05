@@ -423,9 +423,21 @@ await step("the account shows it's an email account, with a way to change the pa
 });
 
 await step("signing out and back in with email brings everything back, without setting up again", async () => {
+  // Game records made on this device are saved to the account too.
+  await p.evaluate(async () => {
+    localStorage.setItem("cram-blitz:Cell Biology", "1450");
+    localStorage.setItem("cram-tower:Cell Biology", "12");
+    localStorage.setItem("cram-skill:Cell Biology", "2.5");
+    localStorage.setItem("cram-game-level", "hard");
+    noteBossWin("dragon", "A");
+    const q = questState(); q.claimed.push(todaysQuests()[0].key); q.done[todaysQuests()[0].key] = 1; localStorage.setItem("cram-quests", JSON.stringify(q));
+    localStorage.setItem("cram-game-stats", JSON.stringify([{ game: "blitz", avg: 2100, acc: 80, n: 15, when: 1700000000000 }]));
+    await pushSync();
+  });
   await Promise.all([p.waitForNavigation(), p.click("#account-body .btn-quiet")]);
   await p.waitForFunction(() => document.documentElement.hasAttribute("data-visitor"), null, { timeout: 5000 });
   check(await p.evaluate(() => !player.profile && !(player.tests || []).length), "signing out should clear this device");
+  check(await p.evaluate(() => Object.keys(localStorage).every((k) => !/^cram-(blitz|tower|skill):|^cram-(boss-wins|quests|game-stats)$/.test(k))), "signing out should clear this device's game records");
   await p.click("#open-account");
   check(!(await p.$("#gate-why")), "opening Sign in from the header shouldn't say you tried to do something");
   await p.fill("#auth-email", email);
@@ -439,6 +451,8 @@ await step("signing out and back in with email brings everything back, without s
   check(await p.evaluate(() => player.profile?.grade === "11" && player.tests.some((t) => t.name === "Cells quiz") && player.tests.some((t) => t.result?.pct === 90)), "grade, tests and results didn't come back");
   check(!(await p.isVisible("#onboard[open]")) && !(await p.$("#recovery-code")), "signing in again shouldn't set up again or show a recovery code");
   check(await p.evaluate(() => savedSets().some((s) => /cell/i.test(s.title))), "the study set didn't come back");
+  const games = await p.evaluate(() => ({ blitz: localStorage.getItem("cram-blitz:Cell Biology"), tower: localStorage.getItem("cram-tower:Cell Biology"), skill: localStorage.getItem("cram-skill:Cell Biology"), level: gameLevelPick(), wins: bossWins().dragon, claimed: questState().claimed.includes(todaysQuests()[0].key), history: gameHistory().length }));
+  check(games.blitz === "1450" && games.tower === "12" && games.skill === "2.5" && games.level === "hard" && games.wins?.rank === "A" && games.claimed && games.history >= 1, `game records didn't come back with the account: ${JSON.stringify(games)}`);
   await closeGate();
 });
 

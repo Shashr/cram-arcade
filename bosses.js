@@ -311,6 +311,7 @@ function noteBossWin(type, rank) {
   const was = wins[type] || { n: 0, rank: "" };
   wins[type] = { n: was.n + 1, rank: RANKS.indexOf(rank) > RANKS.indexOf(was.rank) ? rank : was.rank };
   safeSet(WINS_KEY, JSON.stringify(wins));
+  scheduleSync();
   if (typeof questEvent === "function") {
     questEvent("boss", 1, type);
     if (boss.tune && boss.tune.label !== "Easy") questEvent("bosshard");

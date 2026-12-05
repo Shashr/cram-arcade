@@ -14,7 +14,7 @@ function paintGameLevel() {
 $("game-level")?.addEventListener("click", (e) => {
   const b = e.target.closest(".seg-btn");
   if (!b) return;
-  safeSet("cram-game-level", b.dataset.value);
+  safeSet("cram-game-level", b.dataset.value); scheduleSync();
   fx.play("click");
   paintGameLevel();
   // Anything already set up at the old level starts again at the new one.
@@ -84,7 +84,7 @@ function matchReport(host, { game, tally, right, total, secs = 0, level = "", wo
   }
   if (bestAvg != null && avg < bestAvg && acc >= 70) box.append(el("p", "mr-best", "Your fastest average yet in this game."));
   host.append(box);
-  safeSet(STATS_KEY, JSON.stringify([{ game, avg: Math.round(avg), acc, n: times.length, when: Date.now() }, ...gameHistory()].slice(0, 40)));
+  safeSet(STATS_KEY, JSON.stringify([{ game, avg: Math.round(avg), acc, n: times.length, when: Date.now() }, ...gameHistory()].slice(0, 40))); scheduleSync();
 }
 
 /* ----- Shared by Blitz and The Tower: put one question on screen ----- */
@@ -226,7 +226,7 @@ function endBlitz() {
   const body = $("blitz-body");
   const best = Number(safeGet(blitzKey())) || 0;
   const record = blitz.score > best;
-  if (record) safeSet(blitzKey(), String(blitz.score));
+  if (record) safeSet(blitzKey(), String(blitz.score)); scheduleSync();
   noteSkill(blitz.right, blitz.answered, blitz.level);
   questEvent("blitz", blitz.right);
   const tune = gameTuning(blitz.level);
@@ -352,7 +352,7 @@ function endTower() {
   tower.active = false;
   const best = Number(safeGet(towerKey())) || 0;
   const record = tower.floor > best;
-  if (record) safeSet(towerKey(), String(tower.floor));
+  if (record) safeSet(towerKey(), String(tower.floor)); scheduleSync();
   noteSkill(tower.right, tower.answered, towerLevel());
   questEvent("tower", tower.floor);
   const tune = gameTuning(towerLevel());
@@ -434,7 +434,7 @@ function questEvent(id, amount = 1, detail) {
     if (q.distinct) { if (detail && !s.bosses.includes(detail)) s.bosses.push(detail); s.done[q.key] = s.bosses.length; }
     else s.done[q.key] = q.best ? Math.max(s.done[q.key] || 0, amount) : (s.done[q.key] || 0) + amount;
   }
-  safeSet(QUEST_KEY, JSON.stringify(s));
+  safeSet(QUEST_KEY, JSON.stringify(s)); scheduleSync();
   renderQuests();
 }
 function renderQuests() {
@@ -467,7 +467,7 @@ function renderQuests() {
       const now = questState();
       if (now.claimed.includes(q.key) || (now.done[q.key] || 0) < q.goal) return;
       now.claimed.push(q.key);
-      safeSet(QUEST_KEY, JSON.stringify(now));
+      safeSet(QUEST_KEY, JSON.stringify(now)); scheduleSync();
       player.tickets += q.tickets;
       player.earned += q.tickets;
       savePlayer();
@@ -483,3 +483,56 @@ function renderQuests() {
 
 paintGameLevel();
 renderQuests();
+
+/* ----- Game records travel with your account -----
+   Best Blitz scores, highest Tower floors, how you're doing on each set (for "Adapts to you"),
+   bosses beaten, today's quests, the match-report history and the difficulty you picked.
+   localData/mergeData/applyData in app.js call these. Merging keeps the better of the two
+   sides, so syncing never loses a record or undoes a claimed quest. */
+const GAME_PREFIX = { blitz: "cram-blitz:", tower: "cram-tower:", skill: "cram-skill:" };
+function gameData() {
+  const out = { blitz: {}, tower: {}, skill: {}, wins: bossWins(), quests: questState(), history: gameHistory(), level: safeGet("cram-game-level") || "" };
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      for (const [name, prefix] of Object.entries(GAME_PREFIX)) if (k.startsWith(prefix)) out[name][k.slice(prefix.length)] = Number(localStorage.getItem(k)) || 0;
+    }
+  } catch { /* storage blocked */ }
+  return out;
+}
+function mergeGames(local = {}, cloud = {}) {
+  const most = (a = {}, b = {}) => { const o = { ...b }; for (const [k, v] of Object.entries(a)) o[k] = Math.max(o[k] || 0, v || 0); return o; };
+  const wins = { ...(cloud.wins || {}) };
+  for (const [t, w] of Object.entries(local.wins || {})) {
+    const c = wins[t];
+    wins[t] = !c ? w : { n: Math.max(c.n || 0, w.n || 0), rank: RANKS.indexOf(w.rank) > RANKS.indexOf(c.rank) ? w.rank : c.rank };
+  }
+  // Quests: only today's count. On the same day, the further progress and every claim on either side.
+  const today = questDay();
+  const lq = local.quests?.day === today ? local.quests : null, cq = cloud.quests?.day === today ? cloud.quests : null;
+  const quests = !lq || !cq ? lq || cq || null : {
+    day: today,
+    done: most(lq.done, cq.done),
+    claimed: [...new Set([...(lq.claimed || []), ...(cq.claimed || [])])],
+    bosses: [...new Set([...(lq.bosses || []), ...(cq.bosses || [])])],
+  };
+  const seen = new Set();
+  const history = [...(local.history || []), ...(cloud.history || [])]
+    .filter((g) => g && g.when && !seen.has(`${g.game}:${g.when}`) && seen.add(`${g.game}:${g.when}`))
+    .sort((a, b) => b.when - a.when).slice(0, 40);
+  return {
+    blitz: most(local.blitz, cloud.blitz), tower: most(local.tower, cloud.tower),
+    skill: { ...(cloud.skill || {}), ...(local.skill || {}) }, // how you're doing right now: this device's view is the latest
+    wins, quests, history, level: local.level || cloud.level || "",
+  };
+}
+function applyGames(g) {
+  if (!g) return;
+  for (const [name, prefix] of Object.entries(GAME_PREFIX)) for (const [title, v] of Object.entries(g[name] || {})) safeSet(prefix + title, String(v));
+  safeSet(WINS_KEY, JSON.stringify(g.wins || {}));
+  if (g.quests) safeSet(QUEST_KEY, JSON.stringify(g.quests));
+  safeSet(STATS_KEY, JSON.stringify(g.history || []));
+  if (g.level) safeSet("cram-game-level", g.level);
+  paintGameLevel();
+  renderQuests();
+}

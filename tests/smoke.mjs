@@ -1036,6 +1036,19 @@ await step("daily quests: three a day, one of them study, progress from real ans
   check(moved, "answers in a game should move a quest forward");
 });
 
+await step("game records from two devices merge without losing a record or a claimed quest", async () => {
+  const m = await p.evaluate(() => {
+    const day = questDay(), k = todaysQuests()[1].key;
+    const a = { blitz: { S: 900, T: 100 }, tower: { S: 4 }, skill: { S: 2 }, wins: { yeti: { n: 1, rank: "B" } }, quests: { day, done: { [k]: 3 }, claimed: ["x"], bosses: [] }, history: [{ game: "quiz", avg: 1, when: 2 }], level: "" };
+    const b = { blitz: { S: 700, U: 50 }, tower: { S: 9 }, skill: { S: 0.5 }, wins: { yeti: { n: 3, rank: "S" }, bat: { n: 1, rank: "A" } }, quests: { day, done: { [k]: 5 }, claimed: ["y"], bosses: [] }, history: [{ game: "quiz", avg: 1, when: 2 }, { game: "boss", avg: 3, when: 1 }], level: "medium" };
+    const old = { quests: { day: "2000-01-01", done: { [k]: 99 }, claimed: [], bosses: [] } };
+    return { m: mergeGames(a, b), stale: mergeGames({}, old).quests, k };
+  });
+  const g = m.m;
+  check(g.blitz.S === 900 && g.blitz.T === 100 && g.blitz.U === 50 && g.tower.S === 9 && g.skill.S === 2 && g.wins.yeti.n === 3 && g.wins.yeti.rank === "S" && g.wins.bat && g.quests.done[m.k] === 5 && g.quests.claimed.length === 2 && g.history.length === 2 && g.level === "medium", `merge: ${JSON.stringify(g)}`);
+  check(m.stale === null, "an old day's quests shouldn't come back");
+});
+
 await step("a big monitor: the same layout, larger, instead of a narrow column", async () => {
   const big = await newPage(1920);
   await big.setViewportSize({ width: 1920, height: 1080 });
