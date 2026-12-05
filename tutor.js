@@ -413,18 +413,33 @@ class Board {
     this._register(id, g, pg);
   }
   async _graph(g, r, a) {
-    const series = (Array.isArray(a.series) ? a.series : []).filter((s) => Array.isArray(s?.points) && s.points.length).slice(0, 5);
+    // A series is either a formula ("x^3 - 2x"), which is computed exactly here, or a list of points.
+    const fx0 = num(a.x_min, -10), fx1 = Number.isFinite(+a.x_max) && +a.x_max > fx0 ? +a.x_max : fx0 + 20;
+    const series = (Array.isArray(a.series) ? a.series : []).map((s) => {
+      if (s && typeof s.expression === "string" && s.expression.trim()) {
+        try { const plot = window.tutorArt.plotExpression(s.expression, fx0, fx1); if (plot.runs.length) return { ...s, plot, points: plot.runs.flat() }; } catch (e) { console.warn("[board] formula", s.expression, e.message); }
+      }
+      return s;
+    }).filter((s) => Array.isArray(s?.points) && s.points.length).slice(0, 5);
     const pts = series.flatMap((s) => s.points).filter((p) => Number.isFinite(+p?.x) && Number.isFinite(+p?.y));
     if (!pts.length) return;
-    const xs = pts.map((p) => +p.x), ys = pts.map((p) => +p.y);
-    let x0 = Math.min(0, ...xs), x1 = Math.max(...xs), y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
+    const formulas = series.filter((s) => s.plot);
+    const xs = pts.map((p) => +p.x), ys = formulas.length ? [...formulas.flatMap((s) => [s.plot.lo, s.plot.hi]), ...series.filter((s) => !s.plot).flatMap((s) => s.points.map((p) => +p.y))] : pts.map((p) => +p.y);
+    let x0 = formulas.length ? fx0 : Math.min(0, ...xs), x1 = formulas.length ? fx1 : Math.max(...xs), y0 = Math.min(0, ...ys), y1 = Math.max(0, ...ys);
+    if (Number.isFinite(+a.y_min) && Number.isFinite(+a.y_max) && +a.y_max > +a.y_min) { y0 = +a.y_min; y1 = +a.y_max; }
     if (x1 === x0) x1 = x0 + 1;
     if (y1 === y0) y1 = y0 + 1;
-    const pad = (y1 - y0) * 0.1; y1 += pad; if (y0 < 0) y0 -= pad;
+    const fixedY = Number.isFinite(+a.y_min) && Number.isFinite(+a.y_max);
+    const pad = fixedY ? 0 : (y1 - y0) * 0.1; y1 += pad; if (y0 < 0) y0 -= pad;
     const L = r.x + 64, R = r.x + r.w - 90, T = r.y + 34, B = r.y + r.h - 68;
     const X = (x) => L + ((x - x0) / (x1 - x0)) * (R - L);
     const Y = (y) => B - ((y - y0) / (y1 - y0)) * (B - T);
     const ax = X(Math.max(x0, Math.min(x1, 0))), ay = Y(Math.max(y0, Math.min(y1, 0)));
+    // Graph paper behind a formula, so values can be read off it.
+    if (formulas.length) {
+      const grid = svgEl("path", { d: [...niceTicks(x0, x1, 10).map((t) => `M${X(t)} ${T}V${B}`), ...niceTicks(y0, y1, 8).map((t) => `M${L} ${Y(t)}H${R}`)].join(""), stroke: col("blue"), "stroke-width": 1, fill: "none" }, g);
+      grid.style.opacity = 0.16;
+    }
     await this._stroke(g, arrowD(ax, B + 6, ax, T - 18), { w: 2.5, ms: 350 });
     await this._stroke(g, arrowD(L - 6, ay, R + 40, ay), { w: 2.5, ms: 400 });
     for (const t of niceTicks(x0, x1)) if (Math.abs(X(t) - ax) > 4) {
@@ -442,9 +457,31 @@ class Board {
       const c = COLORS[s.color] ? s.color : SERIES[i % SERIES.length];
       const line = s.points.filter((p) => Number.isFinite(+p?.x) && Number.isFinite(+p?.y)).map((p) => ({ x: +p.x, y: +p.y }));
       if (!line.length) continue;
+      if (s.plot) {
+        // Each unbroken piece of the curve is its own stroke, cut off at the edge of the paper.
+        const clipId = `gclip${(this.clipN = (this.clipN || 0) + 1)}`;
+        svgEl("rect", { x: L, y: T - 14, width: R - L, height: B - T + 20 }, svgEl("clipPath", { id: clipId }, this.defs));
+        const cg = svgEl("g", { "clip-path": `url(#${clipId})` }, g);
+        const span = y1 - y0;
+        for (const run of s.plot.runs) {
+          const d = run.map((p, j) => `${j ? "L" : "M"}${X(p.x).toFixed(1)} ${Y(Math.max(y0 - span, Math.min(y1 + span, p.y))).toFixed(1)}`).join("");
+          await this._stroke(cg, d, { c, w: 4, ms: Math.max(350, 1300 / s.plot.runs.length) });
+        }
+        if (s.label || series.length > 1) {
+          const vis = line.filter((p) => p.y <= y1 && p.y >= y0);
+          const at = vis[Math.floor(vis.length * 0.82)] || line[line.length - 1];
+          await this._text(g, plainMath(s.label || s.expression), Math.min(X(at.x) + 8, R - 40), Math.max(T + 20, Y(at.y) - 12), { s: 23, c });
+        }
+        continue;
+      }
       await this._stroke(g, line.map((p, j) => `${j ? "L" : "M"}${X(p.x)} ${Y(p.y)}`).join(" "), { c, w: 4, ms: 1200 });
       const last = line[line.length - 1];
       if (s.label && series.length > 1) await this._text(g, plainMath(s.label), Math.min(X(last.x) + 10, R + 10), Y(last.y) - 10, { s: 23, c });
+    }
+    for (const as of (Array.isArray(a.asymptotes) ? a.asymptotes : []).slice(0, 6)) {
+      const vx = Number.isFinite(+as?.x) && +as.x >= x0 && +as.x <= x1, hy = Number.isFinite(+as?.y) && +as.y >= y0 && +as.y <= y1;
+      if (vx) { await this._stroke(g, `M${X(+as.x)} ${B}V${T}`, { c: "red", w: 2.5, dash: "10 8" }); await this._text(g, `x = ${fmt(+as.x)}`, X(+as.x) + 8, T + 18, { s: 21, c: "red" }); }
+      else if (hy) { await this._stroke(g, `M${L} ${Y(+as.y)}H${R}`, { c: "red", w: 2.5, dash: "10 8" }); await this._text(g, `y = ${fmt(+as.y)}`, R - 70, Y(+as.y) - 8, { s: 21, c: "red" }); }
     }
     for (const an of (Array.isArray(a.annotations) ? a.annotations : []).slice(0, 6)) {
       if (!Number.isFinite(+an?.x) || !Number.isFinite(+an?.y)) continue;
@@ -575,13 +612,17 @@ class Board {
       const c = COLORS[e.color] ? e.color : "black";
       const sh = e.shape;
       const label = plainMath(e.text || "");
-      if (sh === "box") {
+      if (sh === "picture") {
+        await this._picture(g, e.name, X(e.x), Y(e.y), (num(e.w, 22) * Math.min(r.w, r.h * 1.4)) / 100, label, c);
+      } else if (sh === "box") {
         const w = (num(e.w, 20) * r.w) / 100, h = (num(e.h, 15) * r.h) / 100;
+        if (e.fill) await this._fill(g, "rect", { x: X(e.x), y: Y(e.y), width: w, height: h, rx: 8, fill: col(c) }, 0.2);
         await this._stroke(g, rectD(X(e.x), Y(e.y), w, h), { c, w: 3, ms: 450 });
         if (label) await this._text(g, label, X(e.x) + w / 2, Y(e.y) + h / 2 + 9, { s: 25, anchor: "middle", c });
       } else if (sh === "circle" || sh === "ellipse") {
         const rx = sh === "circle" ? num(e.r, 8) * S : (num(e.w, 20) * r.w) / 200;
         const ry = sh === "circle" ? num(e.r, 8) * S : (num(e.h, 12) * r.h) / 200;
+        if (e.fill) await this._fill(g, "ellipse", { cx: X(e.x), cy: Y(e.y), rx, ry, fill: col(c) }, 0.2);
         await this._stroke(g, ellD(X(e.x), Y(e.y), rx, ry), { c, w: 3, ms: 450 });
         if (label) await this._text(g, label, X(e.x), Y(e.y) + 9, { s: 25, anchor: "middle", c });
       } else if (sh === "arrow" || sh === "dashed_arrow" || sh === "line") {
@@ -592,6 +633,31 @@ class Board {
         await this._text(g, label, X(e.x), Y(e.y), { s: e.size === "large" ? 33 : 25, c, bold: e.size === "large" });
       }
     }
+  }
+  // An illustration from the drawing kit, centred on (cx, cy): the outline is inked first, then
+  // the colour comes in, and its label is written underneath.
+  async _picture(g, name, cx, cy, size, label, c = "black") {
+    const layers = window.tutorArt?.picture(name);
+    if (!layers) { // not in the kit: a labelled circle, so the diagram still reads
+      await this._stroke(g, ellD(cx, cy, size / 2, size / 2), { c, w: 3 });
+      if (label || name) await this._text(g, label || String(name), cx, cy + 8, { s: 24, anchor: "middle", c });
+      return;
+    }
+    const k = size / 100;
+    const pic = svgEl("g", { transform: `translate(${(cx - size / 2).toFixed(1)} ${(cy - size / 2).toFixed(1)}) scale(${k.toFixed(4)})`, class: "board-picture" }, g);
+    const fills = [];
+    for (const [fill, d] of layers) {
+      const line = fill === window.tutorArt.INK;
+      const node = svgEl("path", { d, fill: line ? "none" : fill, stroke: line ? col("black") : "#1b1740", "stroke-width": (line ? 2.6 : 2.2), "stroke-linejoin": "round", "stroke-linecap": "round", "vector-effect": "non-scaling-stroke" }, pic);
+      const len = node.getTotalLength() || 1;
+      node.style.strokeDasharray = len;
+      node.style.strokeDashoffset = len;
+      if (!line) { node.style.fillOpacity = 0; fills.push(node); }
+      await this._tween(Math.min(420, 120 + len * 1.6), (t) => { node.style.strokeDashoffset = len * (1 - ease(t)); });
+      node.style.strokeDasharray = "none";
+    }
+    await this._tween(320, (t) => { for (const n of fills) n.style.fillOpacity = t; });
+    if (label) await this._text(g, label, cx, cy + size / 2 + 26, { s: 24, anchor: "middle", c, bold: true });
   }
   async _highlight(a) {
     const it = this.items[a.target_id] || this.items[this.lastId];
@@ -1176,6 +1242,21 @@ function runTool(name, args) {
   }
 }
 
+// The sentence the tutor is saying, shown along the bottom of the board so it's easy to follow.
+let captionTimer = 0;
+function caption(said) {
+  const box = $("tutor-caption");
+  if (!box) return;
+  clearTimeout(captionTimer);
+  if (!said) { captionTimer = setTimeout(() => { box.hidden = true; }, 2600); return; }
+  // The current sentence (and the one before, when it's short), not the whole speech.
+  const parts = String(said).trim().split(/(?<=[.!?])\s+/);
+  let line = parts.pop() || "";
+  if (line.length < 40 && parts.length) line = `${parts.pop()} ${line}`;
+  box.textContent = line.length > 150 ? `…${line.slice(-150)}` : line;
+  box.hidden = !line;
+}
+
 // ----- the session -----
 function wire(t) {
   t.addEventListener("student-text", (e) => {
@@ -1194,6 +1275,7 @@ function wire(t) {
     hideThinking();
     if (!state.tutorMsg) state.tutorMsg = addMsg("tutor");
     state.tutorMsg.body.textContent += e.detail;
+    caption(state.tutorMsg.body.textContent);
     remember(e.detail);
     state.awaiting = false;
     scrollChat();
@@ -1211,6 +1293,7 @@ function wire(t) {
     endTutorMsg();
   });
   t.addEventListener("turn-complete", () => {
+    caption("");
     const said = endTutorMsg();
     hideThinking();
     state.reconnects = 0; // a finished turn proves the connection is healthy

@@ -4403,8 +4403,9 @@ const bossFam = (type) => BOSS_TYPES[type]?.fam || type;
 const bossDef = (type = boss.type) => BOSS_TYPES[type] || BOSS_TYPES.exam;
 
 function pickBoss(avoid) {
-  const types = Object.keys(BOSS_TYPES).filter((t) => t !== avoid);
-  return types[Math.floor(Math.random() * types.length)];
+  // Only bosses your level has opened (bosses.js); the first four are always open.
+  const types = Object.keys(BOSS_TYPES).filter((t) => t !== avoid && (typeof bossOpen !== "function" || bossOpen(t)));
+  return types[Math.floor(Math.random() * types.length)] || "exam";
 }
 function bossKey(type = boss.type || "exam") {
   return type === "exam" ? "cram-boss:" + state.set.title : `cram-boss:${state.set.title}:${type}`;
@@ -4471,6 +4472,25 @@ function el(tag, className, text) {
   if (text !== undefined) node.textContent = text;
   return node;
 }
+// "Back to Bosses". Mid-fight it asks first, with the question's timer held while it does;
+// leaving only ends this fight, and never touches wins or best times.
+document.addEventListener("click", (e) => {
+  if (!e.target.closest?.("#boss-back")) return;
+  fx.play("flip");
+  if (!boss.active || boss.answered === 0) return renderBossRoster();
+  const held = performance.now(), wasLocked = boss.locked;
+  boss.locked = true;
+  boss.paused = true;
+  const resume = () => {
+    if (!boss.active) return;
+    const gap = performance.now() - held;
+    boss.qStart += gap; boss.clockLast = performance.now();
+    boss.locked = wasLocked; boss.paused = false;
+  };
+  const d = $("session-ask");
+  d.addEventListener("close", function once() { d.removeEventListener("close", once); if (boss.active) resume(); });
+  askSession({ title: "Leave this fight?", text: "This fight will end and its progress is lost. Bosses you've already beaten and your best times stay as they are.", yes: "Leave the fight", no: "Keep fighting", onYes: () => renderBossRoster() });
+});
 function stopBoss() {
   cancelAnimationFrame(boss.raf);
   cancelAnimationFrame(boss.clockRaf);
@@ -4495,12 +4515,15 @@ const ATTACK_ICONS = {
 function renderBossIntro(type) {
   stopBoss();
   boss.next = type || boss.next || pickBoss(safeGet("cram-last-boss"));
+  // A boss above your level can't be opened: show the roster, which says what it needs.
+  if (typeof bossOpen === "function" && !bossOpen(boss.next)) { boss.next = type ? null : pickBoss(); if (type) return renderBossRoster(); }
   const t = BOSS_TYPES[boss.next], flavor = BOSS_FLAVOR[boss.next];
   const body = $("boss-body");
   const best = Number(safeGet(bossKey(boss.next)));
   // A versus card set in the boss's own arena, then how to beat it.
   body.innerHTML = `
     <div class="boss-intro boss-${boss.next} fam-${bossFam(boss.next)}" data-phase="1">
+      <div class="boss-nav"><button class="back-bosses" type="button" id="boss-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back to Bosses</button></div>
       <div class="battle intro-battle">
         ${sceneMarkup(boss.next)}
         <p class="place-tag"></p>
@@ -4516,7 +4539,7 @@ function renderBossIntro(type) {
           <h3 class="boss-title"></h3>
           <p class="boss-tagline"></p>
           <p class="boss-record">${best ? `Your best: <strong>${best.toFixed(1)} s</strong>` : "Not beaten yet on this set"}</p>
-          <p class="boss-level">Difficulty: <strong>${gameTuning().label}</strong>${gameLevelPick() === "auto" ? " (adapts to you)" : ""}</p>
+          <p class="boss-level">${typeof bossNeeds === "function" ? `Level ${bossNeeds(boss.next)} boss · ` : ""}Difficulty: <strong>${gameTuning().label}</strong>${gameLevelPick() === "auto" ? " (adapts to you)" : ""}</p>
           ${t.typedOnly && new Set(gameQuestions().filter((q) => q.typed).map((q) => q.prompt)).size < 4 ? '<p class="boss-level">This set doesn\'t have enough short answers to type, so this fight uses its usual questions.</p>' : ""}
           <p class="muted small boss-source">Questions from ${state.set.title.length > 40 ? "this set" : "<span class='set-ref'></span>"}</p>
         </div>
@@ -4550,6 +4573,7 @@ function renderBossIntro(type) {
 }
 
 function startBoss(type = boss.next || "exam") {
+  if (typeof bossOpen === "function" && !bossOpen(type)) return renderBossRoster();
   const pool = bossQuestions(type);
   const body = $("boss-body");
   const def = bossDef(type), fam = bossFam(type);
@@ -4588,6 +4612,7 @@ function startBoss(type = boss.next || "exam") {
   const timer = `<div class="timer${clock ? " clock-timer" : ""}${def.noTimer ? " no-timer" : ""}" id="timer"><span id="timer-fill"></span>${clock ? '<b id="clock-text"></b>' : ""}</div>`;
   body.innerHTML = `
     <div class="arena boss-${type} fam-${fam}" id="arena" data-phase="1" data-level="${tune.label.toLowerCase()}">
+      <div class="boss-nav"><button class="back-bosses" type="button" id="boss-back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back to Bosses</button></div>
       <div class="battle" id="battle">
         ${sceneMarkup(type)}
         <div class="bhud">
@@ -5018,6 +5043,7 @@ function nextBossQuestion() {
   const fill = $("timer-fill");
   const timer = $("timer");
   const tick = (now) => {
+    if (boss.paused) { boss.raf = requestAnimationFrame(tick); return; } // held while "Leave this fight?" is open
     const left = 1 - (now - boss.qStart) / boss.limit;
     fill.style.width = `${Math.max(0, left) * 100}%`;
     timer.classList.toggle("low", left < 0.3);

@@ -75,6 +75,8 @@ const I = (description) => ({ type: "INTEGER", description });
 const COLOR = S("Marker colour.", { enum: ["black", "blue", "red", "green", "orange", "purple"] });
 const SIZE = S('"large" uses the whole right side of the board. Default normal.', { enum: ["normal", "large"] });
 const TITLE = S("Short label written above the diagram.");
+// Illustrations the board can draw (tutor-art.js on the client holds the artwork).
+const PICTURES = ["sun", "earth", "moon", "cloud", "raindrop", "flame", "mountain", "tree", "plant", "leaf", "flower", "animal_cell", "plant_cell", "bacteria", "virus", "neuron", "brain", "heart", "lungs", "eye", "dna", "atom", "water_molecule", "beaker", "flask", "test_tube", "thermometer", "battery", "bulb", "magnet", "spring", "pulley", "ramp", "ball", "weight", "car", "rocket", "person", "book", "clock", "coin", "house", "factory", "globe_grid", "wave", "right_triangle", "unit_circle", "scale", "magnifier", "lightning", "star", "check", "cross", "money", "crown", "scroll"];
 const obj = (properties, required = []) => ({ type: "OBJECT", properties, ...(required.length ? { required } : {}) });
 const arr = (items, description) => ({ type: "ARRAY", items, description });
 
@@ -111,10 +113,13 @@ export const DECLARATIONS = [
   { name: "write_math", description: "Write an equation on the board, typeset from LaTeX. Use for any formula, unit or worked line of maths.", parameters: obj({ latex: S("LaTeX without $ delimiters, e.g. \\varepsilon = -N\\frac{\\Delta\\Phi}{\\Delta t}"), caption: S("Optional short note under it."), color: COLOR }, ["latex"]) },
   {
     name: "draw_graph",
-    description: "Plot one or more data series on axes. Use for anything that changes with something else (motion, fields, energy, rates). Choose points that show the shape clearly (5–20 points).",
+    description: "Plot on axes. For any function, give its formula in `expression` and the app computes the exact curve on graph paper (never estimate points for a function yourself). Use `points` only for measured data. Add asymptotes as dashed lines and label key points (intercepts, turning points, holes) with annotations.",
     parameters: obj({
       title: TITLE, x_label: S("Horizontal axis label with units."), y_label: S("Vertical axis label with units."), size: SIZE,
-      series: arr(obj({ label: S("Name shown at the end of the line."), color: COLOR, points: arr(obj({ x: N("x value"), y: N("y value") }, ["x", "y"]), "Points in order.") }, ["points"]), "Lines to draw."),
+      x_min: N("Left edge of the x-axis when plotting a formula. Default -10."), x_max: N("Right edge of the x-axis. Default 10."),
+      y_min: N("Optional bottom of the y-axis."), y_max: N("Optional top of the y-axis."),
+      series: arr(obj({ label: S("Name shown beside the line, e.g. f(x)."), color: COLOR, expression: S("A formula in x, written plainly: x^3 - 2x, 1/(x-2), 2sin(3x)+1, log_2(x), e^(-x), sqrt(x+1), |x-4|. Radians for trig; pi and e are understood."), points: arr(obj({ x: N("x value"), y: N("y value") }, ["x", "y"]), "Measured data points in order, when there is no formula.") }), "Lines to draw. Each needs an expression or points."),
+      asymptotes: arr(obj({ x: N("Vertical asymptote at this x."), y: N("Horizontal asymptote at this y.") }), "Optional dashed asymptote lines."),
       annotations: arr(obj({ x: N("x"), y: N("y"), text: S("Short note.") }, ["x", "y", "text"]), "Optional labelled points."),
     }, ["series"]),
   },
@@ -128,12 +133,14 @@ export const DECLARATIONS = [
     parameters: obj({
       title: TITLE, size: SIZE,
       elements: arr(obj({
-        shape: S("Element type.", { enum: ["box", "circle", "ellipse", "arrow", "dashed_arrow", "line", "text"] }),
-        x: N("x (0–100), top-left for box, centre for circle/ellipse, start for arrows/lines, baseline start for text"),
+        shape: S("Element type. \"picture\" places a ready-made colour illustration.", { enum: ["picture", "box", "circle", "ellipse", "arrow", "dashed_arrow", "line", "text"] }),
+        name: S("For a picture: which illustration.", { enum: PICTURES }),
+        fill: { type: "BOOLEAN", description: "Tint a box, circle or ellipse with its colour." },
+        x: N("x (0–100), top-left for box, centre for picture/circle/ellipse, start for arrows/lines, baseline start for text"),
         y: N("y (0–100)"),
-        w: N("Width for box/ellipse (0–100)"), h: N("Height for box/ellipse (0–100)"), r: N("Radius for circle (0–100 of the smaller side)"),
+        w: N("Width for box/ellipse (0–100); size of a picture (about 18–35)"), h: N("Height for box/ellipse (0–100)"), r: N("Radius for circle (0–100 of the smaller side)"),
         x2: N("End x for arrow/line"), y2: N("End y for arrow/line"),
-        text: S("Label inside the shape, beside the arrow, or the text itself."),
+        text: S("Label inside the shape, under the picture, beside the arrow, or the text itself."),
         size: S("Text size for text elements.", { enum: ["normal", "large"] }),
         color: COLOR,
       }, ["shape", "x", "y"]), "Elements, drawn in order."),
@@ -200,6 +207,9 @@ You are ${tutorName}, the one-to-one tutor inside Cram Arcade, a study app for s
 - Start a new page (new_page) when the topic changes. Write a short heading, then short notes. Never write paragraphs.
 - Use write_math for any formula and for each line of worked maths.
 - Draw a diagram whenever the idea is spatial, changes over time, or involves forces, fields, circuits, cycles, structures or graphs. For this student, also follow their visual preference below.
+- Make drawings worth looking at. In draw_sketch, build the scene from "picture" elements (real colour illustrations: a neuron, a cell, an atom, the sun, a car, a person...) joined by labelled arrows, and tint boxes and circles with fill. A lesson about caffeine shows a brain and a coffee-coloured beaker with an arrow between them, not three empty boxes.
+- For any function or equation, plot it with draw_graph using its formula in "expression". The app computes it exactly, so the graph is always right. Add asymptotes and label intercepts and turning points.
+- Keep the board easy to follow: one idea per page, a heading, then at most five short lines beside one or two drawings. Say what you're about to draw, draw it, then talk about it.
 - Use highlight to point at things you've already drawn while you refer back to them.
 - Mark misconceptions with the "warning" style and the correct idea with the "check" style.
 

@@ -849,6 +849,25 @@ await step("hard quiz: typed answers, small typos forgiven, and the level adapts
   await p.evaluate(() => localStorage.setItem("cram-game-level", "easy"));
 });
 
+await step("boss levels: the first four are open, the rest open as your level rises, and a beaten boss stays open", async () => {
+  await p.evaluate(() => { goStudy("boss"); });
+  const keep = await p.evaluate(() => ({ earned: player.earned, wins: localStorage.getItem("cram-boss-wins") }));
+  await p.evaluate(() => { player.earned = 0; localStorage.removeItem("cram-boss-wins"); renderBossRoster(); });
+  const l1 = await p.evaluate(() => ({ open: Object.keys(BOSS_TYPES).filter(bossOpen), locked: document.querySelectorAll(".roster-card.is-locked").length, note: document.querySelector(".roster-level").textContent, picks: new Set(Array.from({ length: 60 }, () => pickBoss())).size }));
+  check(l1.open.join() === "exam,clock,shield,hydra" && l1.locked === 8 && l1.note.includes("level 1") && l1.note.includes("opens at level 2: 100 more tickets") && l1.picks <= 4, `level 1: ${JSON.stringify(l1)}`);
+  await p.evaluate(() => document.querySelector('.roster-card[data-boss="yeti"]').click());
+  check(await p.isVisible(".roster-grid") && !(await p.$("#boss-start")), "a locked boss shouldn't open");
+  check(await p.evaluate(() => { renderBossIntro("yeti"); startBoss("yeti"); return !boss.active && Boolean(document.querySelector(".roster-grid")); }), "a locked boss can't be started any other way either");
+  await p.evaluate(() => { player.earned = 300; renderBossRoster(); }); // level 3
+  const l3 = await p.evaluate(() => ({ open: Object.keys(BOSS_TYPES).filter(bossOpen).length, badge: document.querySelector('.roster-card[data-boss="bee"] .roster-badge').textContent }));
+  check(l3.open === 8 && l3.badge === "Opens at level 4", `level 3: ${JSON.stringify(l3)}`);
+  await p.click('.roster-card[data-boss="dragon"]');
+  check((await p.textContent(".boss-level")).includes("Level 3 boss"), "an open boss's briefing should say its level");
+  await p.evaluate(() => { noteBossWin("yeti", "B"); player.earned = 0; });
+  check(await p.evaluate(() => bossOpen("yeti") && !bossOpen("bee")), "a boss you've beaten stays open");
+  await p.evaluate((k) => { player.earned = Math.max(k.earned, 5000); if (k.wins) localStorage.setItem("cram-boss-wins", k.wins); else localStorage.removeItem("cram-boss-wins"); }, keep);
+});
+
 await step("twelve bosses: each new one fights by its own rule and can be beaten", async () => {
   const roster = await p.evaluate(() => Object.keys(BOSS_TYPES).map((t) => ({ t, art: Boolean(BOSS_ART[t]) || t === "hydra", scene: Boolean(BOSS_SCENES[t]), lines: Boolean(BOSS_FLAVOR[t]?.intro), rules: BOSS_TYPES[t].rules.length, vars: 0 })));
   check(roster.length === 12 && roster.every((b) => b.art && b.scene && b.lines && b.rules >= 3), `every boss needs art, an arena, lines and rules: ${JSON.stringify(roster.filter((b) => !(b.art && b.scene && b.lines)))}`);
@@ -969,6 +988,58 @@ await step("game records from two devices merge without losing a record or a cla
   const g = m.m;
   check(g.blitz.S === 900 && g.blitz.T === 100 && g.blitz.U === 50 && g.tower.S === 9 && g.skill.S === 2 && g.wins.yeti.n === 3 && g.wins.yeti.rank === "S" && g.wins.bat && g.quests.done[m.k] === 5 && g.quests.claimed.length === 2 && g.history.length === 2 && g.level === "medium", `merge: ${JSON.stringify(g)}`);
   check(m.stale === null, "an old day's quests shouldn't come back");
+});
+
+await step("the Tower's world follows the game: you climb, blocks are added, lava rises with each slip", async () => {
+  await p.evaluate(() => { localStorage.setItem("cram-game-level", "easy"); goStudy("tower"); renderTowerIntro(); });
+  check(await p.isVisible("#tower-canvas") && await p.isVisible("#tower-start"), "the tower should be on screen before the climb starts");
+  await p.click("#tower-start");
+  await p.waitForTimeout(250);
+  const ans = (ok) => p.evaluate((ok) => { const q = tower.q, host = document.getElementById("tower-q"); if (q.typed) { host.querySelector("input").value = ok ? q.accept[0] : "zz"; host.querySelector("form").requestSubmit(); } else host.querySelectorAll(".option")[ok ? q.answer : (q.answer + 1) % 4].click(); }, ok);
+  const before = await p.evaluate(() => ({ lava: towerScene.state.lavaTo, built: towerScene.state.built, painted: (() => { const c = document.getElementById("tower-canvas"); const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; return new Set(Array.from({ length: 400 }, (_, i) => `${d[((i * 53) % (c.width * c.height)) * 4]},${d[((i * 53) % (c.width * c.height)) * 4 + 1]}`)).size; })() }));
+  check(before.painted > 6, `the scene should be drawn (${before.painted} colours sampled)`);
+  await ans(true);
+  const up = await p.evaluate(() => ({ floor: towerScene.state.floor, built: towerScene.state.built, lava: towerScene.state.lavaTo, tag: document.getElementById("tower-tag").textContent }));
+  check(up.floor === 1 && up.built === before.built + 1 && up.lava > before.lava && up.tag.startsWith("Floor 1"), `a right answer should add a block and take you up: ${JSON.stringify(up)}`);
+  await p.waitForFunction(() => tower.answered === 1 && !document.querySelector("#tower-q .option:disabled, #tower-q input:disabled"));
+  await ans(false);
+  const slipped = await p.evaluate(() => ({ floor: towerScene.state.floor, slips: towerScene.state.slips, lava: towerScene.state.lavaTo }));
+  check(slipped.floor === 1 && slipped.slips === 2 && slipped.lava > up.lava, `a slip should bring the lava closer without moving you: ${JSON.stringify(slipped)}`);
+  await p.evaluate(() => renderTowerIntro());
+});
+
+await step("boss battle: Back to Bosses from the briefing, and from a fight only after asking", async () => {
+  await p.evaluate(() => { goStudy("boss"); renderBossIntro("yeti"); });
+  await p.click("#boss-back");
+  check(await p.isVisible(".roster-grid"), "Back to Bosses should open the roster from a briefing");
+  const wins = await p.evaluate(() => JSON.stringify(bossWins()));
+  await p.evaluate(() => { renderBossIntro("yeti"); startBoss("yeti"); bossAnswer(rightResponse(boss.q)); });
+  await p.waitForFunction(() => !boss.locked);
+  await p.click("#boss-back");
+  check(await p.isVisible("#session-ask[open]") && (await p.textContent("#session-ask-title")) === "Leave this fight?" && await p.evaluate(() => boss.active && boss.paused), "leaving a fight should ask first and hold the fight");
+  await p.click("#session-ask-no");
+  await p.waitForFunction(() => boss.active && !boss.paused && !boss.locked, null, { timeout: 3000 }).catch(() => check(false, "Keep fighting should carry on"));
+  await p.click("#boss-back");
+  await p.click("#session-ask-yes");
+  check(await p.isVisible(".roster-grid") && await p.evaluate((w) => !boss.active && JSON.stringify(bossWins()) === w, wins), "leaving should end the fight and keep past wins");
+});
+
+await step("the tutor's board: exact graphs from formulas, colour pictures, and a course to learn by chapter", async () => {
+  const maths = await p.evaluate(() => { const f = (e, x) => tutorArt.compile(e)(x); let bad = ""; try { tutorArt.compile("fetch(1)"); } catch (e) { bad = e.message; } const plot = tutorArt.plotExpression("1/(x-2)", -4, 8); return { a: f("x^3 - 2x", 2), b: f("2sin(3x)+1", 0), c: f("log_2(x)", 8), d: f("(2x+1)/(x-2)", 3), e: Math.round(f("sin^2(x)+cos^2(x)", 0.7) * 1e6), runs: plot.runs.length, bad, pics: tutorArt.pictureNames.length, has: Boolean(tutorArt.picture("neuron") && tutorArt.picture("cell")) }; });
+  check(maths.a === 4 && maths.b === 1 && maths.c === 3 && maths.d === 7 && maths.e === 1e6 && maths.runs === 2 && maths.bad && maths.pics >= 50 && maths.has, `drawing kit: ${JSON.stringify(maths)}`);
+  await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); goPage("learn"); window.tutor.board.speed = 50; window.tutor.tool("new_page", { title: "Rational functions" }); window.tutor.tool("draw_graph", { series: [{ expression: "1/(x-2)" }], x_min: -4, x_max: 8, asymptotes: [{ x: 2 }] }); window.tutor.tool("draw_sketch", { elements: [{ shape: "picture", name: "neuron", x: 30, y: 50, w: 30, text: "Neuron" }, { shape: "box", x: 60, y: 30, w: 20, h: 20, fill: true, color: "blue" }] }); });
+  await p.waitForFunction(() => document.getElementById("tutor-board").textContent.includes("Neuron") && document.querySelectorAll("#tutor-board .board-picture path").length >= 4, null, { timeout: 8000 });
+  const drawn = await p.evaluate(() => ({ text: document.getElementById("tutor-board").textContent, curves: document.querySelectorAll("#tutor-board g[clip-path] path").length }));
+  check(drawn.text.includes("x = 2") && drawn.text.includes("Neuron") && drawn.curves === 2, `board: ${JSON.stringify(drawn).slice(0, 200)}`);
+  // Courses
+  await p.evaluate(() => { document.getElementById("courses").open = true; });
+  const chapters = await p.$$eval("#courses-chapters .course-ch", (n) => n.map((x) => x.textContent));
+  check(chapters.length === 8 && chapters[2].includes("Rational Functions"), `chapters: ${chapters}`);
+  await p.click("#courses-chapters .course-ch >> nth=2");
+  await p.click('.course-sec[data-section="3.2"]');
+  const asked = await p.evaluate(() => ({ ask: document.getElementById("tutor-input")?.value || document.querySelector("#tutor-composer textarea, #tutor-composer input").value, title: document.getElementById("tutor-pending-title").textContent, material: window.tutor.state.pending?.material || "" }));
+  check(asked.ask.includes("3.2") && asked.title.includes("MHF4U 3.2") && asked.material.includes("Ontario") && asked.material.includes("asymptotes"), `course request: ${JSON.stringify(asked).slice(0, 260)}`);
+  await p.click("#tutor-pending-x");
 });
 
 await step("a big monitor: the same layout, larger, instead of a narrow column", async () => {

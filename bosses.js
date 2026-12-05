@@ -302,6 +302,15 @@ Object.assign(BOSS_FLAVOR, {
   yeti: { place: "The Frozen Summit", intro: "Think slow. Think cold.", taunts: ["Melted.", "Back to a snowflake.", "Brrr. Wrong."], phase2: "That snowball is getting big.", phase3: "Avalanche!", hurt: ["Cold!", "My fur!"] },
 });
 
+/* ----- Boss levels -----
+   The four original bosses are open to everyone. The others open as your level goes up
+   (your level comes from tickets earned, the same one shown beside your tickets). A boss
+   you've already beaten stays open whatever your level. */
+const BOSS_LEVELS = { exam: 1, clock: 1, shield: 1, hydra: 1, phantom: 2, sloth: 2, dragon: 3, bat: 3, bee: 4, thief: 4, bandit: 5, yeti: 6 };
+const playerLevel = () => levelFor(player.earned || 0);
+const bossNeeds = (type) => BOSS_LEVELS[type] || 1;
+const bossOpen = (type) => playerLevel() >= bossNeeds(type) || Boolean(bossWins()[type]);
+
 /* ----- Wins, and the roster screen ----- */
 const WINS_KEY = "cram-boss-wins";
 const bossWins = () => { try { return JSON.parse(safeGet(WINS_KEY) || "{}") || {}; } catch { return {}; } };
@@ -326,19 +335,36 @@ function renderBossRoster() {
   const body = $("boss-body");
   const wrap = el("div", "roster");
   const head = el("div", "roster-head");
-  head.append(el("h3", "roster-title", "Choose your boss"), el("p", "roster-count", `${beaten} of ${types.length} beaten`));
+  const L = playerLevel();
+  const nextLock = types.filter((t) => !bossOpen(t)).sort((a, b) => bossNeeds(a) - bossNeeds(b))[0];
+  const count = el("p", "roster-count", `${beaten} of ${types.length} beaten`);
+  const level = el("p", "roster-level");
+  level.append(el("strong", "", `You're level ${L}. `), document.createTextNode(nextLock ? `${BOSS_TYPES[nextLock].name()} opens at level ${bossNeeds(nextLock)}: ${Math.max(0, levelStart(bossNeeds(nextLock)) - (player.earned || 0))} more tickets.` : "Every boss is open."));
+  head.append(el("h3", "roster-title", "Choose your boss"), count, level);
   const grid = el("div", "roster-grid");
   for (const type of types) {
-    const card = el("button", `roster-card boss-${type}${wins[type] ? " is-beaten" : ""}`);
+    const open = bossOpen(type);
+    const card = el("button", `roster-card boss-${type}${wins[type] ? " is-beaten" : ""}${open ? "" : " is-locked"}`);
     card.type = "button";
     card.dataset.boss = type;
     const art = el("span", "roster-art");
     art.innerHTML = `<span class="boss-sprite idle">${bossArt(type, 3)}</span>`;
     const text = el("span", "roster-text");
     text.append(el("strong", "", BOSS_TYPES[type].name()), el("span", "roster-place", BOSS_FLAVOR[type].place), el("span", "roster-tag", BOSS_TYPES[type].tagline));
-    const badge = el("span", "roster-badge", wins[type] ? `Beaten · best rank ${wins[type].rank || "B"}` : "Not beaten yet");
-    card.append(art, text, badge);
-    card.addEventListener("click", () => { fx.play("flip"); renderBossIntro(type); });
+    const badge = el("span", "roster-badge", wins[type] ? `Beaten · best rank ${wins[type].rank || "B"}` : open ? "Not beaten yet" : `Opens at level ${bossNeeds(type)}`);
+    const lvl = el("span", "roster-lvl", `Lv ${bossNeeds(type)}`);
+    card.append(art, text, badge, lvl);
+    if (!open) {
+      card.setAttribute("aria-disabled", "true");
+      card.setAttribute("aria-label", `${BOSS_TYPES[type].name()}. Locked: opens at level ${bossNeeds(type)}. You are level ${L}.`);
+      const lock = el("span", "roster-lock");
+      lock.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+      art.append(lock);
+    }
+    card.addEventListener("click", () => {
+      if (!bossOpen(type)) { fx.play("bad"); replay(card, "shake", 400); level.classList.add("is-flash"); setTimeout(() => level.classList.remove("is-flash"), 900); return; }
+      fx.play("flip"); renderBossIntro(type);
+    });
     grid.append(card);
   }
   wrap.append(head, grid);

@@ -185,3 +185,16 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | The Tower | Done | No clock; a floor per right answer, harder as you climb, three slips, a slip back every fifth floor. |
 | Daily quests | Done | Three a day, the same for everyone that day: one is always real study (a practice session, lesson or mock exam), two are game goals. Progress only moves with answers; tickets are claimed once. |
 | Syncing the new records | Done | Best Blitz scores, Tower floors, how you are doing on each set, bosses beaten, today's quests, the match-report history and the chosen difficulty are saved to the account. Two devices merge by keeping the better record; a quest claimed on either stays claimed. Signing out clears them from the device. |
+
+## Tower world, boss levels, courses and a clearer tutor board
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| The Tower's world | Done | A pixel-art stone tower over a lava canyon, drawn on a canvas beside the question: a block drops onto the top for each right answer, you climb the ladder and the camera follows, the lava rises with each slip and reaches you on the third, windows light on floors you've cleared, landings carry banners, and your best floor is flagged. Rules, scoring and questions are unchanged. Reduced motion shows still frames. |
+| Back to Bosses | Done | On every briefing and fight. Mid-fight it asks first and holds the timer; leaving ends only that fight. |
+| Boss briefing and fight spacing | Done | Two columns with room around the rules, a larger Start button, and more room for the question and answers; one column on phones. |
+| Boss levels | Done | The four original bosses are open at level 1. The rest open at levels 2 to 6 (Phantom and Procrastinator 2, Dragon and All-Nighter 3, Spelling Bee and Time Thief 4, Bandit 5, Yeti 6), using the level you already earn from tickets. A boss already beaten stays open. Locked bosses show as silhouettes with the level they need. |
+| Learn by chapter | Done for MHF4U | Advanced Functions, 8 chapters and 42 sections, numbered to match the McGraw-Hill Ryerson book. The outline is in our own words (what to be able to do, and a common mistake); no textbook text is stored or shown. Picking a section hands the tutor that outline. Other courses: not added. |
+| Tutor graphs | Done | A function is plotted from its formula by the app (a small parser, no eval), so curves, asymptotes and intercepts are exact. |
+| Tutor pictures | Done | 56 colour illustrations the tutor can place and label (cells, a neuron, an atom, lab kit, circuits parts and more), inked then coloured in. Anything outside that set is still drawn from boxes, arrows and labels. |
+

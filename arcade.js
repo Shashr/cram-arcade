@@ -263,13 +263,18 @@ function renderTowerIntro() {
   const body = $("tower-body");
   if (!body) return;
   const best = Number(safeGet(towerKey())) || 0;
-  body.innerHTML = `<div class="run-intro run-tower">
-    <p class="eyebrow">The Tower</p>
-    <h3 class="run-title">How high can you climb?</h3>
-    <ul class="rules"><li>Every right answer takes you up <strong>one floor</strong>. There's no clock: think it through.</li><li>The questions get <strong>harder as you climb</strong>.</li><li>A wrong answer is a slip. <strong>Three slips</strong> and the climb is over. Every 5th floor is a landing that gives one slip back.</li></ul>
-    <p class="run-best">${best ? `Highest floor on this set: <strong>${best}</strong>` : "You haven't climbed this set yet"}</p>
-    <div class="card-controls"><button class="btn btn-primary btn-fight" id="tower-start" type="button">Start climbing</button></div>
+  body.innerHTML = `<div class="run run-tower tower-game" id="tower-run">
+    <div class="tower-world"><canvas class="tower-canvas" id="tower-canvas" role="img" aria-label="A stone tower rising out of a lava canyon"></canvas><p class="tower-world-tag">${best ? `Your best: floor ${best}` : "Floor 0"}</p></div>
+    <div class="tower-main tower-brief">
+      <p class="eyebrow">The Tower</p>
+      <h3 class="run-title">How high can you climb?</h3>
+      <ul class="rules"><li>Every right answer takes you up <strong>one floor</strong>. There's no clock: think it through.</li><li>The questions get <strong>harder as you climb</strong>.</li><li>A wrong answer is a slip, and the <strong>lava rises</strong>. Three slips and the climb is over. Every 5th floor is a landing that gives one slip back.</li></ul>
+      <p class="run-best">${best ? `Highest floor on this set: <strong>${best}</strong>` : "You haven't climbed this set yet"}</p>
+      <div class="card-controls"><button class="btn btn-primary btn-fight" id="tower-start" type="button">Start climbing</button></div>
+    </div>
   </div>`;
+  towerScene.mount($("tower-canvas"));
+  towerScene.set({ floor: 0, slips: TOWER.slips, maxSlips: TOWER.slips, best }, true);
   $("tower-start").addEventListener("click", startTower);
 }
 function startTower() {
@@ -277,8 +282,8 @@ function startTower() {
   const body = $("tower-body");
   if (pool.length < 4) { body.innerHTML = '<p class="muted">This set is too small for The Tower.</p>'; return; }
   Object.assign(tower, { active: true, range, pool, seen: new Set(), missed: new Map(), tally: newTally(), floor: 0, slips: TOWER.slips, right: 0, answered: 0, start: Date.now() });
-  body.innerHTML = `<div class="run run-tower" id="tower-run">
-    <div class="tower-side" aria-hidden="true"><div class="tower-shaft" id="tower-shaft"></div></div>
+  body.innerHTML = `<div class="run run-tower tower-game" id="tower-run">
+    <div class="tower-world"><canvas class="tower-canvas" id="tower-canvas" role="img" aria-label="You, climbing a stone tower above rising lava"></canvas><p class="tower-world-tag" id="tower-tag"></p></div>
     <div class="tower-main">
       <div class="run-hud"><div class="run-stat"><strong id="tower-floor">0</strong><span>Floor</span></div><div class="run-stat"><span class="hearts" id="tower-slips"></span><span>Slips left</span></div></div>
       <div class="run-q" id="tower-q"></div>
@@ -286,6 +291,8 @@ function startTower() {
       <div class="card-controls" id="tower-next"></div>
     </div>
   </div>`;
+  towerScene.mount($("tower-canvas"));
+  towerScene.set({ floor: 0, slips: TOWER.slips, maxSlips: TOWER.slips, best: Number(safeGet(towerKey())) || 0 }, true);
   paintTower();
   bringIntoView($("tower-run"));
   nextTower();
@@ -297,16 +304,10 @@ function paintTower() {
   const slips = $("tower-slips");
   slips.replaceChildren(...Array.from({ length: TOWER.slips }, (_, i) => { const h = el("span", `heart${i < tower.slips ? "" : " lost"}`); h.innerHTML = HEART_SVG; return h; }));
   slips.setAttribute("aria-label", `${tower.slips} slips left`);
-  // Seven floors of the shaft, with you on the one in the middle-low.
-  const shaft = $("tower-shaft");
-  const low = Math.max(0, tower.floor - 2);
-  shaft.replaceChildren(...Array.from({ length: 7 }, (_, i) => {
-    const n = low + 6 - i;
-    const row = el("div", `tower-row${n === tower.floor ? " is-here" : n < tower.floor ? " is-done" : ""}${n > 0 && n % TOWER.landing === 0 ? " is-landing" : ""}`);
-    row.append(el("span", "tower-n", n === 0 ? "Start" : String(n)));
-    if (n === tower.floor) { const me = el("span", "tower-me"); me.innerHTML = HERO_ART; row.append(me); }
-    return row;
-  }));
+  // The world shows the same thing: where you are, and lava that's closer the fewer slips you have.
+  towerScene.set({ floor: tower.floor, slips: Math.max(0, tower.slips), maxSlips: TOWER.slips, best: Number(safeGet(towerKey())) || 0 });
+  const next = TOWER.landing - (tower.floor % TOWER.landing);
+  $("tower-tag").textContent = tower.slips <= 0 ? "The lava got you" : `Floor ${tower.floor} · landing in ${next}`;
 }
 function nextTower() {
   if (!tower.active) return;
@@ -327,16 +328,17 @@ function nextTower() {
       fx.play(landing ? "crit" : "good");
       log.innerHTML = `<strong class="ok">${landing ? `Floor ${tower.floor}: a landing.` : `Up to floor ${tower.floor}.`}</strong> <span></span>`;
       log.lastChild.textContent = [landing ? "One slip back." : "", q.explain].filter(Boolean).join(" ");
-      replay($("tower-shaft"), "climb", 420);
+      towerScene.climb();
     } else {
       tower.slips--;
       tower.missed.set(q.prompt, { q, yours: q.typed ? String(response) : q.options[response] });
       fx.play("hurt");
       log.innerHTML = '<strong class="no">A slip.</strong> <span></span>';
       log.lastChild.textContent = `The answer is ${answerText(q)}. ${q.explain || ""}`.trim();
-      replay($("tower-run"), "shake", 400);
+      towerScene.slip();
     }
     paintTower();
+    if (tower.slips <= 0) towerScene.fall();
     const over = tower.slips <= 0 || tower.floor >= TOWER.top;
     const go = el("button", "btn btn-primary", over ? "See how high you got" : "Keep climbing");
     go.type = "button";
@@ -349,6 +351,7 @@ function nextTower() {
 }
 function endTower() {
   clearTimeout(tower.wait);
+  towerScene.stop();
   tower.active = false;
   const best = Number(safeGet(towerKey())) || 0;
   const record = tower.floor > best;

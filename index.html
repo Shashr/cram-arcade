@@ -618,6 +618,13 @@
         </div>
       </header>
 
+      <details class="courses" id="courses">
+        <summary><span class="courses-kicker">Learn by chapter</span><strong id="courses-name">Advanced Functions (MHF4U)</strong><span class="courses-hint">Pick a chapter and section, and your tutor teaches exactly that.</span></summary>
+        <p class="courses-note" id="courses-note"></p>
+        <div class="courses-chapters" id="courses-chapters" role="tablist" aria-label="Chapters"></div>
+        <div class="courses-sections" id="courses-sections" hidden></div>
+      </details>
+
       <div class="tutor" id="tutor">
         <section class="tutor-rail" aria-label="Conversation with your tutor">
           <header class="tutor-who">
@@ -705,6 +712,7 @@
           </div>
           <div class="tutor-paper">
             <svg class="tutor-board" id="tutor-board" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMin meet" role="img" aria-label="Whiteboard. Everything written here is also said out loud and shown in the chat."></svg>
+            <p class="tutor-caption" id="tutor-caption" hidden aria-hidden="true"></p>
             <div class="tutor-empty" id="tutor-empty">
               <p class="tutor-empty-mark" aria-hidden="true">✎</p>
               <p class="tutor-empty-title">Your whiteboard</p>
@@ -1217,8 +1225,11 @@
   <script src="school.js"></script>
   <script src="progress.js"></script>
 <script src="bosses.js"></script>
+<script src="tower.js"></script>
 <script src="arcade.js"></script>
   <script src="seasons.js"></script>
-  <script src="tutor.js"></script>
+  <script src="tutor-art.js"></script>
+<script src="tutor.js"></script>
+<script src="curriculum.js"></script>
 </body>
 </html>
