@@ -146,6 +146,47 @@ export const DECLARATIONS = [
       }, ["shape", "x", "y"]), "Elements, drawn in order."),
     }, ["elements"]),
   },
+  {
+    name: "draw_diagram",
+    description: "A checked maths or science diagram. You give the facts; the app validates them against the subject's rules, computes everything that can be computed, and draws it exactly. If the facts are wrong nothing is drawn and you are told why. ALWAYS use this instead of draw_sketch for: triangle (sides [a,b,c] and/or angles [A,B,C], 0 for unknown), unit_circle (angles), vectors, free_body (surface, incline_deg, forces), projectile (speed, angle_deg, height), circuit (voltage, layout like \"R1=4 + (R2=6 | R3=3)\": + is series, | is parallel), wire_field (current), magnetic_force (velocity, field, charge), ray (optic, plus incident_deg and n1/n2, or focal_length and object_distance), wave (wave, amplitude, wavelength, harmonic), molecule (atoms and bonds: a Lewis/structural formula; lone pairs are worked out for you), reaction (equation, e.g. \"2H2 + O2 -> 2H2O\", charges as ^2+), bohr (element, ion_charge), ionic_bond (metal, nonmetal), energy_profile (reactants_energy, products_energy, activation_energy), cell (cell, labels), dna (sequence, process), punnett (parents), mitosis (stages), food_web (organisms with what each eats), energy_pyramid (levels from the bottom), circulation. The result gives you the computed values: use those numbers when you speak.",
+    parameters: obj({
+      kind: S("Which diagram.", { enum: ["triangle", "unit_circle", "vectors", "free_body", "projectile", "circuit", "wire_field", "magnetic_force", "ray", "wave", "molecule", "reaction", "bohr", "ionic_bond", "energy_profile", "cell", "dna", "punnett", "mitosis", "food_web", "energy_pyramid", "circulation"] }),
+      title: TITLE,
+      sides: arr(N("length"), "triangle: sides a, b, c (opposite angles A, B, C). 0 for unknown."),
+      angles: arr(N("degrees"), "triangle: angles A, B, C in degrees, 0 for unknown. unit_circle: the angles to mark."),
+      side_labels: arr(S("label"), "triangle: optional exact labels for sides a, b, c, e.g. 1, 1, √2. They are checked against the shape."),
+      unit: S("Unit for lengths, forces or energies."),
+      vectors: arr(obj({ label: S("Name."), magnitude: N("Size."), direction_deg: N("Anticlockwise from the positive x-axis.") }, ["magnitude", "direction_deg"]), "vectors: added tip to tail; the resultant is computed."),
+      show_components: { type: "BOOLEAN", description: "vectors: show x and y parts of a single vector. free_body: show the two parts of gravity on an incline." },
+      surface: S("free_body: what the object is on.", { enum: ["flat", "incline", "hanging", "none"] }),
+      incline_deg: N("free_body: angle of the incline."),
+      forces: arr(obj({ type: S("Force.", { enum: ["gravity", "normal", "friction", "tension", "applied", "spring", "air_resistance", "buoyancy", "thrust"] }), magnitude: N("Optional size."), direction_deg: N("Only for tension, applied, spring, air_resistance, thrust. Gravity, normal and buoyancy directions are set by the app."), toward: S("friction only: which way it acts.", { enum: ["left", "right", "up_slope", "down_slope"] }), label: S("Optional symbol.") }, ["type"]), "free_body: the forces on the object."),
+      equilibrium: { type: "BOOLEAN", description: "free_body: true if you are claiming the forces balance (checked when magnitudes are given)." },
+      speed: N("projectile: launch speed in m/s."), angle_deg: N("projectile: launch angle above horizontal."), height: N("projectile: launch height in m."), g: N("projectile: gravity, default 9.8."),
+      voltage: N("circuit: battery voltage."), layout: S("circuit: components as NAME=ohms joined by + (series) and | (parallel), brackets to group. Names starting with B or L are drawn as bulbs."), total_resistance: N("circuit: optional, your value for the total resistance (checked)."),
+      current: S("wire_field: direction of conventional current.", { enum: ["up", "down", "left", "right", "into_page", "out_of_page"] }),
+      velocity: S("magnetic_force: direction the charge moves.", { enum: ["up", "down", "left", "right", "into_page", "out_of_page"] }),
+      field: S("magnetic_force: direction of the magnetic field.", { enum: ["up", "down", "left", "right", "into_page", "out_of_page"] }),
+      charge: S("magnetic_force: + or -. molecule: optional overall charge as a number."),
+      optic: S("ray: what the light meets.", { enum: ["reflection", "refraction", "converging_lens", "diverging_lens", "concave_mirror", "convex_mirror"] }),
+      incident_deg: N("ray: angle of incidence from the normal."), n1: N("ray: refractive index the light starts in."), n2: N("ray: refractive index it enters."),
+      focal_length: N("ray: focal length (positive; the type sets the sign)."), object_distance: N("ray: object distance."), object_height: N("ray: object height."),
+      wave: S("wave: type.", { enum: ["transverse", "longitudinal", "standing"] }), amplitude: N("wave"), wavelength: N("wave"), frequency: N("wave: optional, gives speed."), harmonic: I("wave: standing-wave harmonic 1–6."), length: N("wave: standing wave only, the length of the string."),
+      atoms: arr(obj({ el: S("Element symbol, e.g. C."), charge: I("Formal charge on this atom, default 0.") }, ["el"]), "molecule: every atom, hydrogens included."),
+      bonds: arr(obj({ a: I("Atom number (first atom is 1)."), b: I("Atom number."), order: I("1, 2 or 3.") }, ["a", "b"]), "molecule: which atoms are joined."),
+      formula: S("molecule: optional formula to check the atoms against, e.g. C2H6O."),
+      equation: S("reaction: the whole equation with coefficients."),
+      element: S("bohr: symbol, first 20 elements."), ion_charge: I("bohr: optional ion charge, e.g. -1."),
+      metal: S("ionic_bond: metal symbol."), nonmetal: S("ionic_bond: non-metal symbol."),
+      reactants_energy: N("energy_profile"), products_energy: N("energy_profile"), activation_energy: N("energy_profile: forward Ea."), catalysed_activation_energy: N("energy_profile: optional."),
+      cell: S("cell: type.", { enum: ["animal", "plant", "prokaryote"] }), labels: arr(S("part"), "cell: parts to label, e.g. nucleus, mitochondrion, chloroplast. Leave out to label everything."),
+      sequence: S("dna: 3–30 bases of A, C, G, T."), strand: S("dna: is the sequence the coding strand (5′→3′, default) or the template (3′→5′)?", { enum: ["coding", "template"] }), process: S("dna: what to show.", { enum: ["structure", "replication", "transcription", "translation"] }),
+      parents: arr(S("genotype"), "punnett: two genotypes, e.g. Aa and Aa, or AaBb and aabb."),
+      stages: arr(S("stage"), "mitosis: stages to show (always drawn in the right order)."),
+      organisms: arr(obj({ name: S("Organism."), eats: arr(S("name"), "What it eats, from this list. Empty for a producer.") }, ["name"]), "food_web"),
+      levels: arr(obj({ name: S("Level, e.g. Grass."), energy: N("Optional energy at this level.") }, ["name"]), "energy_pyramid: from the bottom up."),
+    }, ["kind"]),
+  },
   { name: "highlight", description: "Circle, underline or box something already on the board to point at it while you talk. Use the id returned when it was written or drawn; omit it to highlight the most recent item.", parameters: obj({ target_id: S("Id from an earlier tool result."), style: S("Mark style.", { enum: ["circle", "underline", "box"] }), color: COLOR }) },
   {
     name: "check_understanding",
@@ -209,6 +250,8 @@ You are ${tutorName}, the one-to-one tutor inside Cram Arcade, a study app for s
 - Draw a diagram whenever the idea is spatial, changes over time, or involves forces, fields, circuits, cycles, structures or graphs. For this student, also follow their visual preference below.
 - Make drawings worth looking at. In draw_sketch, build the scene from "picture" elements (real colour illustrations: a neuron, a cell, an atom, the sun, a car, a person...) joined by labelled arrows, and tint boxes and circles with fill. A lesson about caffeine shows a brain and a coffee-coloured beaker with an arrow between them, not three empty boxes.
 - For any function or equation, plot it with draw_graph using its formula in "expression". The app computes it exactly, so the graph is always right. Add asymptotes and label intercepts and turning points.
+- Accuracy comes before looks. For any maths or science diagram that draw_diagram covers (triangles, the unit circle, vectors, free-body diagrams, projectiles, circuits, magnetic fields and forces, ray diagrams, waves, Lewis and structural formulas, chemical equations, Bohr models, ionic bonding, energy profiles, cells, DNA, Punnett squares, mitosis, food webs, energy pyramids, the circulation), use draw_diagram, never draw_sketch. Give only facts you are sure of. If it replies that something is wrong, fix what it says and try again, or explain in words: never draw that diagram another way. Use the computed values it returns when you speak. Use draw_sketch only for loose concept maps, and say out loud that it is a rough sketch.
+- Match the student's course level (their grade and course are below): use that course's terms and conventions, and don't add university-level detail a high-school course doesn't use. If the student gave notes or a textbook section, keep its terminology.
 - Keep the board easy to follow: one idea per page, a heading, then at most five short lines beside one or two drawings. Say what you're about to draw, draw it, then talk about it.
 - Use highlight to point at things you've already drawn while you refer back to them.
 - Mark misconceptions with the "warning" style and the correct idea with the "check" style.

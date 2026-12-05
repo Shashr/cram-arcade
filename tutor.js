@@ -110,7 +110,7 @@ const LAYOUTS = {
 };
 const COLORS = { black: "var(--mk)", blue: "var(--mb)", red: "var(--mr)", green: "var(--mg)", orange: "var(--mo)", purple: "var(--mp)" };
 const SERIES = ["blue", "red", "green", "purple", "orange"];
-const col = (c) => COLORS[c] || COLORS.black;
+const col = (c) => COLORS[c] || (typeof c === "string" && c[0] === "#" ? c : COLORS.black);
 const STYLES = {
   heading: { s: 40, bold: true, c: "black", gap: 12 },
   note: { s: 31, c: "black" },
@@ -408,7 +408,7 @@ class Board {
       await this._text(g, plainMath(a.title), r.x, r.y + 30, { s: 29, bold: true });
       area = { x: r.x, y: r.y + 44, w: r.w, h: r.h - 44 };
     }
-    const fn = { graph: this._graph, force: this._force, circuit: this._circuit, magnet_coil: this._magnetCoil, field_loop: this._fieldLoop, sketch: this._sketch }[kind] || this._sketch;
+    const fn = { graph: this._graph, force: this._force, circuit: this._circuit, magnet_coil: this._magnetCoil, field_loop: this._fieldLoop, sketch: this._sketch, checked: this._checked }[kind] || this._sketch;
     await fn.call(this, g, area, a);
     this._register(id, g, pg);
   }
@@ -631,6 +631,33 @@ class Board {
         if (label) await this._text(g, label, (X(e.x) + X(e.x2)) / 2 + 8, (Y(e.y) + Y(e.y2)) / 2 - 10, { s: 23, c });
       } else if (label) {
         await this._text(g, label, X(e.x), Y(e.y), { s: e.size === "large" ? 33 : 25, c, bold: e.size === "large" });
+      }
+    }
+  }
+  // A diagram built and checked by diagrams.js: drawn exactly as given, at one scale in both
+  // directions (never stretched), in the order the builder listed its parts.
+  async _checked(g, r, a) {
+    const d = a._built;
+    if (!d || !d.ok) return;
+    const k = Math.min(r.w / d.w, r.h / d.h, 1.6);
+    const gg = svgEl("g", { transform: `translate(${(r.x + (r.w - d.w * k) / 2).toFixed(1)} ${r.y.toFixed(1)}) scale(${k.toFixed(4)})`, class: "board-checked", "data-kind": d.kind, "data-subject": d.subject }, g);
+    const n = d.items.length, ms = Math.max(30, Math.min(380, 5200 / n)), quick = n > 45;
+    const D = (pts, close) => `M${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}${close ? "Z" : ""}`;
+    const head = (x1, y1, x2, y2, size) => { const t = Math.atan2(y2 - y1, x2 - x1), h = size || 13; return `M${(x2 - h * Math.cos(t - 0.42)).toFixed(1)} ${(y2 - h * Math.sin(t - 0.42)).toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}L${(x2 - h * Math.cos(t + 0.42)).toFixed(1)} ${(y2 - h * Math.sin(t + 0.42)).toFixed(1)}`; };
+    for (const it of d.items) {
+      if (it.t === "text") { if (it.s) await this._text(gg, it.s, it.x, it.y, { s: it.size, c: it.c, anchor: it.anchor, bold: it.bold, instant: quick }); continue; }
+      const w = it.w ?? 3;
+      if (it.t === "circle") {
+        if (it.fill) { const e = svgEl("ellipse", { cx: it.x, cy: it.y, rx: it.rx, ry: it.ry, fill: col(it.fill) }, gg); e.style.opacity = it.op ?? 0.2; }
+        if (w > 0) await this._stroke(gg, ellD(it.x, it.y, it.rx, it.ry), { c: it.c, w, ms, dash: it.dash });
+      } else if (it.t === "line") {
+        if (it.fill) { const f = svgEl("path", { d: D(it.pts, true), fill: col(it.fill) }, gg); f.style.opacity = it.op ?? 0.2; }
+        if (w > 0) await this._stroke(gg, D(it.pts, it.close), { c: it.c, w, ms, dash: it.dash });
+        if (it.arrowEnd) { const [a1, a2] = it.pts.slice(-2); await this._stroke(gg, head(a1[0], a1[1], a2[0], a2[1], 15), { c: it.c, w, ms: 80 }); }
+      } else if (it.t === "arrow") {
+        await this._stroke(gg, D([[it.x1, it.y1], [it.x2, it.y2]]), { c: it.c, w, ms, dash: it.dash });
+        await this._stroke(gg, head(it.x1, it.y1, it.x2, it.y2, it.head || 9 + w * 1.6), { c: it.c, w, ms: 60 });
+        if (it.both) await this._stroke(gg, head(it.x2, it.y2, it.x1, it.y1, it.head || 9 + w * 1.6), { c: it.c, w, ms: 60 });
       }
     }
   }
@@ -1231,6 +1258,13 @@ function runTool(name, args) {
     case "draw_magnet_coil": return { ok: true, id: board.diagram("magnet_coil", args) };
     case "draw_field_loop": return { ok: true, id: board.diagram("field_loop", args) };
     case "draw_sketch": return { ok: true, id: board.diagram("sketch", args) };
+    case "draw_diagram": {
+      // Checked before anything is drawn. A specification that fails is never shown; the tutor
+      // gets the reason and must correct it or explain in words.
+      const built = window.diagrams.build(args.kind, args);
+      if (!built.ok) return { ok: false, drawn: false, problems: built.errors, note: built.unsupported ? "Nothing was drawn. Explain this in words; do not use draw_sketch to imitate it." : "Nothing was drawn. Correct the specification and call draw_diagram again, or explain in words. Do not use draw_sketch to draw it anyway." };
+      return { ok: true, id: board.diagram("checked", { title: args.title, size: args.size || "large", _built: built }), drawn: built.kind, computed: built.facts, shown_as: built.caption, note: "Use these computed values when you talk about the diagram; they are what is on the board." };
+    }
     case "highlight": board.highlight(args); return { ok: true };
     case "check_understanding": renderCheck(args); return { ok: true, shown: true, note: "Wait for the student to answer before moving on." };
     case "update_learner_profile": applyProfileUpdate(args); return { ok: true };

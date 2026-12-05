@@ -198,3 +198,19 @@ plans, D learning-first rewards and Boss Battle, E overlays and seasonal theme.
 | Tutor graphs | Done | A function is plotted from its formula by the app (a small parser, no eval), so curves, asymptotes and intercepts are exact. |
 | Tutor pictures | Done | 56 colour illustrations the tutor can place and label (cells, a neuron, an atom, lab kit, circuits parts and more), inked then coloured in. Anything outside that set is still drawn from boxes, arrows and labels. |
 
+
+## Checked diagrams: accuracy before looks
+
+The tutor no longer draws a maths or science diagram freehand when the app can draw it exactly. It sends a specification (`draw_diagram`), and `diagrams.js` takes it through five steps: read the specification, check it against the subject's rules, compute everything that can be computed, draw it from those numbers, then check the drawing itself. A diagram that fails any step is not shown; the tutor is told why and explains in words instead.
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Mathematics | Done for 2 kinds | Triangle (solved from sides and angles, drawn to scale, side labels checked for proportion) and the unit circle (exact coordinates and radians). Graphs of functions were already plotted from the formula. |
+| Physics | Done for 8 kinds | Vector addition, free-body diagrams (gravity is always straight down, the normal force always at right angles to the surface, balance checked), projectile motion, series and parallel circuits (solved, Kirchhoff's laws hold), field round a wire, force on a moving charge, reflection, refraction and total internal reflection, lenses and mirrors (rays meet at the computed image), transverse, longitudinal and standing waves. |
+| Chemistry | Done for 5 kinds | Lewis structures (valence, octet and formal charge checked, lone pairs computed, shape named), reactions (atoms and charge must balance; an unbalanced one is refused with the balanced version), Bohr models for the first 20 elements, ionic bonding, energy profiles. |
+| Biology | Done for 7 kinds | Animal, plant and bacterial cells (a part the cell doesn't have is refused), DNA structure, replication, transcription and translation worked out from the sequence, Punnett squares for one or two genes, mitosis in order, food webs (arrows from food to eater, loops refused), energy pyramids, the double circulation. |
+| Checking the drawing | Done | Labels are moved off lines and off each other by the shortest distance, and never nearer to something else than to what they name. If a label can't be placed cleanly the diagram is refused as too crowded. Nothing is stretched: one scale both ways. Every diagram says whether it is to scale, has exact angles only, is schematic, or is a model. |
+| Tests | Done | `tests/diagrams.mjs`: 38 checks that measure the drawings (directions, lengths, counts, positions) against the science, plus 163 specifications checked for labels on lines and labels that could be misread. The browser test draws on the tutor's board at desktop and phone width and confirms a wrong specification draws nothing. |
+| Course level | Partly | The tutor is told to match the student's course and their notes' wording. The diagrams themselves don't yet change with grade. |
+| Not covered yet | Open | Meiosis, sex-linked and codominant crosses, body systems other than circulation, cell respiration and photosynthesis pathways, fused-ring and skeletal organic structures, orbitals, the periodic table, titration curves, collisions, torque, electric field lines, interference patterns, circle geometry, 3D shapes, statistics charts. For these the tutor explains in words or uses its older drawing tools, which are not checked. |
+| Seen on real devices | Open | Checked in a test browser at desktop and phone width only. Phone labels on the cell diagrams are small. |

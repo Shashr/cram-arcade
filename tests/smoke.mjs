@@ -1042,6 +1042,25 @@ await step("the tutor's board: exact graphs from formulas, colour pictures, and 
   await p.click("#tutor-pending-x");
 });
 
+await step("the tutor's checked diagrams: a wrong one is never drawn, a right one is drawn unstretched with its numbers handed back", async () => {
+  await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); goPage("learn"); window.tutor.board.speed = 80; window.tutor.tool("new_page", { title: "Checked diagrams" }); });
+  const before = await p.evaluate(() => document.querySelectorAll("#tutor-board .board-checked").length);
+  const wrong = await p.evaluate(() => [window.tutor.tool("draw_diagram", { kind: "reaction", equation: "H2 + O2 -> H2O" }), window.tutor.tool("draw_diagram", { kind: "free_body", surface: "incline", incline_deg: 30, forces: [{ type: "gravity", direction_deg: 240 }] }), window.tutor.tool("draw_diagram", { kind: "meiosis" }), window.tutor.tool("draw_diagram", { kind: "cell", cell: "animal", labels: ["chloroplast"] })]);
+  check(wrong.every((r) => r.ok === false && r.drawn === false && r.problems.length && /draw_sketch|words/.test(r.note)) && /2H₂ \+ O₂ → 2H₂O/.test(wrong[0].problems[0]), `wrong diagrams should come back with reasons: ${JSON.stringify(wrong).slice(0, 300)}`);
+  const right = await p.evaluate(() => window.tutor.tool("draw_diagram", { kind: "ray", optic: "converging_lens", focal_length: 10, object_distance: 30, object_height: 4 }));
+  check(right.ok && right.drawn === "ray" && right.computed.image_distance === 15 && /scale/.test(right.shown_as), `a right diagram should return its computed values: ${JSON.stringify(right).slice(0, 240)}`);
+  await p.waitForFunction((n) => document.querySelectorAll("#tutor-board .board-checked").length === n + 1 && document.querySelector("#tutor-board .board-checked").textContent.includes("image (real)"), before, { timeout: 8000 });
+  const drawn = await p.evaluate(() => { const g = document.querySelector("#tutor-board .board-checked"), m = g.getAttribute("transform").match(/scale\(([\d.]+)\)/), b = g.getBBox(), vb = document.getElementById("tutor-board").viewBox.baseVal, t = g.getCTM(), s = document.getElementById("tutor-board").getCTM(); return { count: document.querySelectorAll("#tutor-board .board-checked").length, oneScale: Boolean(m) && Math.abs(t.a / s.a - t.d / s.d) < 1e-6, subject: g.dataset.subject, wide: b.width > 100, vbw: vb.width }; });
+  check(drawn.count === before + 1 && drawn.oneScale && drawn.subject === "physics" && drawn.wide, `only the right diagram should be on the board, at one scale both ways: ${JSON.stringify(drawn)}`);
+  // On a phone the board is a tall page: the diagram still fits its width.
+  const phone = await newPage(390);
+  await phone.evaluate(() => { goPage("learn"); window.tutor.board.speed = 80; window.tutor.tool("new_page", { title: "Cell" }); window.tutor.tool("draw_diagram", { kind: "cell", cell: "plant" }); });
+  await phone.waitForFunction(() => document.querySelector("#tutor-board .board-checked")?.textContent.includes("Chloroplast"), null, { timeout: 8000 });
+  const fit = await phone.evaluate(() => { const g = document.querySelector("#tutor-board .board-checked").getBoundingClientRect(), b = document.getElementById("tutor-board").getBoundingClientRect(); return { inside: g.left >= b.left - 1 && g.right <= b.right + 1, w: Math.round(g.width), board: Math.round(b.width), sideways: document.documentElement.scrollWidth > innerWidth + 1 }; });
+  check(fit.inside && fit.w > fit.board * 0.6 && !fit.sideways, `phone: the diagram should fit the board's width: ${JSON.stringify(fit)}`);
+  await phone.close();
+});
+
 await step("a big monitor: the same layout, larger, instead of a narrow column", async () => {
   const big = await newPage(1920);
   await big.setViewportSize({ width: 1920, height: 1080 });
