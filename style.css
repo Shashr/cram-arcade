@@ -3701,7 +3701,8 @@ html[data-motion="reduce"] :is(.boss-sprite.idle svg, .boss-sprite.idle .b-arm, 
 .tutor-face .teacher { width: 44px; height: 44px; }
 .tutor-id { display: grid; gap: 2px; min-width: 0; }
 .tutor-name { margin: 0; font-weight: 800; font-size: 1.05rem; }
-.tutor-status { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 0.85rem; color: var(--carpet-muted); }
+.tutor-status { margin: 0; display: flex; align-items: center; gap: 7px; font-size: 0.85rem; color: var(--carpet-muted); min-width: 0; white-space: nowrap; }
+#tutor-status-text { overflow: hidden; text-overflow: ellipsis; }
 .state-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #6d68a0; }
 [data-state="speaking"] .state-dot, [data-state="ready"] .state-dot { background: var(--green); }
 [data-state="thinking"] .state-dot { background: var(--yellow); animation: blink-bulb 0.9s ease-in-out infinite; }
@@ -3791,6 +3792,35 @@ html[data-motion="reduce"] :is(.boss-sprite.idle svg, .boss-sprite.idle .b-arm, 
 .tutor-fine a { color: var(--carpet-muted); }
 #tutor-time:not(:empty) { color: var(--carpet-text); font-weight: 700; }
 .tutor.is-practice .tutor-dock { display: none; }
+
+/* "I'm lost", the topic tick-list and videos to watch later */
+.tutor-lost {
+  justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 9px;
+  font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--carpet-text);
+  background: color-mix(in srgb, var(--pink) 14%, var(--panel-2)); border: 1.5px solid color-mix(in srgb, var(--pink) 45%, var(--edge)); border-radius: 99px; cursor: pointer;
+}
+.tutor-lost:hover { border-color: var(--pink); }
+.tutor-lost[hidden] { display: none; }
+.tutor-lost svg { width: 16px; height: 16px; fill: none; stroke: var(--pink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.t-pick-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.t-pick-chip { font-weight: 400; text-align: left; }
+.t-pick-chip[aria-pressed="false"] { border-style: solid; }
+.t-pick-chip[aria-pressed="true"] { background: var(--learn); border-color: var(--learn); color: var(--ink); font-weight: 700; }
+.t-pick .btn { justify-self: start; }
+.t-videos { display: grid; gap: 8px; margin-left: 38px; }
+.t-videos .t-check-label { color: var(--pink); }
+.t-videos-wait { margin: 0; font-size: 0.88rem; color: var(--muted); }
+.t-video {
+  display: grid; grid-template-columns: 112px minmax(0, 1fr); gap: 10px; align-items: center; padding: 6px;
+  border-radius: var(--r-sm); background: var(--panel-2); color: var(--text); text-decoration: none; border: 1.5px solid transparent;
+}
+.t-video:hover { border-color: var(--edge); background: var(--panel-3); }
+.t-video:not(:has(img)) { grid-template-columns: minmax(0, 1fr); padding: 10px 12px; }
+.t-video img { width: 112px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 6px; display: block; background: var(--panel); }
+.t-video-text { display: grid; gap: 3px; min-width: 0; }
+.t-video-text b { font-size: 0.92rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.t-video-text small { font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .t-videos { margin-left: 0; } .t-video { grid-template-columns: 88px minmax(0, 1fr); } .t-video img { width: 88px; } }
 
 /* The whiteboard */
 .tutor-stage { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; }

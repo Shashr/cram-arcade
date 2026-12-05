@@ -122,11 +122,39 @@ const fakeQuestion = (topic, i, level = "core") => i % 3 === 0
 export function startFakeGemini(port) {
   const tokens = [], live = [], text = [];
   const ctl = { quota: false }; // true: act like a free project whose limit is used up
+  // Fake YouTube: every channel exists under its exact name; each search finds a Short, a lesson and a long lecture.
+  const youtube = [], ytVideos = new Map();
+  const slug = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, "");
+  const youtubeReply = (u) => {
+    const q = u.searchParams;
+    youtube.push(Object.fromEntries(q));
+    if (q.get("key") !== "fake-youtube-key") return [403, { error: { message: "bad key" } }];
+    if (u.pathname === "/youtube/v3/search" && q.get("type") === "channel") {
+      const name = q.get("q");
+      return [200, { items: [{ id: { channelId: `UC${slug(name)}x` }, snippet: { channelTitle: `${name} Fans`, title: `${name} Fans` } }, { id: { channelId: `UC${slug(name)}` }, snippet: { channelTitle: name, title: name } }] }];
+    }
+    if (u.pathname === "/youtube/v3/channels") return [200, { items: [{ id: `UC${slug(q.get("forHandle"))}` }] }];
+    if (u.pathname === "/youtube/v3/search") {
+      const ch = q.get("channelId"), topic = q.get("q");
+      const items = [["short", "PT40S"], ["lesson", "PT8M12S"], ["lecture", "PT1H30M"]].map(([kind, duration]) => {
+        const id = `${ch}-${kind}`;
+        ytVideos.set(id, { duration, title: `${topic} (${kind})`, channelId: ch, channelTitle: ch.slice(2) === "khanacademy" ? "Khan Academy" : ch.slice(2) });
+        return { id: { videoId: id } };
+      });
+      return [200, { items }];
+    }
+    if (u.pathname === "/youtube/v3/videos") {
+      const items = q.get("id").split(",").map((id) => ytVideos.get(id) && { id, contentDetails: { duration: ytVideos.get(id).duration }, snippet: { title: ytVideos.get(id).title, channelId: ytVideos.get(id).channelId, channelTitle: ytVideos.get(id).channelTitle, thumbnails: { medium: { url: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` } } } }).filter(Boolean);
+      return [200, { items }];
+    }
+    return [404, {}];
+  };
   const server = http.createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
     const request = JSON.parse(body || "{}");
     res.setHeader("content-type", "application/json");
+    if (req.url.startsWith("/youtube/")) { const [code, out] = youtubeReply(new URL(req.url, "http://x")); res.statusCode = code; return res.end(JSON.stringify(out)); }
     if (req.headers["x-goog-api-key"] !== "fake-gemini-key") { res.statusCode = 401; return res.end(JSON.stringify({ error: { message: "bad key" } })); }
     if (ctl.quota) { res.statusCode = 429; return res.end(JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "You exceeded your current quota." } })); }
     if (req.url === "/v1alpha/auth_tokens") {
@@ -188,13 +216,28 @@ export function startFakeGemini(port) {
         conn.sent.push(m);
         if (m.setup) { send({ setupComplete: {} }); send({ sessionResumptionUpdate: { resumable: true, newHandle: `handle-${n}` } }); continue; }
         if (m.realtimeInput?.audio) { conn.audioChunks++; continue; }
-        if (m.toolResponse) { say("Have a go at that question in the chat."); done(); continue; }
+        if (m.toolResponse) {
+          if (!m.toolResponse.functionResponses.some((f) => /ask_which_topics|recommend_videos/.test(f.name))) say("Have a go at that question in the chat.");
+          done();
+          continue;
+        }
         const t = m.realtimeInput?.text || "";
         if (!t) continue;
         // "[app: ...] request" is the app passing on what the student asked for.
         const asked = t.replace(/^\[app:[^\]]*\]\s*/, "");
         if (!asked && t.startsWith("[app: The session has started")) { say("Hi there! What would you like to work on today?"); done(); continue; }
         if (/^\[app: The student answered your quick check/.test(t)) { say(/That is correct/.test(t) ? "Exactly right. Let's keep going." : "Not quite. Let's look at it another way."); done(); continue; }
+        if (/don't understand/i.test(asked)) {
+          say("No problem. Which parts feel shaky?");
+          tool([{ name: "ask_which_topics", args: { question: "Which parts feel shaky?", topics: ["Light reactions", "The Calvin cycle", "Why leaves are green"] } }]);
+          continue;
+        }
+        if (/^\[app: The student picked the topics/.test(t)) {
+          say("Let's take the light reactions first. I'll find you a video too.");
+          tool([{ name: "recommend_videos", args: { videos: [{ search: "photosynthesis light reactions and calvin cycle", covers: ["Light reactions", "The Calvin cycle"], channels: ["Some Other Channel", "Khan Academy"] }] } }]);
+          continue;
+        }
+        if (/^\[app: Shown in the chat/.test(t)) { say("I've put a Khan Academy video in the chat for later."); done(); continue; }
         if (!asked && !/Teach unit|walk_through/.test(t)) { say("Okay."); done(); continue; }
         if (/practice/i.test(asked)) {
           say("Good idea. I'll write you some practice questions.");
@@ -219,5 +262,5 @@ export function startFakeGemini(port) {
     });
     socket.on("error", () => {});
   });
-  return new Promise((resolve) => server.listen(port, () => resolve({ server, tokens, live, text, ctl })));
+  return new Promise((resolve) => server.listen(port, () => resolve({ server, tokens, live, text, ctl, youtube })));
 }

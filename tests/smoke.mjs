@@ -213,6 +213,24 @@ await step("AI tutor: a live session talks, writes on the whiteboard, checks und
   await t.click("#tutor-tab-practice");
   check((await t.$$("#tutor-practice .t-q")).length > 0 && !(await t.isVisible("#tutor-composer")), "practice questions don't show");
   await t.click("#tutor-tab-chat");
+  // "I'm lost": the tutor asks which topics, then shows the fewest videos, only from the allowed channels.
+  await t.route("**/i.ytimg.com/**", (r) => r.fulfill({ status: 200, contentType: "image/gif", body: Buffer.from("R0lGODlhAQABAAAAACw=", "base64") }));
+  check(await t.isVisible("#tutor-lost"), "no I'm lost button during a session");
+  check(stack.gemini.tokens.at(-1).bidiGenerateContentSetup.tools[0].functionDeclarations.some((d) => d.name === "recommend_videos"), "the video tool isn't offered");
+  const ytBefore = stack.gemini.youtube.length;
+  await t.click("#tutor-lost");
+  await t.waitForSelector(".t-pick .t-pick-chip", { timeout: 8000 });
+  await t.click(".t-pick .t-pick-chip >> nth=0");
+  await t.click(".t-pick .t-pick-chip >> nth=1");
+  await t.click('.t-pick button:has-text("These ones")');
+  await t.waitForSelector(".t-video", { timeout: 8000 });
+  const vids = await t.$$eval(".t-video", (a) => a.map((x) => ({ href: x.href, text: x.textContent })));
+  check(vids.length === 1 && /youtube\.com\/watch\?v=UCkhanacademy-lesson$/.test(vids[0].href) && /Khan Academy · 8 min/.test(vids[0].text), `wrong video: ${JSON.stringify(vids)}`);
+  const searched = stack.gemini.youtube.slice(ytBefore).filter((c) => c.type === "video").map((c) => c.channelId);
+  check(searched.length && searched.every((c) => c === "UCkhanacademy"), `searched outside the allowed channels: ${searched}`);
+  await t.waitForFunction(() => /video in the chat/.test($("tutor-chat").textContent), null, { timeout: 8000 });
+  const jeff = await t.evaluate(() => fetch("/api/tutor", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "videos", device: DEVICE_ID, videos: [{ search: "kinematics", covers: ["Motion"], channels: ["Jeff Hanson"] }] }) }).then((r) => r.json()));
+  check(jeff.videos?.[0]?.id === "UC1234jhanson-lesson" && stack.gemini.youtube.some((c) => c.forHandle === "@1234jhanson"), `Jeff Hanson wasn't found by his handle: ${JSON.stringify(jeff)}`);
   // End it.
   await t.click("#tutor-start");
   await t.waitForFunction(() => !tutor.state.connected, null, { timeout: 5000 });

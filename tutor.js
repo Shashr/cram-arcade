@@ -1035,6 +1035,101 @@ function renderCheck(args) {
   scrollChat();
 }
 
+// When the student is lost: a tick-list of topics, then a few videos from the allowed channels.
+function renderTopicPick(args) {
+  hideIntro();
+  const topics = [...new Set((Array.isArray(args.topics) ? args.topics : []).map((t) => String(t).trim().slice(0, 80)).filter(Boolean))].slice(0, 6);
+  const card = make("div", "t-check t-pick");
+  card.append(make("p", "t-check-label", "Pick what's unclear"));
+  const q = make("p", "t-check-q");
+  setRich(q, args.question || "Which parts feel shaky?");
+  card.append(q);
+  const list = make("div", "t-pick-list");
+  list.setAttribute("role", "group");
+  list.setAttribute("aria-label", "Topics you're unsure about");
+  const go = button("These ones", "btn btn-small btn-primary", () => {
+    const chosen = [...list.querySelectorAll('[aria-pressed="true"]')].map((b) => b.dataset.topic);
+    if (!chosen.length) return;
+    card.querySelectorAll("button").forEach((b) => { b.disabled = true; });
+    endTutorMsg();
+    addMsg("student", `I'm unsure about ${chosen.join(", ")}.`, "picked");
+    voice.stop();
+    live?.sendText(`[app: The student picked the topics they're unsure about: ${chosen.map((t) => `"${safe(t)}"`).join(", ")}.]`);
+    state.awaiting = true;
+    showThinking();
+  });
+  go.disabled = true;
+  for (const t of topics) {
+    const b = button("", "chip-btn t-pick-chip", () => {
+      b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+      go.disabled = !list.querySelector('[aria-pressed="true"]');
+    });
+    setRich(b, t);
+    b.dataset.topic = t;
+    b.setAttribute("aria-pressed", "false");
+    list.append(b);
+  }
+  const all = button("All of it", "chip-btn t-pick-chip", () => {
+    const on = all.getAttribute("aria-pressed") !== "true";
+    list.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(on)));
+    go.disabled = !on;
+  });
+  all.setAttribute("aria-pressed", "false");
+  all.dataset.topic = "all of it";
+  if (topics.length > 1) list.append(all);
+  card.append(list, go);
+  ui.chat.append(card);
+  scrollChat();
+}
+async function showVideos(args) {
+  const picks = (Array.isArray(args.videos) ? args.videos : []).slice(0, 3);
+  const holder = make("div", "t-videos");
+  holder.append(make("p", "t-check-label", "Watch later"));
+  const wait = make("p", "t-videos-wait", "Finding a video…");
+  holder.append(wait);
+  hideIntro();
+  ui.chat.append(holder);
+  scrollChat();
+  try {
+    const { videos } = await tutorApi({ action: "videos", videos: picks });
+    wait.remove();
+    for (const v of videos) {
+      const a = make("a", "t-video");
+      a.href = v.url;
+      a.target = "_blank";
+      a.rel = "noopener";
+      if (v.thumb) {
+        const img = make("img");
+        img.src = v.thumb;
+        img.alt = "";
+        img.loading = "lazy";
+        a.append(img);
+      }
+      const text = make("span", "t-video-text");
+      text.append(make("b", "", v.title), make("small", "", `${v.channel} · ${v.minutes} min${v.covers?.length ? ` · ${v.covers.join(", ")}` : ""}`));
+      a.append(text);
+      holder.append(a);
+    }
+    scrollChat();
+    tellTutor(`[app: Shown in the chat: ${videos.map((v) => `"${safe(v.title)}" by ${safe(v.channel)} (${v.minutes} min), covering ${safe((v.covers || []).join(", ") || "the topic")}`).join("; ")}.]`);
+  } catch (err) {
+    holder.remove();
+    addNote(err.message, true);
+    tellTutor(`[app: No video could be shown (${safe(err.message)}). Don't offer videos again this session; keep explaining.]`);
+  }
+}
+$("tutor-lost").addEventListener("click", () => {
+  if (!state.connected) return;
+  showTab("chat");
+  endTutorMsg();
+  endStudentMsg();
+  addMsg("student", "I don't understand.", "tapped");
+  voice.stop();
+  live.sendText(`[app: The student pressed "I'm lost".] I don't understand.`);
+  state.awaiting = true;
+  showThinking();
+});
+
 // ----- the tools the tutor calls -----
 function runTool(name, args) {
   args = args && typeof args === "object" ? args : {};
@@ -1056,6 +1151,8 @@ function runTool(name, args) {
     case "highlight": board.highlight(args); return { ok: true };
     case "check_understanding": renderCheck(args); return { ok: true, shown: true, note: "Wait for the student to answer before moving on." };
     case "update_learner_profile": applyProfileUpdate(args); return { ok: true };
+    case "ask_which_topics": renderTopicPick(args); return { ok: true, shown: true, note: "Wait for the student to pick, or to say it out loud." };
+    case "recommend_videos": showVideos(args); return { ok: true, note: "The app is finding the videos now. You'll get a note when they're in the chat." };
     default:
       if (practice.handles(name)) return practice[name](args);
       return { ok: false, error: `Unknown tool ${name}` };
@@ -1304,6 +1401,7 @@ function render() {
   $("tutor-mic").disabled = !state.connected;
   $("tutor-mic-label").textContent = mic.active ? "Listening" : "Mic off";
   ui.root.classList.toggle("is-live", state.connected);
+  $("tutor-lost").hidden = !state.connected;
 }
 function statusText() {
   if (state.connecting) return ["Connecting…", "thinking"];
