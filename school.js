@@ -33,8 +33,8 @@ $("account").addEventListener("close", () => { gateFor = ""; });
 
 const GATES = [
   { sel: "#home-create-form, #home-upload, #home-voice, #own-form", what: "create study sets" },
-  { sel: "#make-form", what: () => ($("make-form").closest("#learn-slot") ? "learn with the AI teacher" : "create study sets") },
-  { sel: "#set-learn, #mistakes-learn", what: "learn with the AI teacher" },
+  { sel: "#make-form", what: "create study sets" },
+  { sel: "#tutor-composer, #tutor-start, .t-idea", what: "talk with the AI tutor" },
   { sel: "#mode-custom, #custom-practice", what: "build your own practice" },
   { sel: "#eb-start", what: "sit a mock exam" },
   { sel: "#test-add-toggle, #cal-connect, #cal-outlook, #result-add-toggle", what: "track your tests and results" },
@@ -65,7 +65,7 @@ document.addEventListener("submit", gateCheck, true);
 const plainFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const res = await plainFetch(input, init);
-  if (res.status === 401 && init?.method === "POST" && /\/api\/(generate|lesson|practice)$/.test(String(input))) {
+  if (res.status === 401 && init?.method === "POST" && /\/api\/(generate|tutor|practice)$/.test(String(input))) {
     res.clone().json().then((d) => {
       if (!d.signIn) return;
       // Only a request that carried the sign-in can prove the sign-in has ended.
@@ -150,9 +150,9 @@ async function renderPlans() {
     tr.append(th, el("td", mine === "free" ? "is-mine" : "", a), el("td", mine === "premium" ? "is-mine" : "", b));
     tbody.append(tr);
   };
-  line("AI study sets and lessons", `${plans.free.sets} a day`, `${plans.premium.sets} a day`);
+  line("AI study sets", `${plans.free.sets} a day`, `${plans.premium.sets} a day`);
   line("AI practice builds and marking", `${plans.free.practice} a day`, `${plans.premium.practice} a day`);
-  line("Questions to the AI teacher", `${plans.free.questions} a day`, `${plans.premium.questions} a day`);
+  line("Live time with the AI tutor", `${plans.free.tutor * 10} min a day`, `${plans.premium.tutor * 10} min a day`);
   line("Games, flashcards, quick practice, mock exams, Progress, classes", "Included", "Included");
   line("Price", "Free", pricing?.onSale ? `$${pricing.monthlyUsd} a month` : `$${pricing.monthlyUsd} a month is being considered`);
   table.append(thead, tbody);

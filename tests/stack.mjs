@@ -5,7 +5,7 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { startFakeClaude, startFakeGoogle, startFakeVoice } from "./fake-services.mjs";
+import { startFakeClaude, startFakeGoogle, startFakeGemini } from "./fake-services.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -16,7 +16,7 @@ export async function startStack({ port = 3000, quiet = false, requireSignIn = f
   if (taken) throw new Error(`Something is already running on port ${port}. Stop it (or close the other terminal) and try again.`);
   const ai = await startFakeClaude(port + 99);
   const google = await startFakeGoogle(port + 98, "test-client");
-  const speech = await startFakeVoice(port + 97);
+  const gemini = await startFakeGemini(port + 96);
   const env = {
     ...process.env,
     PORT: String(port),
@@ -24,8 +24,10 @@ export async function startStack({ port = 3000, quiet = false, requireSignIn = f
     ANTHROPIC_API_URL: `http://localhost:${port + 99}`,
     GOOGLE_CLIENT_ID: "test-client",
     GOOGLE_TOKENINFO_URL: `http://localhost:${port + 98}/tokeninfo`,
-    AZURE_SPEECH_KEY: "fake-voice-key",
-    AZURE_SPEECH_URL: `http://localhost:${port + 97}`,
+    GEMINI_API_KEY: "fake-gemini-key",
+    GEMINI_API_URL: `http://localhost:${port + 96}`,
+    GEMINI_WS_URL: `ws://localhost:${port + 96}`,
+    DEV_CONNECT_SRC: `ws://localhost:${port + 96}`,
     SESSION_SECRET: "local-test-secret",
     // Most tests run as a guest, so the sign-in wall is off unless a test asks for it.
     REQUIRE_SIGN_IN: requireSignIn ? "1" : "0",
@@ -41,8 +43,8 @@ export async function startStack({ port = 3000, quiet = false, requireSignIn = f
     try { if ((await fetch(`http://localhost:${port}/api/config`)).ok) break; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
-  const stop = () => { app.kill(); ai.server.close(); google.server.close(); speech.server.close(); };
-  return { url: `http://localhost:${port}`, aiCalls: ai.calls, voiceCalls: speech.calls, stop };
+  const stop = () => { app.kill(); ai.server.close(); google.server.close(); gemini.server.close(); };
+  return { url: `http://localhost:${port}`, aiCalls: ai.calls, gemini, stop };
 }
 
 // `node tests/stack.mjs` (npm run dev): keep it running until you press Ctrl+C.
@@ -50,7 +52,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // "npm run dev" behaves like the real site (sign-in needed to create) unless REQUIRE_SIGN_IN=0.
   const stack = await startStack({ port: Number(process.env.PORT) || 3000, requireSignIn: process.env.REQUIRE_SIGN_IN !== "0" });
   console.log(`\nCram Arcade (fake AI, test mode) is running at ${stack.url}`);
-  console.log("AI study sets here are free stand-ins (always a small Cell Biology set).");
+  console.log("AI study sets here are free stand-ins (always a small Cell Biology set), and the tutor on Learn is a scripted stand-in.");
   console.log("Google sign-in doesn't work in this mode; everything else does. Press Ctrl+C to stop.\n");
   process.on("SIGINT", () => { stack.stop(); process.exit(0); });
 }

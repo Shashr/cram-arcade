@@ -97,9 +97,6 @@ await step("screens: Home leads to Learn, Practice and Assess; the nav has six p
   await p.click("#sound-btn");
   check((await p.textContent("#sound-state")) === "Off" && await p.evaluate(() => !fx.on), "the sound setting didn't switch off");
   await p.click("#sound-btn");
-  await p.click("#set-voice");
-  check(await p.evaluate(() => lesson.voiceOn === false && localStorage.getItem("cram-lesson-voice") === "off") && (await p.getAttribute("#set-voice", "aria-pressed")) === "false", "the teacher's voice setting didn't switch off");
-  await p.click("#set-voice");
   const basePx = await p.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
   await p.click('#set-size-text [data-value="largest"]');
   check(await p.evaluate((b) => parseFloat(getComputedStyle(document.documentElement).fontSize) === b * 1.25, basePx), "Largest text didn't make the text bigger");
@@ -182,185 +179,65 @@ await step("create a study set straight from Home (fake AI): ready banner, terms
   return ready.trim().slice(0, 70);
 });
 
-await step("AI lesson: the whiteboard teaches, answers a question, and saves a set", async () => {
-  await p.evaluate(() => { lesson.voiceOn = false; goPage("learn"); });
-  check(await p.isVisible("#teach-btn") && !(await p.isVisible("#make-btn")), "Learn screen shows the wrong button");
-  check(!(await p.isVisible("#source")) && !(await p.isVisible("#learn-knows")) && await p.isVisible("#more-toggle"), "Learn should start with just the topic, with the rest behind Add notes or options");
-  await p.fill("#learn-topic", "photosynthesis");
-  await p.click("#teach-btn");
-  await p.waitForSelector("#lesson[open]", { timeout: 10000 });
-  await p.waitForSelector("#board .b-title", { timeout: 5000 });
-  await p.evaluate(() => { setPlaying(false); goToStep(3); });
-  await p.waitForSelector("#board svg.diagram", { timeout: 3000 });
-  // Sketches: real drawings, with unknown shapes thrown away by the server.
-  const sketchStep = await p.evaluate(() => lesson.data.steps.findIndex((st) => st.board.some((b) => b.kind === "sketch")));
-  check(sketchStep >= 0, "the lesson has no sketch");
-  check(await p.evaluate((i) => lesson.data.steps[i].board[0].shapes.length === 5, sketchStep), "the server didn't clean the sketch's shapes");
-  await p.evaluate((i) => goToStep(i), sketchStep);
-  await p.waitForSelector("#board svg.sketch .sk-needle-n", { timeout: 3000 });
-  // The next step adds to the same drawing (it doesn't start a new one) and shows an analogy.
-  await p.evaluate((i) => { lesson.token++; drawBoard(i + 1, false); }, sketchStep);
-  check(await p.evaluate(() => board.querySelectorAll("svg.sketch").length === 1 && !!board.querySelector("svg.sketch .sk-lead") && !!board.querySelector("svg.sketch .tint")), "the drawing didn't grow in place");
-  check(await p.evaluate(() => !!board.querySelector(".b-analogy")), "no analogy card on the board");
-  // Live fluid flow: it runs, the slider changes the Reynolds number, and walls can be drawn.
-  const flowStep = await p.evaluate(() => lesson.data.steps.findIndex((st) => st.board.some((b) => b.kind === "flow")));
-  check(flowStep >= 0, "the lesson has no flow simulation");
-  await p.evaluate((i) => { lesson.token++; drawBoard(i, false); }, flowStep);
-  await p.waitForSelector("#board .b-flow canvas", { timeout: 3000 });
-  const t1 = await p.evaluate(() => document.querySelector("#board .b-flow").flowSim.t);
-  await p.waitForTimeout(700);
-  const t2 = await p.evaluate(() => document.querySelector("#board .b-flow").flowSim.t);
-  check(t2 > t1, "the flow simulation isn't running");
-  await p.evaluate(() => { const r = document.querySelector("#board .flow-re input"); r.value = "20"; r.dispatchEvent(new Event("input")); });
-  check((await p.textContent("#board .flow-regime")).includes("steady"), "the Reynolds slider didn't change the flow description");
-  const box = await p.locator("#board .flow-canvas").boundingBox();
-  await p.mouse.move(box.x + box.width * 0.6, box.y + box.height * 0.3); await p.mouse.down(); await p.mouse.move(box.x + box.width * 0.62, box.y + box.height * 0.6, { steps: 4 }); await p.mouse.up();
-  check(await p.evaluate(() => document.querySelector("#board .b-flow").flowSim.hasDrawn() && !document.querySelector("#board .flow-clear").hidden), "drawing a wall didn't work");
-  // 3D scenes: drawn, unknown parts dropped, and they turn with the arrow keys.
-  const sceneStep = await p.evaluate(() => lesson.data.steps.findIndex((st) => st.board.some((b) => b.kind === "scene3d")));
-  check(sceneStep >= 0, "the lesson has no 3D scene");
-  check(await p.evaluate((i) => lesson.data.steps[i].board[0].parts.length === 4, sceneStep), "the server didn't clean the 3D parts");
-  await p.evaluate((i) => { lesson.token++; drawBoard(i, false); }, sceneStep);
-  const before3d = await p.getAttribute("#board svg.scene3d .s3-north", "d");
-  await p.focus("#board svg.scene3d");
-  await p.keyboard.press("ArrowRight");
-  check((await p.getAttribute("#board svg.scene3d .s3-north", "d")) !== before3d, "the 3D scene doesn't turn");
-  // The drawing is paced to last about as long as the teacher talks.
-  const paced = await p.evaluate(() => { lesson.playing = true; const st = lesson.data.steps.find((x) => x.say.split(/\s+/).length > 0 && x.board.length); const i = lesson.data.steps.indexOf(st); lesson.pace = 1; const natural = drawBoard(i, true); lesson.pace = 3; const slow = drawBoard(i, true); lesson.pace = 1; lesson.playing = false; return slow > natural * 2; });
-  check(paced, "the drawing speed can't be stretched to the narration");
-  await p.fill("#lesson-question", "why are leaves green?");
-  await p.click("#lesson-ask button[type=submit]");
-  await p.waitForFunction(() => lesson.data.steps.some((s) => s.answer), null, { timeout: 5000 });
-  await p.evaluate(() => showLessonCheck());
-  const before = await p.evaluate(() => player.tickets);
-  await p.evaluate(() => document.querySelectorAll(".check-q").forEach((q, i) => q.querySelectorAll(".check-opt")[lesson.data.quiz[i].answer].click()));
-  check((await p.evaluate(() => player.tickets)) > before, "no tickets for the lesson check");
-  await p.click("#lesson .sheet-close");
-  check((await p.textContent("#lessons-list")).includes("Photosynthesis"), "the lesson isn't in Your lessons");
-  check(await p.evaluate(() => savedSets()[0].kind === "lesson" && !!savedSets()[0].lesson), "lesson wasn't saved as a set");
-});
-
-await step("AI teacher: setup choices, outline, checks graded both ways, questions on their own page, honest summary", async () => {
-  const t = await newPage();
-  await t.evaluate(() => { localStorage.setItem("cram-lesson-voice", "off"); lesson.voiceOn = false; goPage("learn"); });
-  // Nothing typed: a clear error on the topic box, nothing sent.
-  const calls = stack.aiCalls.length;
-  await t.click("#teach-btn");
-  check(await t.getAttribute("#learn-topic", "aria-invalid") === "true" && stack.aiCalls.length === calls, "empty lesson wasn't stopped");
-  await t.click("#topic-ideas .chip >> nth=1");
-  await t.click("#more-toggle");
-  check(await t.isVisible("#source") && await t.isVisible("#learn-knows") && await t.isVisible("#make-subject") && await t.getAttribute("#more-toggle", "aria-expanded") === "true", "Add notes or options should reveal notes, files, the subject and teaching style");
-  await t.click("#learn-prefs summary");
-  await t.click('[data-level="advanced"]');
-  await t.click('[data-style="steps"]');
-  const sent = t.waitForRequest((r) => r.url().endsWith("/api/lesson") && r.postDataJSON()?.action === "start");
-  await t.press("#learn-topic", "Enter");
-  const body = (await sent).postDataJSON();
-  check(body.text === "The parts of a cell" && body.prefs.level === "advanced" && body.prefs.style.includes("steps"), "topic or preferences weren't sent");
-  await t.waitForSelector("#lesson[open]", { timeout: 10000 });
-  // The outline shows the lesson's real sections plus the summary.
-  const names = await t.$$eval("#outline-list .outline-name", (n) => n.map((x) => x.textContent));
-  check(names.join("|") === "What plants need|Following the energy|Air and leaves|Putting it together|Summary and quiz", `outline is wrong: ${names.join("|")}`);
-  check(await t.textContent("#teacher-state") !== "Speaking", "the teacher says it's speaking with the voice off");
-  // The first check stops the lesson and waits for the student.
-  await t.waitForSelector("#check-card:not([hidden])", { timeout: 20000 });
-  check(await t.textContent("#teacher-state") === "Your turn" && !(await t.evaluate(() => lesson.playing)), "the lesson didn't stop for the check");
-  await t.fill("#check-answer", "um not sure");
-  await t.press("#check-answer", "Enter");
-  await t.waitForSelector("#check-go:not([hidden])", { timeout: 8000 });
-  check((await t.textContent("#check-result")).includes("Not yet"), "a wrong answer wasn't graded as not yet");
-  check(await t.evaluate(() => lesson.data.steps.filter((s) => s.recap).length === 2), "no second explanation after a wrong answer");
-  // The teacher adapts: a simpler follow-up question after the second explanation, and the next section rewritten.
-  const adapt = await t.evaluate(() => {
-    const st = lesson.data.steps;
-    const fresh = st.filter((s) => s.adapted);
-    return {
-      followup: st.filter((s) => s.recap).at(-1).check, note: document.querySelector(".check-adapted")?.textContent || "",
-      n: fresh.length, section: fresh[0]?.section, kinds: fresh.flatMap((s) => s.board.map((b) => b.kind)), keptCheck: fresh.at(-1)?.check?.question,
-      curves: fresh[0]?.board[0].curves?.length, dropped: fresh.some((s) => s.section === "Should be dropped" || s.check?.question === "dropped?"),
-      kept: st.findIndex((s) => s.section === "Following the energy" && !s.adapted) === st.findLastIndex((s) => s.adapted) + 1,
-    };
-  });
-  check(adapt.followup?.followup === true && adapt.followup.question.includes("bounce back"), `no follow-up question after a wrong answer: ${JSON.stringify(adapt.followup)}`);
-  check(adapt.n === 3 && adapt.note.includes("added a short lead-in") && !adapt.dropped && adapt.kept, `the teacher's lead-in wasn't added before the next section (which must stay whole): ${JSON.stringify(adapt)}`);
-  // An unreadable curve is refused by the server, and a drawing with overlapping labels becomes its words.
-  check(adapt.kinds.join() === "graph,parts,bullets" && adapt.curves === 1, `the rewrite's board items weren't checked: ${adapt.kinds.join()} / ${adapt.curves} curves`);
-  // The graph is plotted from its equation: the curve passes through the marked point (2, 5).
-  const plot = await t.evaluate(() => {
-    const host = document.createElement("div");
-    const st = lesson.data.steps.filter((s) => s.adapted);
-    const keep = [...board.childNodes];
-    board.replaceChildren();
-    drawItem(st[0].board[0], false, 0); drawItem(st[1].board[0], false, 0);
-    host.append(...board.childNodes);
-    board.replaceChildren(...keep);
-    document.body.append(host);
-    const path = host.querySelector(".g-curve"), dot = host.querySelector(".g-point");
-    const len = path.getTotalLength(); let best = 1e9;
-    for (let k = 0; k <= 400; k++) { const p = path.getPointAtLength((len * k) / 400); best = Math.min(best, Math.hypot(p.x - dot.cx.baseVal.value, p.y - dot.cy.baseVal.value)); }
-    const out = { best, ticks: host.querySelectorAll(".g-tick").length, parts: host.querySelectorAll(".b-parts-list dt").length, label: host.querySelector("svg").getAttribute("aria-label") };
-    host.remove();
-    return out;
-  });
-  check(plot.best < 2 && plot.ticks >= 6 && plot.parts === 2 && plot.label.includes("rate of photosynthesis against light"), `the graph isn't plotted accurately: ${JSON.stringify(plot)}`);
-  await t.click("#check-go");
-  await t.waitForFunction(() => lesson.data.steps[lesson.i]?.recap, null, { timeout: 5000 });
-  check(await t.isVisible("#lesson-back") && (await t.textContent("#teacher-where")) === "Explaining it another way", "the second explanation isn't marked");
-  // Back to the lesson: its own page again, not drawn on the answer.
-  await t.click("#lesson-back");
-  await t.waitForFunction(() => !lesson.data.steps[lesson.i]?.answer, null, { timeout: 5000 });
-  check(!(await t.textContent("#board")).includes("Why are leaves green?"), "the lesson was drawn on top of the answer");
-  // A follow-up question carries where the student is.
-  const asked = t.waitForRequest((r) => r.url().endsWith("/api/lesson") && r.postDataJSON()?.action === "ask");
-  await t.fill("#lesson-question", "what about at night?");
-  await t.press("#lesson-question", "Enter");
-  check((await asked).postDataJSON().lesson.includes("WHERE THEY ARE NOW"), "the question didn't say where the student is");
-  await t.waitForFunction(() => lesson.data.steps.some((s) => s.asked === "what about at night?"), null, { timeout: 5000 });
-  // A right answer to the second check.
-  await t.evaluate(() => { const i = lesson.data.steps.findIndex((s) => s.check?.question === "Why are leaves green?"); setPlaying(false); openCheck(i); });
-  await t.fill("#check-answer", "chlorophyll reflects green light");
-  await t.click("#check-submit");
-  await t.waitForSelector("#check-go:not([hidden])", { timeout: 8000 });
-  check((await t.textContent("#check-result")).includes("got it"), "a right answer wasn't accepted");
-  // The summary: sections, takeaways, both answers, and review only from what was missed.
-  await t.evaluate(() => showLessonCheck());
-  const end = await t.textContent(".lesson-end");
-  check(end.includes("What you covered") && end.includes("It happens in chloroplasts.") && end.includes("Why leaves are green"), "summary is missing parts");
-  check(await t.$$eval(".check-list li", (l) => l.length) === 2, "summary should list the 2 checks answered");
-  await t.evaluate(() => document.querySelectorAll(".check-q").forEach((q) => q.querySelectorAll(".check-opt")[0].click()));
-  check((await t.textContent(".review-list")).includes("What gas do plants take in?"), "a missed quiz question isn't in the review list");
-  // Closing and reopening picks up the section, not step 1.
-  await t.evaluate(() => { lesson.finished = false; lesson.i = lesson.data.steps.findIndex((s) => s.section === "Air and leaves") + 1; rememberPlace(); });
-  await t.click("#lesson .sheet-close");
-  await t.evaluate(() => openLesson(state.set.lesson));
-  check(await t.evaluate(() => lesson.data.steps[lesson.i].section === "Air and leaves" && !lesson.playing), "reopening didn't pick up where the student left off");
-  await t.click("#lesson .sheet-close");
-  // The check endpoint refuses empty answers.
-  const bad = await t.evaluate(() => fetch("/api/lesson", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "check", question: "q", expect: "e", response: "" }) }).then((r) => r.status));
-  check(bad === 400, "an empty check answer wasn't refused");
+await step("AI tutor: a live session talks, writes on the whiteboard, checks understanding and makes practice", async () => {
+  const t = await newPage(1280);
+  await t.evaluate(() => goPage("learn"));
+  check(await t.isVisible("#tutor-board") && await t.isVisible("#tutor-empty") && (await t.$$(".t-idea")).length >= 3, "Learn doesn't show the tutor, its empty board and ideas");
+  const tokensBefore = stack.gemini.tokens.length;
+  await t.fill("#tutor-input", "Teach me photosynthesis");
+  await t.evaluate(() => $("tutor-composer").requestSubmit());
+  await t.waitForFunction(() => tutor.state.connected, null, { timeout: 8000 });
+  // The token carries the tutor's instructions and tools, locked, and never the key.
+  const tok = stack.gemini.tokens[tokensBefore];
+  check(tok && tok.uses === 1 && tok.bidiGenerateContentSetup.systemInstruction.parts[0].text.length > 500 && tok.bidiGenerateContentSetup.tools[0].functionDeclarations.length >= 15 && tok.fieldMask.includes("tools"), "the live token isn't locked to the tutor's setup");
+  check(!(await t.evaluate(() => JSON.stringify(localStorage) + document.documentElement.outerHTML)).includes("fake-gemini-key"), "the Gemini key reached the browser");
+  // The request reaches the live tutor, which writes, graphs, sketches and asks a quick check.
+  await t.waitForSelector(".t-check .t-choice", { timeout: 10000 });
+  await t.waitForFunction(() => !document.querySelector(".tutor-writing.on"), null, { timeout: 15000 });
+  const board = await t.evaluate(() => ({ texts: document.querySelectorAll("#tutor-board text").length, title: $("tutor-page-title").textContent, empty: !$("tutor-empty").classList.contains("gone") }));
+  check(board.texts > 5 && /Photosynthesis/.test(board.title) && !board.empty, `the whiteboard wasn't written on: ${JSON.stringify(board)}`);
+  check(await t.evaluate(() => document.querySelector("#tutor-board mjx-container, #tutor-board svg svg, #tutor-board g[data-math]") !== null || document.querySelectorAll("#tutor-board path").length > 5), "no maths or drawing on the board");
+  check(await t.evaluate(() => tutor.learner.observations.some((o) => o.text === "Likes a picture first")), "the learner profile didn't update");
+  check((await t.$$(".t-msg.student")).length >= 1 && (await t.$$(".t-trace")).length >= 1, "the chat doesn't show the message or what was written");
+  // Answer the quick check: the right one turns green and the tutor hears about it.
+  const sent = () => stack.gemini.live.at(-1).sent.length;
+  const n = sent();
+  await t.click(".t-check .t-choice:nth-child(2)");
+  check(await t.$(".t-check .t-choice.right"), "the right answer wasn't marked");
+  await t.waitForFunction(() => document.querySelectorAll(".t-msg.tutor").length >= 2, null, { timeout: 8000 });
+  check(sent() > n && JSON.stringify(stack.gemini.live.at(-1).sent.slice(n)).includes("quick check"), "the tutor wasn't told the answer");
+  // Ask for practice: the tutor makes a set, which appears in Practice.
+  await t.fill("#tutor-input", "Can I have some practice on this?");
+  await t.evaluate(() => $("tutor-composer").requestSubmit());
+  await t.waitForFunction(() => Number($("tutor-practice-count").textContent) > 0, null, { timeout: 12000 });
+  await t.click("#tutor-tab-practice");
+  check((await t.$$("#tutor-practice .t-q")).length > 0 && !(await t.isVisible("#tutor-composer")), "practice questions don't show");
+  await t.click("#tutor-tab-chat");
+  // End it.
+  await t.click("#tutor-start");
+  await t.waitForFunction(() => !tutor.state.connected, null, { timeout: 5000 });
+  check((await t.textContent("#tutor-start")) === "Start talking", "the session didn't end");
+  // Learn it from a set: the tutor gets the set, ready to start.
+  await t.evaluate(() => tutor.teach("Teach me Cells.", { title: "Cells", material: "Cells are the units of life." }));
+  check(await t.isVisible("#tutor-pending") && (await t.inputValue("#tutor-input")).includes("Cells"), "Learn it didn't bring the set to the tutor");
+  // Google's free limit used up: a clear message, nothing counted, and no session.
+  const q = await newPage(1280);
+  await q.evaluate(() => goPage("learn"));
+  stack.gemini.ctl.quota = true;
+  await q.click("#tutor-start");
+  await q.waitForFunction(() => /free limit/.test($("tutor-chat").textContent), null, { timeout: 8000 });
+  stack.gemini.ctl.quota = false;
+  const after = await q.evaluate(() => fetch(`/api/tutor?device=${DEVICE_ID}`).then((r) => r.json()));
+  check(!(await q.evaluate(() => tutor.state.connected)) && after.tutor.used === 0, "a refused free-limit session should say so and not count");
+  await q.close();
+  // Everything still fits on a phone: the board becomes a scrolling notebook.
+  await t.setViewportSize({ width: 390, height: 844 });
+  await t.evaluate(() => { $("tutor-new-board").click(); });
+  await t.waitForTimeout(200);
+  const phone = await t.evaluate(() => ({ layout: $("tutor-board").dataset.layout, over: document.documentElement.scrollWidth - innerWidth }));
+  check(phone.layout === "tall" && phone.over <= 0, `phone layout is wrong: ${JSON.stringify(phone)}`);
   await t.close();
-});
-
-await step("natural voice: lesson lines are fetched as audio (fake Azure), with the device voice as a choice", async () => {
-  const v = await newPage();
-  const before = stack.voiceCalls.length;
-  await v.evaluate(() => goPage("learn"));
-  await v.fill("#learn-topic", "photosynthesis");
-  await v.click("#teach-btn");
-  await v.waitForSelector("#lesson[open]", { timeout: 10000 });
-  await v.waitForFunction(() => voiceState.clips.size > 0, null, { timeout: 8000 });
-  await v.waitForTimeout(600);
-  const call = stack.voiceCalls[before];
-  check(call && call.key === "fake-voice-key" && call.body.includes("MultilingualNeural"), "the voice request didn't reach Azure correctly");
-  const voices = await v.$$eval("#lesson-voice-pick option", (o) => o.map((x) => x.value));
-  check(voices.filter((x) => x.startsWith("cloud:")).length === 4, "natural voices missing from the voice menu");
-  const gpu = await v.evaluate(() => Boolean(navigator.gpu));
-  check(voices.filter((x) => x.startsWith("local:")).length === (gpu ? 4 : 0), "on-device voices should be offered only where the graphics chip can be used");
-  const bad = await v.evaluate(() => fetch("/api/voice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "" }) }).then((r) => r.status));
-  check(bad === 400, "empty voice text wasn't refused");
-  await v.click("#lesson .sheet-close");
-  await v.close();
-  return `${stack.voiceCalls.length - before} lines read`;
+  return `${stack.gemini.tokens.length - tokensBefore} live token(s)`;
 });
 
 await step("flashcards open with the new set", async () => {

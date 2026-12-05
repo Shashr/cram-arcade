@@ -31,13 +31,14 @@ export const LIMITS = {
   monthlyBudget: num("AI_MONTHLY_BUDGET_USD", 4), // dollars per month, across everyone
   priceIn: num("AI_PRICE_IN_PER_M", 0.1), // dollars per million input tokens
   priceOut: num("AI_PRICE_OUT_PER_M", 0.5), // dollars per million output tokens
-  // Questions asked during a lesson are small, so they have their own, bigger allowance
-  // (and still come out of the same dollar budget).
-  questionsPerAccount: num("AI_DAILY_QUESTIONS_PER_ACCOUNT", 20),
-  questionsPerGuest: num("AI_DAILY_QUESTIONS_PER_GUEST", 10),
-  questionsPerNetworkDay: num("AI_DAILY_QUESTIONS_PER_NETWORK", 200),
-  questionsPerNetworkMinute: num("AI_QUESTIONS_PER_MINUTE_PER_NETWORK", 30),
-  questionsPerDay: num("AI_DAILY_QUESTIONS_TOTAL", 1000),
+  // The live AI tutor is counted in 10-minute stretches of conversation (TUTOR_MINUTES).
+  // Each stretch reserves TUTOR_STRETCH_USD from the same dollar budget.
+  tutorPerAccount: num("AI_DAILY_TUTOR_PER_ACCOUNT", 3),
+  tutorPerGuest: num("AI_DAILY_TUTOR_PER_GUEST", 1),
+  tutorPerNetworkDay: num("AI_DAILY_TUTOR_PER_NETWORK", 40),
+  tutorPerNetworkMinute: num("AI_TUTOR_PER_MINUTE_PER_NETWORK", 10),
+  tutorPerDay: num("AI_DAILY_TUTOR_TOTAL", 300),
+  tutorStretchUsd: num("TUTOR_STRETCH_USD", 0.1),
   // Practice and mock exams: building a batch of questions, or marking a session's written
   // answers, each count as one. (Still inside the same dollar budget.)
   practicePerAccount: num("AI_DAILY_PRACTICE_PER_ACCOUNT", 12),
@@ -45,17 +46,11 @@ export const LIMITS = {
   practicePerNetworkDay: num("AI_DAILY_PRACTICE_PER_NETWORK", 150),
   practicePerNetworkMinute: num("AI_PRACTICE_PER_MINUTE_PER_NETWORK", 20),
   practicePerDay: num("AI_DAILY_PRACTICE_TOTAL", 600),
-  // Lines read aloud by the natural voice. A lesson is about 12-22 lines.
-  voicePerPerson: num("AI_DAILY_VOICE_PER_PERSON", 200),
-  voicePerNetworkDay: num("AI_DAILY_VOICE_PER_NETWORK", 1500),
-  voicePerNetworkMinute: num("AI_VOICE_PER_MINUTE_PER_NETWORK", 80),
-  voicePerDay: num("AI_DAILY_VOICE_TOTAL", 8000),
 };
-// Which set of counters a request uses: AI sets and lessons, or lesson questions.
+// Which set of counters a request uses: AI sets, live tutor time, or practice.
 const SETS = { prefix: "", minute: () => LIMITS.perNetworkMinute, ipDay: () => LIMITS.perNetworkDay, all: () => LIMITS.perDay };
-export const QUESTIONS = { prefix: "q:", minute: () => LIMITS.questionsPerNetworkMinute, ipDay: () => LIMITS.questionsPerNetworkDay, all: () => LIMITS.questionsPerDay };
+export const TUTOR = { prefix: "t:", minute: () => LIMITS.tutorPerNetworkMinute, ipDay: () => LIMITS.tutorPerNetworkDay, all: () => LIMITS.tutorPerDay };
 export const PRACTICE = { prefix: "p:", minute: () => LIMITS.practicePerNetworkMinute, ipDay: () => LIMITS.practicePerNetworkDay, all: () => LIMITS.practicePerDay };
-export const VOICE = { prefix: "v:", minute: () => LIMITS.voicePerNetworkMinute, ipDay: () => LIMITS.voicePerNetworkDay, all: () => LIMITS.voicePerDay };
 export const AI_ENABLED = process.env.AI_ENABLED !== "false"; // emergency off switch
 
 const MICRO = 1_000_000; // budgets are stored in millionths of a dollar (whole numbers)
@@ -107,19 +102,17 @@ export function whoIs(session, deviceId, plan = "free") {
   return { signedIn: false, plan: "free", limit: LIMITS.perGuest, counters: [[device, LIMITS.perGuest]] };
 }
 
-// The same person, counted against the lesson-question allowance instead of AI sets.
-// The same person, counted against the read-aloud allowance.
-export function voiceWho(who) {
-  return { ...who, limit: LIMITS.voicePerPerson, counters: who.counters.map(([key]) => [`v:${key}`, LIMITS.voicePerPerson]) };
-}
+// The same person, counted against the practice allowance instead of AI sets.
 export function practiceWho(who) {
   const limit = who.signedIn ? (PLANS[who.plan] || PLANS.free).practice : LIMITS.practicePerGuest;
   return { ...who, limit, counters: who.counters.map(([key]) => [`p:${key}`, limit]) };
 }
-export function questionsWho(who) {
-  const limit = who.signedIn ? (PLANS[who.plan] || PLANS.free).questions : LIMITS.questionsPerGuest;
-  return { ...who, limit, counters: who.counters.map(([key]) => [`q:${key}`, limit]) };
+// The same person, counted in 10-minute stretches of live tutoring.
+export function tutorWho(who) {
+  const limit = who.signedIn ? (PLANS[who.plan] || PLANS.free).tutor : LIMITS.tutorPerGuest;
+  return { ...who, limit, counters: who.counters.map(([key]) => [`t:${key}`, limit]) };
 }
+export const tutorStretchMicro = () => toMicro(LIMITS.tutorStretchUsd);
 
 
 export async function usageFor(who) {

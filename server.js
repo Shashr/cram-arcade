@@ -11,13 +11,12 @@ import crew from "./api/crew.js";
 import account from "./api/account.js";
 import config from "./api/config.js";
 import classroom from "./api/classroom.js";
-import lesson from "./api/lesson.js";
-import voice from "./api/voice.js";
+import tutor from "./api/tutor.js";
 import practice from "./api/practice.js";
 import admin from "./api/admin.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const apis = { "/api/generate": generate, "/api/crew": crew, "/api/account": account, "/api/config": config, "/api/classroom": classroom, "/api/lesson": lesson, "/api/voice": voice, "/api/practice": practice, "/api/admin": admin };
+const apis = { "/api/generate": generate, "/api/crew": crew, "/api/account": account, "/api/config": config, "/api/classroom": classroom, "/api/tutor": tutor, "/api/practice": practice, "/api/admin": admin };
 
 const types = {
   ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
@@ -29,7 +28,9 @@ const types = {
 // catches anything the Content Security Policy would block. (No https upgrade on localhost.)
 const vercelConfig = JSON.parse(await readFile(path.join(root, "vercel.json"), "utf8"));
 const securityHeaders = (vercelConfig.headers.find((h) => h.source === "/(.*)")?.headers || [])
-  .map(({ key, value }) => [key, key === "Content-Security-Policy" ? value.replace(/;\s*upgrade-insecure-requests/, "") : value]);
+  .map(({ key, value }) => [key, key === "Content-Security-Policy" ? value.replace(/;\s*upgrade-insecure-requests/, "")
+    // The fake tutor (npm run dev) answers on its own local port.
+    .replace("connect-src 'self'", `connect-src 'self'${process.env.DEV_CONNECT_SRC ? ` ${process.env.DEV_CONNECT_SRC}` : ""}`) : value]);
 
 const server = http.createServer(async (req, res) => {
   // Small helpers so the api/ functions work the same way they do on Vercel.

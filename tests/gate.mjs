@@ -85,8 +85,11 @@ await step("a visitor who tries to create, learn, build practice, sit an exam, a
   check((await gateText()).includes("create study sets"), "typing your own set should ask too");
   await closeGate();
   await p.evaluate(() => goPage("learn"));
-  await p.click("#teach-btn");
-  check((await gateText()) === "You need to sign in to learn with the AI teacher.", `Teach button: "${await gateText()}"`);
+  await p.click("#tutor-start");
+  check((await gateText()) === "You need to sign in to talk with the AI tutor.", `Start talking: "${await gateText()}"`);
+  await closeGate();
+  await p.click(".t-idea");
+  check((await gateText()).includes("AI tutor"), `An idea to start with: "${await gateText()}"`);
   await closeGate();
   await p.evaluate(() => goPage("practice"));
   await p.click("#mode-custom");

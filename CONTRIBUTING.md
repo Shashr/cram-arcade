@@ -53,8 +53,8 @@ free and takes about 20 seconds. Everything should say PASS.
 | `app.js` | Everything that happens in the browser: games, tickets, prizes, crews, classes, calendar, sign-in, animations |
 | `style.css` | The whole look. Colour tokens are at the top (`--yellow`, `--blue`, …) |
 | `api/generate.js` | Makes AI study sets with Claude |
-| `api/lesson.js` | The AI teacher: whiteboard lessons and answers to questions (drawn by the "AI lessons" part of `app.js`) |
-| `api/voice.js` | The teacher's natural voice (Azure Speech), with a monthly cap that keeps it free |
+| `api/tutor.js` | The live AI tutor on Learn (Gemini Live): short-lived connection tokens with its instructions and whiteboard tools locked in, plus its practice questions |
+| `tutor.js`, `tutor-mic.js` | The tutor in the browser: the live conversation, the whiteboard it draws on, practice, and the microphone |
 | `api/_aiguard.js` | Limits and the spending budget for AI. **Every AI call must go through it.** |
 | `api/account.js` | Google sign-in, saving progress, deleting accounts |
 | `api/crew.js`, `api/classroom.js` | Crew leaderboards and teacher classes |

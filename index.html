@@ -143,10 +143,6 @@
           <div class="set-text"><span class="set-name" id="sn-sound">Sound effects</span><span class="set-hint">Clicks, right and wrong answers, and the games.</span></div>
           <button id="sound-btn" class="switch-btn sound-btn" type="button" aria-pressed="true" aria-labelledby="sn-sound"><span class="switch-track" aria-hidden="true"></span><span class="switch-state" id="sound-state">On</span></button>
         </div>
-        <div class="set-row">
-          <div class="set-text"><span class="set-name" id="sn-voice">Teacher's voice</span><span class="set-hint">The AI teacher reads each step out loud. Off shows the words only.</span></div>
-          <button id="set-voice" class="switch-btn" type="button" aria-pressed="true" aria-labelledby="sn-voice"><span class="switch-track" aria-hidden="true"></span><span class="switch-state">On</span></button>
-        </div>
       </section>
       <section class="set-group" aria-labelledby="sg-display">
         <h3 class="set-group-title" id="sg-display">Display</h3>
@@ -238,91 +234,77 @@
   <div class="ticket-toast" id="ticket-toast" role="status" aria-live="polite"></div>
 
   <!-- The AI teacher: a narrated whiteboard lesson (app.js, "AI lessons") -->
-  <dialog id="lesson" class="lesson" aria-labelledby="lesson-title">
-    <div class="lesson-top">
-      <button class="btn btn-quiet outline-toggle" id="outline-toggle" type="button" aria-label="Lesson sections" aria-expanded="false" aria-controls="lesson-outline">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>Sections</span>
-      </button>
-      <div class="lesson-heading">
-        <h2 id="lesson-title">Lesson</h2>
-        <div class="lesson-meter" aria-hidden="true"><span id="lesson-meter-fill"></span></div>
-      </div>
-      <span class="lesson-progress" id="lesson-progress" aria-live="off"></span>
-      <div class="lesson-sound">
-        <button class="btn btn-small btn-quiet icon-btn" id="lesson-voice" type="button" aria-pressed="false" aria-label="Mute the teacher">
-          <svg class="i-sound" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>
-          <svg class="i-muted" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>
-        </button>
-        <details class="voice-menu" id="voice-menu">
-          <summary class="btn btn-small btn-quiet icon-btn" aria-label="Choose the teacher's voice"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg></summary>
-          <div class="voice-pop">
-            <label for="lesson-voice-pick">Teacher's voice</label>
-            <select class="voice-pick" id="lesson-voice-pick"></select>
-            <p class="voice-note" id="voice-note"></p>
-          </div>
-        </details>
-      </div>
-      <button class="sheet-close" type="button" data-close aria-label="Close the lesson">×</button>
+  <dialog id="tutor-settings" class="sheet" aria-labelledby="tutor-settings-title">
+    <div class="sheet-head">
+      <h2 id="tutor-settings-title">Your tutor</h2>
+      <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
     </div>
-    <div class="lesson-body">
-      <nav class="lesson-outline" id="lesson-outline" aria-label="Lesson sections">
-        <p class="outline-head">In this lesson</p>
-        <ol class="outline-list" id="outline-list"></ol>
-      </nav>
-      <div class="board-frame">
-        <div class="board" id="board" aria-label="Whiteboard"></div>
+    <form class="tutor-form" id="tutor-settings-form">
+      <label class="label" for="tutor-set-name">Tutor's name</label>
+      <input class="text-input" id="tutor-set-name" maxlength="24" autocomplete="off">
+      <div class="tutor-form-row">
+        <div><label class="label" for="tutor-set-voice">Voice</label><select class="text-input" id="tutor-set-voice"></select></div>
+        <div><label class="label" for="tutor-set-accent">Accent</label><select class="text-input" id="tutor-set-accent"></select></div>
       </div>
-    </div>
-    <div class="teacher-bar" id="teacher-bar" data-state="paused">
-      <svg class="teacher" id="teacher" viewBox="0 0 80 80" aria-hidden="true">
-        <path class="t-antenna" d="M40 6v9"/><circle class="t-bulb" cx="40" cy="6" r="4"/>
-        <rect class="t-head" x="12" y="15" width="56" height="46" rx="14"/>
-        <circle class="t-eye" cx="29" cy="36" r="5"/><circle class="t-eye" cx="51" cy="36" r="5"/>
-        <rect class="t-glasses" x="19" y="27" width="20" height="18" rx="6"/><rect class="t-glasses" x="41" y="27" width="20" height="18" rx="6"/>
-        <path class="t-glasses" d="M39 34h2"/>
-        <rect class="t-mouth" x="31" y="49" width="18" height="5" rx="2.5"/>
-        <rect class="t-body" x="22" y="63" width="36" height="14" rx="6"/>
-      </svg>
-      <p class="caption" id="lesson-caption" aria-live="polite"></p>
-      <p class="teacher-status"><span class="state-dot" aria-hidden="true"></span><span id="teacher-state">Paused</span><span class="teacher-where" id="teacher-where"></span></p>
-      <button class="btn btn-small back-btn" id="lesson-back" type="button" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Back to the lesson
-      </button>
-    </div>
-    <form class="check-card" id="check-card" hidden>
-      <p class="check-label">Your turn: explain it in your own words</p>
-      <p class="check-question" id="check-question"></p>
-      <div class="check-entry">
-        <label class="visually-hidden" for="check-answer">Your answer</label>
-        <textarea id="check-answer" class="text-input" rows="2" maxlength="500" placeholder="Type your answer. It doesn't need to be perfect."></textarea>
-        <button class="btn btn-quiet tool-btn" id="check-mic" type="button" aria-pressed="false" hidden aria-label="Answer by voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+      <div class="set-row">
+        <div class="set-text"><span class="set-name" id="tutor-sn-barge">Let me interrupt</span><span class="set-hint">Talk over the tutor to cut in. Best with headphones, or it may hear itself.</span></div>
+        <button id="tutor-set-barge" class="switch-btn" type="button" aria-pressed="false" aria-labelledby="tutor-sn-barge"><span class="switch-track" aria-hidden="true"></span><span class="switch-state">Off</span></button>
       </div>
-      <div class="check-result" id="check-result" hidden></div>
-      <div class="check-buttons">
-        <button class="btn btn-quiet" id="check-skip" type="button">Skip</button>
-        <button class="btn btn-primary" id="check-submit" type="submit">Check my answer</button>
-        <button class="btn btn-primary" id="check-go" type="button" hidden>Keep going</button>
-      </div>
-      <p class="check-cost muted small" id="check-cost"></p>
+      <p class="muted small">Name, voice and accent changes start from your next session.</p>
+      <div class="tutor-form-actions"><button class="btn btn-primary" type="submit">Save</button></div>
     </form>
-    <div class="lesson-dock">
-      <div class="lesson-controls">
-        <button class="btn btn-small icon-btn" id="lesson-prev" type="button" aria-label="Back one step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
-        <button class="btn btn-small btn-primary play-btn" id="lesson-play" type="button">
-          <svg class="i-pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
-          <svg class="i-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z"/></svg>
-          <span id="lesson-play-label">Pause</span>
-        </button>
-        <button class="btn btn-small icon-btn" id="lesson-next" type="button" aria-label="Next step"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
-      </div>
-      <form class="ask-row" id="lesson-ask">
-      <label class="visually-hidden" for="lesson-question">Ask the teacher a question</label>
-      <input id="lesson-question" class="text-input" maxlength="500" autocomplete="off" placeholder="Ask the teacher anything" enterkeyhint="send">
-      <button class="btn btn-quiet tool-btn" id="lesson-mic" type="button" aria-pressed="false" hidden aria-label="Ask by voice"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
-      <button class="btn ask-send" type="submit">Ask</button>
-    </form>
+  </dialog>
+
+  <dialog id="tutor-profile" class="sheet" aria-labelledby="tutor-profile-title">
+    <div class="sheet-head">
+      <h2 id="tutor-profile-title">What <span class="tutor-name-ref">Atlas</span> knows about you</h2>
+      <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
     </div>
-    <p class="status" id="lesson-status" role="status"></p>
+    <p class="muted small tutor-profile-lead">Your tutor updates this as you learn together and uses it to decide how to explain things. It's kept on this device only. You can remove anything.</p>
+    <div id="tutor-profile-body"></div>
+    <div class="tutor-form-actions"><button class="btn btn-quiet btn-small tutor-forget" id="tutor-forget" type="button">Forget everything</button></div>
+  </dialog>
+
+  <dialog id="tutor-gen" class="sheet" aria-labelledby="tutor-gen-title-h">
+    <div class="sheet-head">
+      <h2 id="tutor-gen-title-h">Make practice</h2>
+      <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
+    </div>
+    <form class="tutor-form" id="tutor-gen-form">
+      <p class="muted small">Questions cover every topic you list, with a few harder ones at the end. Uses 1 AI practice build.</p>
+      <label class="label" for="tutor-gen-title">Course or lesson</label>
+      <input class="text-input" id="tutor-gen-title" maxlength="120" placeholder="Electromagnetic induction" autocomplete="off">
+      <label class="label" for="tutor-gen-topics">Topics, one per line</label>
+      <textarea id="tutor-gen-topics" rows="5" maxlength="2000" placeholder="Magnetic flux&#10;Faraday's law&#10;Lenz's law"></textarea>
+      <label class="label" for="tutor-gen-count">How many questions?</label>
+      <select class="text-input" id="tutor-gen-count">
+        <option value="12">Standard (about 15)</option>
+        <option value="20">Long (about 25)</option>
+        <option value="32">Full review (about 40)</option>
+      </select>
+      <div class="tutor-form-actions"><button class="btn btn-primary" type="submit">Write questions</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="tutor-import" class="sheet" aria-labelledby="tutor-import-title">
+    <div class="sheet-head">
+      <h2 id="tutor-import-title">Add your questions</h2>
+      <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
+    </div>
+    <form class="tutor-form" id="tutor-import-form">
+      <p class="muted small">Your tutor finds every topic they need, builds a lesson plan, teaches it, then gives you these questions. Uses 1 AI practice build.</p>
+      <label class="label" for="tutor-import-text">Paste questions</label>
+      <textarea id="tutor-import-text" rows="6" maxlength="12000" placeholder="1. A car speeds up from rest at 3 m/s²…"></textarea>
+      <label class="btn btn-quiet tool-btn tutor-file" for="tutor-import-file">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5l-8 8a5 5 0 0 1-7-7l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7L9.7 17.2a1.7 1.7 0 0 1-2.4-2.4L15 7.2"/></svg>
+        Or add a worksheet (PDF, Word or photo)
+      </label>
+      <input id="tutor-import-file" class="visually-hidden" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" multiple>
+      <p class="muted small" id="tutor-import-list"></p>
+      <p class="status error" id="tutor-import-error" role="alert"></p>
+      <p class="muted small">Your questions and files are sent to Google's Gemini to be read, and Cram Arcade doesn't keep them.</p>
+      <div class="tutor-form-actions"><button class="btn btn-primary" type="submit">Build my lesson plan</button></div>
+    </form>
   </dialog>
 
   <dialog id="editor" class="editor" aria-labelledby="editor-title">
@@ -509,8 +491,8 @@
           <button class="mode-card mode-learn" id="mode-learn" type="button" data-go="learn">
             <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 9h7M7 12h4M16 8.5l2 2-2 2M9 20l3-4 3 4"/></svg></span>
             <span class="mode-name">Learn</span>
-            <span class="mode-desc">An AI teacher explains the topic on a whiteboard and answers your questions.</span>
-            <span class="mode-has">Lessons, understanding checks, your own questions</span>
+            <span class="mode-desc">Talk it through with an AI tutor that explains on a whiteboard as it speaks.</span>
+            <span class="mode-has">Voice or typing, quick checks, practice from your own questions</span>
           </button>
           <button class="mode-card mode-play" id="mode-practice" type="button" data-go="practice">
             <span class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle class="ring" cx="12" cy="12" r="9"/><circle class="ring" cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.6"/></svg></span>
@@ -624,22 +606,95 @@
         </div>
       </section>
     </section>
-    <section class="page" id="page-learn" data-page="learn" hidden aria-labelledby="learn-title">
+    <section class="page page-wide" id="page-learn" data-page="learn" hidden aria-labelledby="learn-title">
       <header class="page-head" data-mode="learn">
         <span class="page-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20l4-4 4 4M7 9h6M7 12h4"/></svg></span><div class="page-head-text">
           <h2 class="page-title" id="learn-title">Learn</h2>
-          <p class="page-sub">A teacher explains it on a whiteboard, checks you're following and answers your questions.</p>
+          <p class="page-sub">Talk it through with your tutor. It explains on the whiteboard, checks you're following and remembers how you learn.</p>
         </div>
-        <div class="page-head-action"><button class="btn btn-primary btn-small" id="lesson-new" type="button">New lesson</button></div>
+        <div class="page-head-action">
+          <button class="icon-btn" id="tutor-profile-btn" type="button" aria-label="What your tutor knows about you" title="What your tutor knows about you"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></button>
+          <button class="icon-btn" id="tutor-settings-btn" type="button" aria-label="Tutor settings" title="Tutor settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+        </div>
       </header>
-      <section class="lessons-list" id="lessons-section" hidden aria-labelledby="lessons-title">
-        <h3 class="section-title" id="lessons-title">Your lessons</h3>
-        <div class="recent-list" id="lessons-list"></div>
-      </section>
-      <section class="new-lesson" aria-labelledby="new-lesson-title">
-        <h3 class="section-title" id="new-lesson-title">New lesson</h3>
-        <div class="panel maker-wrap learn-panel" id="learn-slot"></div>
-      </section>
+
+      <div class="tutor" id="tutor">
+        <section class="tutor-rail" aria-label="Conversation with your tutor">
+          <header class="tutor-who">
+            <div class="tutor-face" id="tutor-face" data-state="off">
+              <svg class="teacher" id="tutor-teacher" viewBox="0 0 80 80" aria-hidden="true">
+                <path class="t-antenna" d="M40 6v9"/><circle class="t-bulb" cx="40" cy="6" r="4"/>
+                <rect class="t-head" x="12" y="15" width="56" height="46" rx="14"/>
+                <circle class="t-eye" cx="29" cy="36" r="5"/><circle class="t-eye" cx="51" cy="36" r="5"/>
+                <rect class="t-glasses" x="19" y="27" width="20" height="18" rx="6"/><rect class="t-glasses" x="41" y="27" width="20" height="18" rx="6"/>
+                <path class="t-glasses" d="M39 34h2"/>
+                <rect class="t-mouth" x="31" y="49" width="18" height="5" rx="2.5"/>
+                <rect class="t-body" x="22" y="63" width="36" height="14" rx="6"/>
+              </svg>
+              <div class="tutor-id">
+                <p class="tutor-name" id="tutor-name">Atlas</p>
+                <p class="tutor-status" aria-live="polite"><span class="state-dot" aria-hidden="true"></span><span id="tutor-status-text">Not started</span></p>
+              </div>
+            </div>
+            <div class="switch tutor-tabs" role="tablist" aria-label="Conversation or practice">
+              <button class="tab" role="tab" type="button" id="tutor-tab-chat" aria-selected="true" aria-controls="tutor-chat">Chat</button>
+              <button class="tab" role="tab" type="button" id="tutor-tab-practice" aria-selected="false" aria-controls="tutor-practice">Practice <span class="tutor-count" id="tutor-practice-count"></span></button>
+            </div>
+          </header>
+
+          <div class="tutor-log" id="tutor-chat" role="tabpanel" aria-labelledby="tutor-tab-chat" aria-live="polite">
+            <div class="tutor-intro" id="tutor-intro">
+              <p class="tutor-hello" id="tutor-hello">I'm Atlas, your tutor.</p>
+              <p class="muted small">Press <strong>Start talking</strong> and just say what you're stuck on, or pick one of these. I'll explain it on the board and check it makes sense.</p>
+              <div class="tutor-ideas" id="tutor-ideas" role="group" aria-label="Ideas to start with"></div>
+            </div>
+          </div>
+          <div class="tutor-log tutor-practice" id="tutor-practice" role="tabpanel" aria-labelledby="tutor-tab-practice" hidden></div>
+
+          <div class="tutor-dock">
+            <div class="tutor-pending" id="tutor-pending" hidden>
+              <span>Using your set <strong id="tutor-pending-title"></strong></span>
+              <button class="tutor-pending-x" id="tutor-pending-x" type="button" aria-label="Don't use the set">×</button>
+            </div>
+            <form class="tutor-composer" id="tutor-composer">
+              <label class="visually-hidden" for="tutor-input">Message your tutor</label>
+              <textarea id="tutor-input" rows="1" maxlength="500" placeholder="Ask anything, or just talk…" enterkeyhint="send"></textarea>
+              <div class="tutor-controls">
+                <button class="tutor-mic" id="tutor-mic" type="button" aria-pressed="false" disabled>
+                  <span class="tutor-mic-ring" id="tutor-mic-ring" aria-hidden="true"></span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+                  <span id="tutor-mic-label">Mic off</span>
+                </button>
+                <button class="btn btn-primary tutor-start" id="tutor-start" type="button">Start talking</button>
+                <button class="tutor-send" id="tutor-send" type="submit" aria-label="Send" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+              </div>
+            </form>
+            <p class="tutor-fine"><span id="tutor-time"></span> Your voice and messages go to Google's Gemini to run the tutor. Headphones work best. <a href="privacy.html">Privacy</a></p>
+          </div>
+        </section>
+
+        <section class="tutor-stage" aria-label="Whiteboard">
+          <div class="tutor-bar">
+            <p class="tutor-page-title" id="tutor-page-title">Whiteboard</p>
+            <span class="tutor-writing" id="tutor-writing" aria-hidden="true"><i></i>Writing</span>
+            <div class="tutor-pager" id="tutor-pager" hidden>
+              <button class="icon-btn" id="tutor-prev" type="button" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>
+              <span id="tutor-page-num">1 / 1</span>
+              <button class="icon-btn" id="tutor-next" type="button" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+            </div>
+            <button class="icon-btn" id="tutor-new-board" type="button" aria-label="Clear the whiteboard" title="Clear the whiteboard"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
+            <button class="icon-btn" id="tutor-full" type="button" aria-pressed="false" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+          </div>
+          <div class="tutor-paper">
+            <svg class="tutor-board" id="tutor-board" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMin meet" role="img" aria-label="Whiteboard. Everything written here is also said out loud and shown in the chat."></svg>
+            <div class="tutor-empty" id="tutor-empty">
+              <p class="tutor-empty-mark" aria-hidden="true">✎</p>
+              <p class="tutor-empty-title">Your whiteboard</p>
+              <p>Ask a question out loud or in the chat. Your tutor writes and draws here as it explains, step by step.</p>
+            </div>
+          </div>
+        </section>
+      </div>
     </section>
 
     <section class="page" id="page-create" data-page="create" hidden aria-labelledby="maker-title">
@@ -663,27 +718,12 @@
       </div>
 
       <form id="make-form" class="maker">
-        <p class="guest-only gate-note">Making study sets and lessons needs a free account. <button class="link-btn" type="button" data-signin="create study sets">Sign in or create one</button></p>
+        <p class="guest-only gate-note">Making study sets needs a free account. <button class="link-btn" type="button" data-signin="create study sets">Sign in or create one</button></p>
         <div class="ai-limit" id="ai-limit" role="status">
           <span class="ai-limit-dots" id="ai-limit-dots" aria-hidden="true"></span>
-          <span><strong id="ai-left">3 of 3</strong> AI sets left today (study sets or lessons)</span>
+          <span><strong id="ai-left">3 of 3</strong> AI study sets left today</span>
           <span class="muted small" id="ai-limit-note">Guests get 3 a day (sign in for 5), and they refill at midnight. Files over about 4 pages use 2 or 3. "Type my own" has no limit.</span>
         </div>
-        <div class="learn-only learn-topic-group">
-          <label for="learn-topic" class="label learn-q">What would you like to learn today?</label>
-          <input id="learn-topic" class="text-input learn-topic" maxlength="200" autocomplete="off" placeholder="How electric motors work" enterkeyhint="go">
-          <div class="topic-ideas" id="topic-ideas" role="group" aria-label="Topic ideas"></div>
-        </div>
-        <button class="learn-only more-toggle" id="more-toggle" type="button" aria-expanded="false" aria-controls="more-fields">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add notes or options</span>
-        </button>
-        <div class="more-fields" id="more-fields">
-        <div class="learn-only learn-knows-group">
-          <label for="learn-knows" class="label">What do you already know about it? <span class="opt">optional</span></label>
-          <textarea id="learn-knows" rows="2" maxlength="600" placeholder="A sentence or two is plenty. The teacher skips what you know and starts where you get stuck."></textarea>
-        </div>
-        <p class="learn-only label learn-sub">Add your material <span class="opt">optional</span></p>
-        <p class="learn-only muted small learn-hint">Paste class notes, attach a PDF, Word file or photo of a page, or say it out loud. The teacher sticks to what's in it.</p>
         <label for="source" class="label" id="source-label">Topic or notes</label>
         <textarea id="source" rows="4" maxlength="8000" placeholder="Ohm's law and series vs parallel circuits, or paste a page of class notes"></textarea>
         <div class="input-tools">
@@ -712,42 +752,9 @@
           </div>
           <p class="pick-desc" id="size-desc"></p>
         </fieldset>
-        <details class="learn-only learn-prefs" id="learn-prefs">
-          <summary><span class="label">How should I teach it?</span> <span class="opt">optional</span><span class="prefs-sum" id="prefs-sum"></span></summary>
-          <fieldset class="pref-group">
-            <legend>Level</legend>
-            <div class="chips" role="radiogroup" aria-label="Level">
-              <button type="button" class="chip" role="radio" aria-checked="false" data-level="basics">Just the basics</button>
-              <button type="button" class="chip" role="radio" aria-checked="false" data-level="intermediate">Intermediate</button>
-              <button type="button" class="chip" role="radio" aria-checked="false" data-level="advanced">Advanced</button>
-            </div>
-          </fieldset>
-          <fieldset class="pref-group">
-            <legend>Style <span class="opt">pick any</span></legend>
-            <div class="chips">
-              <button type="button" class="chip" aria-pressed="false" data-style="examples">Simple examples</button>
-              <button type="button" class="chip" aria-pressed="false" data-style="exam">Exam prep</button>
-              <button type="button" class="chip" aria-pressed="false" data-style="steps">Step by step</button>
-            </div>
-          </fieldset>
-        </details>
-        </div>
-        <div class="lesson-making" id="lesson-making" hidden role="status">
-          <svg class="making-bot" viewBox="0 0 80 80" aria-hidden="true"><path class="t-antenna" d="M40 6v9"/><circle class="t-bulb" cx="40" cy="6" r="4"/><rect class="t-head" x="12" y="15" width="56" height="46" rx="14"/><circle class="t-eye" cx="29" cy="36" r="5"/><circle class="t-eye" cx="51" cy="36" r="5"/><rect class="t-mouth" x="31" y="49" width="18" height="5" rx="2.5"/></svg>
-          <div class="making-text">
-            <p class="making-title" id="making-title">Planning your lesson</p>
-            <p class="making-sub" id="making-sub">Usually 15 to 40 seconds.</p>
-            <div class="making-bar" aria-hidden="true"><span></span></div>
-          </div>
-          <button class="btn btn-quiet btn-small" id="making-cancel" type="button">Cancel</button>
-        </div>
         <div class="maker-row">
           <span id="char-count" class="muted small">0 / 8000</span>
           <div class="maker-actions">
-            <button id="teach-btn" class="btn btn-teach" type="button">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20l4-4 4 4M7 9h6M7 12h4"/></svg>
-              <span id="teach-label">Teach me this</span>
-            </button>
             <button id="make-btn" class="btn btn-primary" type="submit">Make study set</button>
           </div>
         </div>
@@ -796,7 +803,6 @@
           <button id="set-edit" class="btn btn-small" type="button">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4l10-10-4-4L4 16zM13.5 6.5l4 4"/></svg>Edit set
           </button>
-          <button id="replay-lesson" class="btn btn-small btn-teach" type="button" hidden>Watch the lesson again</button>
         </div>
         <p class="status" id="set-quick-status" role="status"></p>
       </div>
@@ -1112,7 +1118,7 @@
       <header class="page-head">
         <div class="page-head-text">
           <h2 class="page-title" id="library-title">Library</h2>
-          <p class="page-sub">Every study set and lesson you make, by subject.</p>
+          <p class="page-sub">Every study set you make, by subject.</p>
         </div>
         <div class="page-head-action"><button class="btn btn-primary btn-small" id="library-new" type="button" data-go="create" data-make="ai">New study set</button></div>
       </header>
@@ -1145,7 +1151,7 @@
         </div>
         <p class="library-meta"><span id="library-count"></span><button class="link-btn" id="library-clear" type="button" hidden>Clear filters</button></p>
       </div>
-      <p class="muted-on-dark" id="saved-empty" hidden>Nothing here yet. Sets you make or lessons you take are saved here automatically.</p>
+      <p class="muted-on-dark" id="saved-empty" hidden>Nothing here yet. Study sets you make are saved here automatically.</p>
       <div id="saved-list" class="saved-list"></div>
     </section>
     </section>
@@ -1195,5 +1201,6 @@
 <script src="bosses.js"></script>
 <script src="arcade.js"></script>
   <script src="seasons.js"></script>
+  <script src="tutor.js"></script>
 </body>
 </html>

@@ -71,12 +71,10 @@ try {
   // The sign-in wall on the AI endpoints.
   const guestSet = await api("/api/generate", { text: "cells", device: "d-guest" });
   check("a visitor can't make an AI set", guestSet.status === 401 && guestSet.data.signIn === true, JSON.stringify(guestSet.data));
-  const guestLesson = await api("/api/lesson", { action: "start", text: "cells", device: "d-guest" });
-  check("a visitor can't start an AI lesson", guestLesson.status === 401 && guestLesson.data.signIn === true);
+  const guestTutor = await api("/api/tutor", { action: "session", device: "d-guest" });
+  check("a visitor can't start the live AI tutor", guestTutor.status === 401 && guestTutor.data.signIn === true);
   const guestPractice = await api("/api/practice", { action: "build", device: "d-guest" });
   check("a visitor can't build AI practice", guestPractice.status === 401 && guestPractice.data.signIn === true);
-  const guestVoice = await api("/api/voice", { text: "hello", device: "d-guest" });
-  check("a visitor can't use the paid voice", guestVoice.status === 401);
   check("a made-up session doesn't get through", (await api("/api/generate", { text: "cells", device: "d-guest" }, "abc.def")).status === 401);
   const calls = stack.aiCalls.length;
   const mine = await api("/api/generate", { text: "cells", device: "d-mine" }, session);

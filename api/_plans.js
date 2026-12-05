@@ -16,15 +16,16 @@ export const PLANS = {
     name: "Free",
     sets: num("AI_DAILY_PER_ACCOUNT", 5),
     practice: num("AI_DAILY_PRACTICE_PER_ACCOUNT", 12),
-    questions: num("AI_DAILY_QUESTIONS_PER_ACCOUNT", 20),
+    tutor: num("AI_DAILY_TUTOR_PER_ACCOUNT", 3), // 10-minute stretches with the live AI tutor
   },
   premium: {
     name: "Premium",
     sets: num("PREMIUM_DAILY_SETS", 25),
     practice: num("PREMIUM_DAILY_PRACTICE", 60),
-    questions: num("PREMIUM_DAILY_QUESTIONS", 100),
+    tutor: num("PREMIUM_DAILY_TUTOR", 12),
   },
 };
+export const TUTOR_MINUTES = 10; // how long one stretch of live tutoring lasts
 // The price being considered. `onSale` stays false until payments exist.
 export const PRICING = { monthlyUsd: 15, onSale: false };
 
