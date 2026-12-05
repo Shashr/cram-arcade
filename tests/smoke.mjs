@@ -235,6 +235,17 @@ await step("AI tutor: a live session talks, writes on the whiteboard, checks und
   await t.click("#tutor-start");
   await t.waitForFunction(() => !tutor.state.connected, null, { timeout: 5000 });
   check((await t.textContent("#tutor-start")) === "Start talking", "the session didn't end");
+  // "I'm lost" stays after the session; pressing it carries on (no new greeting, no extra time) and asks what's unclear.
+  check(await t.isVisible("#tutor-lost"), "I'm lost should stay visible after a conversation");
+  const picks = (await t.$$(".t-pick")).length;
+  const stretches = stack.gemini.tokens.length;
+  await t.click("#tutor-lost");
+  await t.waitForFunction((n) => document.querySelectorAll(".t-pick").length > n, picks, { timeout: 8000 });
+  const first = stack.gemini.live.at(-1).sent.find((m) => m.realtimeInput?.text)?.realtimeInput.text || "";
+  check(/Do NOT greet/.test(first) && /I don't understand/.test(first), `a restart in the same sitting shouldn't greet again: ${first.slice(0, 120)}`);
+  check(stack.gemini.tokens.length === stretches + 1, "the restart should get a connection");
+  await t.click("#tutor-start");
+  await t.waitForFunction(() => !tutor.state.connected, null, { timeout: 5000 });
   // Learn it from a set: the tutor gets the set, ready to start.
   await t.evaluate(() => tutor.teach("Teach me Cells.", { title: "Cells", material: "Cells are the units of life." }));
   check(await t.isVisible("#tutor-pending") && (await t.inputValue("#tutor-input")).includes("Cells"), "Learn it didn't bring the set to the tutor");

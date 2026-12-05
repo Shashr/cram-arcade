@@ -951,6 +951,7 @@ function addMsg(role, text = "", via) {
   (role === "tutor" ? body : body.firstChild).textContent = text;
   ui.chat.append(row);
   scrollChat();
+  $("tutor-lost").hidden = false;
   return { el: row, body: role === "tutor" ? body : body.firstChild };
 }
 function addNote(text, err) {
@@ -1017,7 +1018,9 @@ function renderCheck(args) {
           if (correct) state.session.correct++;
           if (typeof fx !== "undefined") fx.play(correct ? "good" : "bad");
         }
-        const verdict = correct === true ? "That is correct." : correct === false ? `That is incorrect; the right answer was "${choices[ci]}".` : "";
+        state.wrongInRow = correct === false ? (state.wrongInRow || 0) + 1 : correct === true ? 0 : state.wrongInRow || 0;
+        const offer = state.wrongInRow >= 2 ? " They've now missed two checks in a row: before re-explaining, kindly ask if they'd like to say which parts feel unclear, and if so call ask_which_topics." : "";
+        const verdict = (correct === true ? "That is correct." : correct === false ? `That is incorrect; the right answer was "${choices[ci]}".` : "") + offer;
         voice.stop();
         live?.sendText(`[app: The student answered your quick check "${safe(args.question)}" by choosing "${safe(c)}". ${verdict} Respond to their answer: if wrong, find the misconception and explain it a different way, then check again.]`);
         state.awaiting = true;
@@ -1119,7 +1122,15 @@ async function showVideos(args) {
   }
 }
 $("tutor-lost").addEventListener("click", () => {
-  if (!state.connected) return;
+  if (state.connecting) return;
+  if (!state.connected) {
+    // Between sessions: start one that begins with "which parts are unclear?".
+    showTab("chat");
+    const topics = state.lastSession?.topics?.length ? state.lastSession.topics : learner.history.at(-1)?.topics || [];
+    addMsg("student", "I don't understand.", "tapped");
+    startSession(`[app: The student pressed "I'm lost" about what you covered: ${safe(topics.join(", ") || "the last topic")}. Call ask_which_topics with those topics.] I don't understand.`);
+    return;
+  }
   showTab("chat");
   endTutorMsg();
   endStudentMsg();
@@ -1267,6 +1278,8 @@ async function startSession(firstRequest = "") {
   try { voice.init(); await voice.resume(); } catch { /* no audio output */ }
   loadMath();
   const t = new LiveTutor(sessionSetup);
+  // Same sitting: keep the same conversation, so time already paid for this 10 minutes isn't charged again.
+  if (state.lastSession && Date.now() - state.lastSession.at < 60 * 60_000) t.conversation = state.lastSession.conversation;
   live = t;
   wire(t);
   try {
@@ -1294,7 +1307,12 @@ async function startSession(firstRequest = "") {
   const before = learner.history.length
     ? `They have had ${learner.history.length} session(s) before. Last time: ${learner.history.at(-1).topics.join(", ") || "general questions"}.`
     : "This is their first session.";
-  t.sendText(firstRequest
+  // Restarting within the same sitting: carry on, don't greet them all over again.
+  const recent = state.lastSession && Date.now() - state.lastSession.at < 60 * 60_000 ? state.lastSession : null;
+  if (recent) {
+    const where = `[app: The student is continuing straight after a short break in the same sitting. Do NOT greet them again. You were covering: ${safe(recent.topics.join(", ") || "the same topic")}. The end of what was said: """${safe(recent.notes.slice(-800))}"""`;
+    t.sendText(firstRequest ? `${where} Do this straight away.] ${firstRequest}` : `${where} Pick up exactly where you left off in one short sentence, then continue.]`);
+  } else t.sendText(firstRequest
     ? `[app: The session has started. ${before} Greet ${name || "the student"} in one short sentence, then do this straight away.] ${firstRequest}`
     : `[app: The session has started. ${before} Greet ${name || "the student"} warmly in one or two sentences, then ask what they'd like to work on. If they've been before, offer to pick up where you left off.]`);
   state.awaiting = true;
@@ -1319,6 +1337,7 @@ function endSession(byUser = true) {
     state.awarded = true;
     award(10 + 5 * Math.min(4, state.session.correct), state.session.asked ? `Lesson with ${settings.name}: ${state.session.correct} of ${state.session.asked} checks right` : `Lesson with ${settings.name}`, "lesson");
   }
+  if (state.connected && state.session.turns) state.lastSession = { at: Date.now(), topics: state.session.topics.slice(-6), notes: state.session.notes.slice(-1500), conversation: t?.conversation || null };
   saveLearner();
   state.connected = false;
   state.connecting = false;
@@ -1401,7 +1420,7 @@ function render() {
   $("tutor-mic").disabled = !state.connected;
   $("tutor-mic-label").textContent = mic.active ? "Listening" : "Mic off";
   ui.root.classList.toggle("is-live", state.connected);
-  $("tutor-lost").hidden = !state.connected;
+  $("tutor-lost").hidden = !(state.connected || ui.chat.querySelector(".t-msg"));
 }
 function statusText() {
   if (state.connecting) return ["Connecting…", "thinking"];
