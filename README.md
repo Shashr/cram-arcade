@@ -32,14 +32,12 @@ modes (learn with the AI teacher, make a set with AI, make your own, play a game
 you're studying now, your tests and recent sets. **Learn**, **Create**, **Library** and
 **Class** are tabs. First-time visitors get a guided tour that highlights each feature.
 
-**Learning it: the AI teacher**
-- **Teach me this** turns a topic, notes, a file or your voice into a narrated **whiteboard
-  lesson**: the teacher talks you through it step by step while the board fills with
-  handwritten notes, formulas, comparison tables, diagrams, real drawings (magnets,
-  compasses, field lines, circuits, the right-hand rule, graphs) and **3D models you can drag
-  to turn**, all drawn stroke by stroke in time with the voice. Ask questions by typing or speaking, and the teacher answers on the board.
-  It ends with check questions for tickets, and is saved as a study set you can replay or
-  play as games.
+**Learning it: the live AI tutor**
+- **Learn** is a conversation with a tutor you can talk to out loud or type to. It explains
+  on a whiteboard as it speaks: handwritten notes, worked maths, graphs, circuit and physics
+  sketches. It stops to check you're following, adapts to how you learn (kept on your device),
+  and can turn what it taught into practice questions, or build a lesson plan from your own
+  worksheet. "Learn it" on any study set or practice topic opens it ready to teach that.
 
 **Studying it**
 - **Flashcards** you can flip, shuffle and sort into "got it" and "still learning".
@@ -153,7 +151,7 @@ Without a database, accounts, crews and classes run in **test mode** on your com
 ## Deploy
 
 The site is hosted on [Vercel](https://vercel.com). Vercel serves the static files and runs
-the files in `api/` as serverless functions. Secrets (`ANTHROPIC_API_KEY`, `SESSION_SECRET`,
+the files in `api/` as serverless functions. Secrets (`ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `SESSION_SECRET`,
 `GOOGLE_CLIENT_ID`) are environment variables in the Vercel project settings.
 
 <details>

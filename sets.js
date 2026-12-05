@@ -684,7 +684,8 @@ $("editor-form").addEventListener("submit", (e) => {
 renderProgress();
 
 /* ---------- Learning from a set, or from your mistakes ---------- */
-// Opens Learn with the set as the lesson's material, plus what the student has got wrong in it.
+// Opens Learn with the request ready for the tutor, and the set (plus what the student has got
+// wrong in it) as the material it teaches from. Nothing starts until the student presses Start.
 function learnFromSet(set, onlyMistakes = false) {
   if (sessionEl.open) closeSession();
   const wrong = liveMistakes().filter((m) => (onlyMistakes ? true : m.set === set?.title)).slice(0, 8);
@@ -694,12 +695,8 @@ function learnFromSet(set, onlyMistakes = false) {
     lines.push("", "Questions I got wrong recently (spend the most time on these ideas):");
     for (const m of wrong) lines.push(`- ${m.q.prompt}${m.yours ? ` I answered: ${m.yours}.` : ""}${m.right ? ` Correct: ${m.right}.` : ""}`);
   }
-  goPage("learn");
-  $("learn-topic").value = (onlyMistakes ? "The ideas I keep getting wrong" : set.title).slice(0, 200);
-  source.value = lines.join("\n").trim().slice(0, 8000);
-  source.dispatchEvent(new Event("input", { bubbles: true }));
-  $("learn-topic").focus();
-  $("learn-topic").scrollIntoView({ block: "center" });
+  const title = onlyMistakes ? "The ideas I keep getting wrong" : set.title;
+  tutor.teach(onlyMistakes ? "Help me with the ideas I keep getting wrong." : `Teach me ${set.title}.`, { title, material: lines.join("\n").trim() });
 }
 $("set-learn").addEventListener("click", () => learnFromSet(state.set));
 $("mistakes-learn").addEventListener("click", () => learnFromSet(null, true));

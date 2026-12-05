@@ -4,35 +4,9 @@
 //
 // - Fake Claude API: always returns a small "Cell Biology" study set.
 // - Fake Google sign-in check: a credential "good-<name>" signs in as <name>@gmail.com.
+// - Fake Gemini: tutor tokens, a live voice tutor that writes on the board, and practice questions.
 import http from "node:http";
-
-// A short lesson that uses every kind of whiteboard item.
-const FAKE_LESSON = {
-  title: "Photosynthesis",
-  steps: [
-    { say: "Today we'll learn how plants make their own food.", section: "What plants need", clear: true, board: [{ kind: "title", text: "Photosynthesis" }, { kind: "text", text: "How plants make food from light" }] },
-    { say: "Plants need three ingredients.", board: [{ kind: "bullets", items: ["Sunlight", "Water", "Carbon dioxide"] }] },
-    { say: "Here is the whole recipe as an equation.", check: { question: "In your own words, what does a plant need to make food?", expect: "Sunlight, water and carbon dioxide." }, board: [{ kind: "formula", text: "6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂" }] },
-    { say: "Let's follow the energy.", section: "Following the energy", clear: true, board: [{ kind: "diagram", layout: "flow", nodes: [{ id: "a", label: "Sunlight" }, { id: "b", label: "Chloroplast" }, { id: "c", label: "Glucose" }], edges: [{ from: "a", to: "b", label: "absorbed" }, { from: "b", to: "c" }] }] },
-    { say: "Here is a leaf in sunlight.", clear: true, board: [{ kind: "sketch", text: "Light hits the leaf", shapes: [{ type: "circle", x: 15, y: 12, r: 6, color: "orange", text: "Sun" }, { type: "arrow", x: 22, y: 18, x2: 45, y2: 32, color: "orange" }, { type: "curve", points: [{ x: 45, y: 40 }, { x: 60, y: 25 }, { x: 80, y: 38 }, { x: 60, y: 50 }, { x: 45, y: 40 }], color: "green" }, { type: "compass", x: 88, y: 10, angle: 45 }, { type: "spaceship", x: 1, y: 1 }, { type: "label", x: 62, y: 56, text: "leaf", color: "green" }] }] },
-    { say: "Now we add the veins to the same leaf.", board: [{ kind: "sketch", extend: true, shapes: [{ type: "blob", fill: true, color: "green", points: [{ x: 50, y: 30 }, { x: 60, y: 28 }, { x: 70, y: 36 }, { x: 60, y: 44 }, { x: 50, y: 40 }] }, { type: "pointer", x: 90, y: 30, x2: 66, y2: 36, text: "vein" }, { type: "dots", points: [{ x: 55, y: 35 }, { x: 60, y: 38 }], color: "green" }, { type: "pointer", x: 5, y: 5 }] }, { kind: "analogy", text: "A leaf is like a solar panel for the plant." }] },
-    { say: "Here is air flowing past a stem.", section: "Air and leaves", clear: true, board: [{ kind: "flow", scenario: "cylinder", re: 100, view: "swirl", text: "A vortex street behind a stem" }] },
-    { say: "Turn the leaf around in 3D.", clear: true, board: [{ kind: "scene3d", text: "A leaf in 3D", parts: [{ type: "plane", x: 0, y: 0, z: 0, w: 10, axis: "y", color: "green" }, { type: "arrow", x: -6, y: 8, z: 2, x2: 0, y2: 0, z2: 0, color: "orange", text: "light" }, { type: "ring", x: 0, y: 0, z: 0, r: 3, axis: "y", arrow: true, color: "blue" }, { type: "box", x: 0, y: -3, z: 0, w: 6, h: 2, d: 2, magnet: true, axis: "x" }, { type: "teapot" }] }] },
-    { say: "Plants and animals swap gases in a cycle.", board: [{ kind: "diagram", layout: "cycle", nodes: [{ id: "p", label: "Plants" }, { id: "o", label: "Oxygen" }, { id: "an", label: "Animals" }, { id: "c", label: "CO₂" }], edges: [{ from: "p", to: "o" }, { from: "o", to: "an" }, { from: "an", to: "c" }, { from: "c", to: "p" }] }] },
-    { say: "Photosynthesis and respiration are opposites.", section: "Putting it together", check: { question: "Why are leaves green?", expect: "Chlorophyll reflects green light." }, clear: true, board: [{ kind: "compare", left: { title: "Photosynthesis", items: ["Uses CO₂", "Makes glucose"] }, right: { title: "Respiration", items: ["Makes CO₂", "Uses glucose"] } }] },
-    { say: "Remember this trick.", board: [{ kind: "note", text: "Chlorophyll is green because it reflects green light." }] },
-  ],
-  takeaways: ["Plants turn light, water and CO₂ into glucose.", "It happens in chloroplasts.", "Photosynthesis and respiration are opposites."],
-  cards: [{ front: "Photosynthesis", back: "Plants making glucose from light, water and CO₂" }, { front: "Chlorophyll", back: "Green pigment that absorbs light" }, { front: "Chloroplast", back: "Where photosynthesis happens" }, { front: "Glucose", back: "The sugar plants make" }],
-  quiz: [
-    { question: "What gas do plants take in?", options: ["Oxygen", "Carbon dioxide", "Nitrogen", "Helium"], answer: 1, explanation: "Plants use CO₂." },
-    { question: "Where does photosynthesis happen?", options: ["Nucleus", "Mitochondria", "Chloroplast", "Ribosome"], answer: 2, explanation: "In chloroplasts." },
-  ],
-};
-const FAKE_ANSWER = { steps: [
-  { say: "Good question! Let's look at why leaves are green.", clear: true, board: [{ kind: "title", text: "Why are leaves green?" }] },
-  { say: "Chlorophyll reflects green light instead of absorbing it.", board: [{ kind: "note", text: "Reflected light is the colour we see." }] },
-] };
+import crypto from "node:crypto";
 
 export function startFakeClaude(port) {
   const calls = [];
@@ -44,10 +18,6 @@ export function startFakeClaude(port) {
     calls.push({ url: req.url, maxTokens: request.max_tokens, grade: /The student is in ([^.]+)\./.exec(JSON.stringify(request.messages || ""))?.[1] || "" });
     res.setHeader("content-type", "application/json");
     if (req.url === "/v1/messages/count_tokens") return res.end(JSON.stringify({ input_tokens: 800 }));
-    if (request.tool_choice?.name === "lesson") {
-      const offered = request.tools?.[0]?.input_schema?.properties?.subject?.enum || [];
-      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "lesson", input: { ...FAKE_LESSON, subject: offered.find((n) => /bio|science/i.test(n)) || offered[0] } }], stop_reason: "tool_use", usage: { input_tokens: 1500, output_tokens: 2500 } }));
-    }
     if (request.tool_choice?.name === "question_bank") {
       // One of every format, at whatever level was asked for, so tests can try each kind.
       const prompt = request.messages[0].content;
@@ -78,27 +48,6 @@ export function startFakeClaude(port) {
       });
       return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "marks", input: { results } }], stop_reason: "tool_use", usage: { input_tokens: 900, output_tokens: 300 } }));
     }
-    if (request.tool_choice?.name === "grade") {
-      // Grades by a keyword, so tests can get both outcomes.
-      const prompt = JSON.stringify(request.messages);
-      const good = /chlorophyll|sunlight/i.test((prompt.split("The student answered")[1] || "").split("Grade it fairly")[0]);
-      const input = good
-        ? { verdict: "got_it", feedback: "Yes, you've got it.", review: "", steps: [] }
-        : {
-          verdict: "not_yet", feedback: "Not quite. Let's look at it another way.", review: "Why leaves are green", steps: FAKE_ANSWER.steps,
-          followup: { question: "So what colour of light does a leaf bounce back?", expect: "Green light is reflected." },
-          // When the lesson says what was planned next, rewrite it: slower, with a graph and a labelled list.
-          ...(prompt.includes("had planned to teach next") ? { next: [
-            { say: "Let's slow down and build this up first.", clear: true, board: [{ kind: "graph", curves: [{ expr: "10*x/(x+2)", label: "rate" }, { expr: "nonsense(x)", label: "bad" }], points: [{ x: 2, y: 5, label: "half speed" }], xMin: 0, xMax: 10, xLabel: "light", yLabel: "rate of photosynthesis", text: "More light, more sugar, up to a limit" }] },
-            { say: "These are the parts of a chloroplast.", board: [{ kind: "parts", text: "Inside a chloroplast", rows: [{ name: "Thylakoid", does: "Catches the light" }, { name: "Stroma", does: "Where sugar is built" }] }], section: "Should be dropped", check: { question: "dropped?", expect: "dropped" } },
-            { say: "And a drawing with labels on top of each other.", board: [{ kind: "sketch", shapes: [{ type: "circle", x: 50, y: 30, r: 12 }, { type: "pointer", x: 50, y: 30, x2: 55, y2: 32, text: "Stroma" }, { type: "pointer", x: 51, y: 31, x2: 45, y2: 28, text: "Thylakoid" }] }] },
-          ] } : {}),
-        };
-      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "grade", input }], stop_reason: "tool_use", usage: { input_tokens: 900, output_tokens: 300 } }));
-    }
-    if (request.tool_choice?.name === "answer") {
-      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "answer", input: FAKE_ANSWER }], stop_reason: "tool_use", usage: { input_tokens: 1200, output_tokens: 600 } }));
-    }
     // Like the real model, it files the set under one of the subjects it was offered.
     const offered = request.tools?.[0]?.input_schema?.properties?.subject?.enum || [];
     calls.at(-1).subjects = offered;
@@ -117,20 +66,6 @@ export function startFakeClaude(port) {
   return new Promise((resolve) => server.listen(port, () => resolve({ server, calls })));
 }
 
-// Fake Azure Speech: checks the key and SSML, and answers with a few hundred bytes of "MP3".
-export function startFakeVoice(port) {
-  const calls = [];
-  const server = http.createServer(async (req, res) => {
-    let body = "";
-    for await (const chunk of req) body += chunk;
-    calls.push({ url: req.url, key: req.headers["ocp-apim-subscription-key"], body });
-    if (!body.startsWith("<speak") || req.headers["content-type"] !== "application/ssml+xml") { res.statusCode = 400; return res.end("bad request"); }
-    res.setHeader("content-type", "audio/mpeg");
-    res.end(Buffer.alloc(600, 1));
-  });
-  return new Promise((resolve) => server.listen(port, () => resolve({ server, calls })));
-}
-
 export function startFakeGoogle(port, clientId) {
   const server = http.createServer((req, res) => {
     const token = new URL(req.url, "http://x").searchParams.get("id_token") || "";
@@ -143,4 +78,146 @@ export function startFakeGoogle(port, clientId) {
     }));
   });
   return new Promise((resolve) => server.listen(port, () => resolve({ server })));
+}
+
+// ---------- Fake Gemini ----------
+// - POST /v1alpha/auth_tokens: hands out "auth_tokens/fake-N" and remembers the locked setup.
+// - The live tutor (a WebSocket, like Google's): greets, then for any request writes a page on
+//   the board (heading, equation, graph, sketch), asks a quick check and talks a little.
+//   "practice" in a message makes it call create_practice_set.
+// - POST .../models/X:generateContent: practice questions, lesson plans and marking.
+//   An answer containing "because" or the answer key is marked right.
+const SILENCE = Buffer.alloc(4800).toString("base64"); // 0.1 s of 24 kHz audio
+function wsFrame(text) {
+  const data = Buffer.from(text);
+  const head = data.length < 126 ? Buffer.from([0x81, data.length])
+    : data.length < 65536 ? Buffer.from([0x81, 126, data.length >> 8, data.length & 255])
+      : Buffer.concat([Buffer.from([0x81, 127]), Buffer.from(new BigUint64Array([BigInt(data.length)]).buffer).reverse()]);
+  return Buffer.concat([head, data]);
+}
+// Reads the browser's (masked) frames. Returns the text messages and any leftover bytes.
+function wsRead(buf) {
+  const out = [];
+  let closed = false;
+  while (buf.length >= 2) {
+    const op = buf[0] & 15;
+    let len = buf[1] & 127, at = 2;
+    if (len === 126) { if (buf.length < 4) break; len = buf.readUInt16BE(2); at = 4; } else if (len === 127) { if (buf.length < 10) break; len = Number(buf.readBigUInt64BE(2)); at = 10; }
+    const masked = buf[1] & 128;
+    if (buf.length < at + (masked ? 4 : 0) + len) break;
+    const mask = masked ? buf.subarray(at, at + 4) : null;
+    at += masked ? 4 : 0;
+    const payload = Buffer.from(buf.subarray(at, at + len));
+    if (mask) for (let i = 0; i < payload.length; i++) payload[i] ^= mask[i % 4];
+    if (op === 1 || op === 2) out.push(payload.toString());
+    if (op === 8) closed = true;
+    buf = buf.subarray(at + len);
+  }
+  return { messages: out, rest: buf, closed };
+}
+const fakeQuestion = (topic, i, level = "core") => i % 3 === 0
+  ? { topic, level, prompt: `Which one is true about ${topic}? (${i + 1})`, choices: ["The wrong idea", "The right idea", "Another wrong idea", "Not this"], correct_index: 1, steps: ["Think about what it means.", "Only B fits."], answer: "The right idea" }
+  : { topic, level, prompt: `A leaf makes 3 g of glucose an hour. How much in ${i + 2} hours? (${topic})`, steps: ["Multiply the rate by the time.", `3 × ${i + 2} = ${3 * (i + 2)} g`], answer: `${3 * (i + 2)} g` };
+
+export function startFakeGemini(port) {
+  const tokens = [], live = [], text = [];
+  const ctl = { quota: false }; // true: act like a free project whose limit is used up
+  const server = http.createServer(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    const request = JSON.parse(body || "{}");
+    res.setHeader("content-type", "application/json");
+    if (req.headers["x-goog-api-key"] !== "fake-gemini-key") { res.statusCode = 401; return res.end(JSON.stringify({ error: { message: "bad key" } })); }
+    if (ctl.quota) { res.statusCode = 429; return res.end(JSON.stringify({ error: { code: 429, status: "RESOURCE_EXHAUSTED", message: "You exceeded your current quota." } })); }
+    if (req.url === "/v1alpha/auth_tokens") {
+      tokens.push(request);
+      return res.end(JSON.stringify({ name: `auth_tokens/fake-${tokens.length}` }));
+    }
+    if (/:generateContent$/.test(req.url)) {
+      const prompt = request.contents[0].parts.map((p) => p.text || "").join("\n");
+      const schema = request.generationConfig?.responseJsonSchema?.properties || {};
+      text.push({ prompt, kinds: Object.keys(schema), files: request.contents[0].parts.filter((p) => p.inlineData).length });
+      let out;
+      if (schema.units) {
+        out = {
+          title: "Rates of photosynthesis", topics: ["Rates", "Light"],
+          units: [{ title: "How light changes the rate", objectives: ["Say why more light speeds it up"], topics: ["Light"], question_numbers: [1] }, { title: "Working out rates", objectives: ["Multiply a rate by a time"], topics: ["Rates"], question_numbers: [2, 3] }],
+          questions: [1, 2, 3].map((n) => ({ ...fakeQuestion(n === 1 ? "Light" : "Rates", n), source_number: n, answer_source: n === 1 ? "provided" : "worked_out" })),
+        };
+      } else if (schema.correct) {
+        const answer = (prompt.split("<student_answer>")[1] || "").split("</student_answer>")[0];
+        const key = (prompt.split("<answer_key>")[1] || "").split("</answer_key>")[0];
+        const right = /because/i.test(answer) || (key && answer.toLowerCase().includes(key.toLowerCase().replace(/ g$/, "")));
+        out = { correct: right, feedback: right ? "Yes, that's it. Nicely reasoned." : "Not yet: check how many hours there are, then multiply." };
+      } else if (/Write exactly 1 new question/.test(prompt)) {
+        out = { questions: [{ ...fakeQuestion("Rates", 7), prompt: "A different leaf makes 5 g an hour. How much in 3 hours?", steps: ["Rate × time", "5 × 3 = 15 g"], answer: "15 g" }] };
+      } else {
+        const topics = ((prompt.match(/Every topic that must be covered: (.*)/) || [])[1] || "General").split("; ");
+        const want = Number((prompt.match(/Write (\d+) "core"/) || [])[1]) || 4;
+        out = { questions: [...Array.from({ length: want }, (_, i) => fakeQuestion(topics[i % topics.length], i)), fakeQuestion(topics[0], want, "challenge")] };
+      }
+      return res.end(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }], usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 900 } }));
+    }
+    res.statusCode = 404;
+    res.end("{}");
+  });
+
+  // The live tutor.
+  server.on("upgrade", (req, socket) => {
+    const token = new URL(req.url, "http://x").searchParams.get("access_token") || "";
+    const n = Number(token.replace("auth_tokens/fake-", ""));
+    if (!/BidiGenerateContentConstrained/.test(req.url) || !(n >= 1 && n <= tokens.length)) { socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n"); return; }
+    const accept = crypto.createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+    socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
+    const conn = { token: n, setup: tokens[n - 1].bidiGenerateContentSetup, sent: [], audioChunks: 0 };
+    live.push(conn);
+    const send = (m) => { if (!socket.destroyed) socket.write(wsFrame(JSON.stringify(m))); };
+    const say = (words) => {
+      for (const w of words.match(/\S+\s*/g) || []) send({ serverContent: { outputTranscription: { text: w } } });
+      send({ serverContent: { modelTurn: { parts: [{ inlineData: { mimeType: "audio/pcm;rate=24000", data: SILENCE } }] } } });
+    };
+    const done = () => send({ serverContent: { turnComplete: true } });
+    let calls = 0;
+    const tool = (functionCalls) => send({ toolCall: { functionCalls: functionCalls.map((f) => ({ id: `call${++calls}`, ...f })) } });
+    let buf = Buffer.alloc(0);
+    socket.on("data", (chunk) => {
+      const r = wsRead(Buffer.concat([buf, chunk]));
+      buf = r.rest;
+      for (const raw of r.messages) {
+        const m = JSON.parse(raw);
+        conn.sent.push(m);
+        if (m.setup) { send({ setupComplete: {} }); send({ sessionResumptionUpdate: { resumable: true, newHandle: `handle-${n}` } }); continue; }
+        if (m.realtimeInput?.audio) { conn.audioChunks++; continue; }
+        if (m.toolResponse) { say("Have a go at that question in the chat."); done(); continue; }
+        const t = m.realtimeInput?.text || "";
+        if (!t) continue;
+        // "[app: ...] request" is the app passing on what the student asked for.
+        const asked = t.replace(/^\[app:[^\]]*\]\s*/, "");
+        if (!asked && t.startsWith("[app: The session has started")) { say("Hi there! What would you like to work on today?"); done(); continue; }
+        if (/^\[app: The student answered your quick check/.test(t)) { say(/That is correct/.test(t) ? "Exactly right. Let's keep going." : "Not quite. Let's look at it another way."); done(); continue; }
+        if (!asked && !/Teach unit|walk_through/.test(t)) { say("Okay."); done(); continue; }
+        if (/practice/i.test(asked)) {
+          say("Good idea. I'll write you some practice questions.");
+          tool([{ name: "create_practice_set", args: { title: "Photosynthesis", topics: ["Inputs", "Rates"] } }]);
+          continue;
+        }
+        say("Let's look at how plants make food. I'll write it on the board.");
+        tool([
+          { name: "new_page", args: { title: "Photosynthesis" } },
+          { name: "write", args: { text: "Plants make glucose from light", style: "heading" } },
+          { name: "write", args: { text: "Light is the energy source", style: "key" } },
+          { name: "write_math", args: { latex: "6CO_2 + 6H_2O \\rightarrow C_6H_{12}O_6 + 6O_2", caption: "the whole recipe" } },
+          { name: "write", args: { text: "Plants get food from the soil", style: "warning" } },
+          { name: "draw_graph", args: { title: "More light, faster", x_label: "light", y_label: "rate", series: [{ label: "rate", points: [{ x: 0, y: 0 }, { x: 2, y: 4 }, { x: 4, y: 6 }, { x: 8, y: 7 }] }] } },
+          { name: "draw_sketch", args: { title: "A leaf", elements: [{ shape: "ellipse", x: 50, y: 50, w: 60, h: 40, color: "green", text: "leaf" }, { shape: "arrow", x: 10, y: 10, x2: 30, y2: 35, color: "orange", text: "light" }] } },
+          { name: "highlight", args: {} },
+          { name: "update_learner_profile", args: { observations: ["Likes a picture first"], prefers_visuals: true } },
+          { name: "check_understanding", args: { question: "Where does a plant's food come from?", choices: ["The soil", "Light, water and CO₂"], correct_index: 1, skill: "inputs of photosynthesis" } },
+        ]);
+      }
+      if (r.closed) socket.end();
+    });
+    socket.on("error", () => {});
+  });
+  return new Promise((resolve) => server.listen(port, () => resolve({ server, tokens, live, text, ctl })));
 }

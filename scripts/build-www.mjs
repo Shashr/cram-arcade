@@ -7,14 +7,15 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.join(root, "www");
-const files = ["index.html", "app.js", "practice.js", "sets.js", "school.js", "progress.js", "bosses.js", "arcade.js", "seasons.js", "voice-worker.js", "style.css", "manifest.webmanifest", "privacy.html", "terms.html"];
+const files = ["index.html", "app.js", "practice.js", "sets.js", "school.js", "progress.js", "bosses.js", "arcade.js", "seasons.js", "tutor.js", "tutor-mic.js", "style.css", "manifest.webmanifest", "privacy.html", "terms.html"];
 
 await rm(out, { recursive: true, force: true });
 await mkdir(out, { recursive: true });
 for (const f of files) await cp(path.join(root, f), path.join(out, f));
 await cp(path.join(root, "icons"), path.join(out, "icons"), { recursive: true });
 await cp(path.join(root, "fonts"), path.join(out, "fonts"), { recursive: true });
+await cp(path.join(root, "vendor"), path.join(out, "vendor"), { recursive: true }); // MathJax, for maths on the whiteboard
 // Which build this is, so the app can tell when a newer one is on the website.
 const build = Number(process.env.BUILD_NUMBER || 0);
 await writeFile(path.join(out, "version.json"), JSON.stringify({ build }) + "\n");
-console.log(`Copied ${files.length} files plus icons/ and fonts/ into www/`);
+console.log(`Copied ${files.length} files plus icons/, fonts/ and vendor/ into www/`);

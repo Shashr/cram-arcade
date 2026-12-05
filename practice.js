@@ -869,12 +869,10 @@ function showResults(record, { fromHistory = false } = {}) {
   body.focus({ preventScroll: true });
 }
 
-// Sends the student to Learn with the topic filled in.
+// Sends the student to Learn with the request ready for the tutor.
 function learnTopic(text) {
   closeSession();
-  goPage("learn");
-  $("learn-topic").value = text.slice(0, 200);
-  $("learn-topic").focus();
+  tutor.teach(`Teach me ${text}.`);
 }
 
 /* ---------- Starting a practice session ---------- */
