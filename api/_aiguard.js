@@ -38,7 +38,9 @@ export const LIMITS = {
   tutorPerNetworkDay: num("AI_DAILY_TUTOR_PER_NETWORK", 40),
   tutorPerNetworkMinute: num("AI_TUTOR_PER_MINUTE_PER_NETWORK", 10),
   tutorPerDay: num("AI_DAILY_TUTOR_TOTAL", 300),
-  tutorStretchUsd: num("TUTOR_STRETCH_USD", 0.1),
+  // 0 by default: the tutor runs on a free Gemini key (no billing), so it costs nothing and
+  // must not use up the AI budget that study sets need. Set it (about 0.5) if billing is turned on.
+  tutorStretchUsd: num("TUTOR_STRETCH_USD", 0),
   // Practice and mock exams: building a batch of questions, or marking a session's written
   // answers, each count as one. (Still inside the same dollar budget.)
   practicePerAccount: num("AI_DAILY_PRACTICE_PER_ACCOUNT", 12),
