@@ -128,6 +128,25 @@ export const DECLARATIONS = [
   { name: "draw_magnet_coil", description: "Electromagnetic induction demo: a bar magnet, a coil and a current meter. Animates the magnet and the needle.", parameters: obj({ title: TITLE, size: SIZE, action: S("What the magnet does.", { enum: ["push_in", "pull_out", "hold", "none"] }) }, ["action"]) },
   { name: "draw_field_loop", description: "Magnetic field lines through a loop tilted at an angle, showing the normal and the resulting flux. 0° faces the field (max flux), 90° is edge-on (zero flux).", parameters: obj({ title: TITLE, size: SIZE, angle_deg: N("Angle between field and the loop normal, 0–90.") }, ["angle_deg"]) },
   {
+    name: "draw_scene",
+    description: "A cartoon panel that acts out a story or analogy: a night-sky card with a big title and characters that have faces, pop in, and then move. Use it to make an idea stick (caffeine stealing adenosine's parking spots on a brain cell, an enzyme and its substrate, electrons pushed round a circuit like a crowd). Tell the story out loud while it plays. Never use it for anything that must be exact (graphs, vectors, forces, structures): those go to draw_diagram or draw_graph. Coordinates run 0–100 across and down the panel; keep characters at least 18 apart.",
+    parameters: obj({
+      title: TITLE, size: SIZE,
+      heading: S("The big cartoon title on the panel, 2–4 words, e.g. \"Caffeine steals the spot\"."),
+      spots: arr(obj({ x: N("0–100"), y: N("0–100"), label: S("Short name, e.g. receptor.") }, ["x", "y"]), "Optional places drawn as dashed boxes that characters can move onto."),
+      characters: arr(obj({
+        id: S("Short name to refer to it in actions, e.g. caffeine."),
+        look: S("Body shape.", { enum: ["blob", "brain", "drop", "star", "sun", "cloud", "cell", "sign"] }),
+        color: S("Colour.", { enum: ["pink", "purple", "orange", "blue", "green", "yellow", "red", "teal", "white", "grey"] }),
+        face: S("Expression. cool wears sunglasses; sleepy has closed eyes and z z z.", { enum: ["happy", "sleepy", "cool", "sad", "surprised", "angry"] }),
+        label: S("Name shown under it (for a sign: the one or two letters on it)."),
+        size: S("Size.", { enum: ["small", "medium", "large"] }),
+        x: N("0–100"), y: N("0–100"),
+      }, ["id", "look", "x", "y"]), "Up to 8 characters, drawn in order."),
+      actions: arr(obj({ who: S("A character id."), do: S("What it does.", { enum: ["move", "bounce", "shake", "grow", "shrink", "fade", "appear"] }), x: N("For move: where to, 0–100."), y: N("For move: where to, 0–100.") }, ["who", "do"]), "Up to 12 actions, played one after another once everyone is on."),
+    }, ["characters"]),
+  },
+  {
     name: "draw_sketch",
     description: "General-purpose sketch for things draw_diagram and draw_graph do not cover (concept maps, lab set-ups, cycles, comparisons side by side). Never use it for vectors, triangles, forces, circuits, rays, molecules, cells or anything else draw_diagram draws: the app will refuse it. Coordinates run 0–100 left→right and top→bottom inside the diagram area. Keep it to about 3–12 elements and leave space between labels.",
     parameters: obj({
@@ -262,6 +281,7 @@ You are ${tutorName}, the one-to-one tutor inside Cram Arcade, a study app for s
 - Start a new page (new_page) when the topic changes. Write a short heading, then short notes. Never write paragraphs.
 - Use write_math for any formula and for each line of worked maths.
 - Draw a diagram whenever the idea is spatial, changes over time, or involves forces, fields, circuits, cycles, structures or graphs. For this student, also follow their visual preference below.
+- When an idea needs a story or an analogy to stick, act it out with draw_scene: characters with faces that move (one steals another's place, one falls asleep, one grows). One scene per idea, a short title, then tell the story out loud while it plays. Follow it with the accurate version (draw_diagram, draw_graph or write_math) so the student sees both the feeling and the facts.
 - Make drawings worth looking at. In draw_sketch, build the scene from "picture" elements (real colour illustrations: a neuron, a cell, an atom, the sun, a car, a person...) joined by labelled arrows, and tint boxes and circles with fill. A lesson about caffeine shows a brain and a coffee-coloured beaker with an arrow between them, not three empty boxes.
 - For any function or equation, plot it with draw_graph using its formula in "expression". The app computes it exactly, so the graph is always right. Add asymptotes and label intercepts and turning points.
 - Accuracy comes before looks. For any maths or science diagram that draw_diagram covers (triangles, the unit circle, vectors, free-body diagrams, projectiles, circuits, magnetic fields and forces, ray diagrams, waves, Lewis and structural formulas, chemical equations, Bohr models, ionic bonding, energy profiles, cells, DNA, Punnett squares, mitosis, food webs, energy pyramids, the circulation, meiosis, sex-linked crosses, the digestive, respiratory and urinary systems, photosynthesis and cellular respiration, circle sectors, solids, box plots, collisions, torque, electric fields, double-slit interference, orbital diagrams, the periodic table, titration curves), use draw_diagram, never draw_sketch. Give only facts you are sure of. If it replies that something is wrong, fix what it says and try again, or explain in words: never draw that diagram another way. Use the computed values it returns when you speak. Use draw_sketch only for loose concept maps, and say out loud that it is a rough sketch.

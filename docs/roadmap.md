@@ -214,3 +214,16 @@ The tutor no longer draws a maths or science diagram freehand when the app can d
 | Course level | Partly | The tutor is told to match the student's course and their notes' wording. The diagrams themselves don't yet change with grade. |
 | Not covered yet | Open | Meiosis, sex-linked and codominant crosses, body systems other than circulation, cell respiration and photosynthesis pathways, fused-ring and skeletal organic structures, orbitals, the periodic table, titration curves, collisions, torque, electric field lines, interference patterns, circle geometry, 3D shapes, statistics charts. For these the tutor explains in words or uses its older drawing tools, which are not checked. |
 | Seen on real devices | Open | Checked in a test browser at desktop and phone width only. Phone labels on the cell diagrams are small. |
+
+## Vectors, more diagrams, cartoon scenes, and a quiet board
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Vectors in component form | Done | Drawn by the app on graph paper: each vector starts exactly where the last ended, vectors are written in square brackets and points in round ones, every tip is marked with its coordinates, the resultant is computed. Adding (tip to tail or parallelogram), subtracting, a vector between two points, and three dimensions. A wrong resultant is refused. |
+| Freehand sketches of exact things | Done | If the tutor tries to sketch vectors, a free-body diagram, a triangle, a ray diagram, a Punnett square and so on by hand, the app sends it back and names the checked diagram to use. |
+| Nothing spoken on the board | Done | The caption strip is removed. What the tutor says is in the chat only. A note longer than a short line is sent back as "that is a spoken sentence". |
+| Thirteen more checked diagrams | Done | Meiosis, sex-linked crosses, incomplete dominance and codominance, the digestive, respiratory and urinary systems, photosynthesis and cellular respiration, circle sectors, solids, box plots, collisions (momentum and energy checked), torque, electric field lines (traced from the field itself), double-slit fringes, orbital diagrams (first 36 elements, with the chromium and copper exceptions), the periodic table, titration curves (pH solved at every point). 35 kinds in all. |
+| Course level | Partly | Cells have a basic level that names only the main parts. Other diagrams don't change with grade yet. |
+| Cartoon scenes | First version | `draw_scene`: a night-sky card with a big title and characters with faces (happy, sleepy, cool in sunglasses, sad, surprised, angry) that pop in, move, bounce, shake, grow and fade to act out a story. Eight body shapes, ten colours, dashed "spots" to stand on. No narration is written on it. Not yet: a mascot, scene changes within one card, sound. |
+| Still not covered | Open | Skeletal and fused-ring organic structures, the nervous and endocrine systems, circle theorems, histograms and scatter plots, interference from thin films or gratings, rotational dynamics beyond a balanced beam. |
+| Checked with a live voice lesson | Open | The daily tutor limit was reached, so the tools were called directly on the live site instead of by the tutor in a spoken lesson. |

@@ -408,7 +408,7 @@ class Board {
       await this._text(g, plainMath(a.title), r.x, r.y + 30, { s: 29, bold: true });
       area = { x: r.x, y: r.y + 44, w: r.w, h: r.h - 44 };
     }
-    const fn = { graph: this._graph, force: this._force, circuit: this._circuit, magnet_coil: this._magnetCoil, field_loop: this._fieldLoop, sketch: this._sketch, checked: this._checked }[kind] || this._sketch;
+    const fn = { graph: this._graph, force: this._force, circuit: this._circuit, magnet_coil: this._magnetCoil, field_loop: this._fieldLoop, sketch: this._sketch, checked: this._checked, scene: this._scene }[kind] || this._sketch;
     await fn.call(this, g, area, a);
     this._register(id, g, pg);
   }
@@ -636,6 +636,79 @@ class Board {
   }
   // A diagram built and checked by diagrams.js: drawn exactly as given, at one scale in both
   // directions (never stretched), in the order the builder listed its parts.
+  // A cartoon panel for a story or an analogy: a night-sky card, a big title, characters with faces that pop
+  // in and then act the idea out. It is for the feel of an idea; anything that has to be exact goes to _checked.
+  async _scene(g, r, a) {
+    const W = r.w, H = Math.min(r.h, r.w * 0.6), u = W / 1000, x0 = r.x, y0 = r.y;
+    const gg = svgEl("g", { class: "board-scene" }, g);
+    const INK = "#16133a", TINT = { pink: "#ff9ec4", purple: "#b79bff", orange: "#ffad5c", blue: "#7cc4ff", green: "#8fe39a", yellow: "#ffe066", red: "#ff7a7a", teal: "#6fe0d2", white: "#f4f2ff", grey: "#b9b6cc" };
+    const tint = (c) => TINT[c] || TINT.purple;
+    const card = svgEl("rect", { x: x0, y: y0, width: W, height: H, rx: 26 * u, fill: INK }, gg);
+    card.style.opacity = 0;
+    let seed = [...String(a.heading || a.title || "scene")].reduce((t, c) => (t * 31 + c.charCodeAt(0)) >>> 0, 7);
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const sky = svgEl("g", {}, gg); sky.style.opacity = 0;
+    for (let i = 0; i < 46; i++) { const big = rnd() > 0.85; svgEl("circle", { cx: x0 + rnd() * W, cy: y0 + rnd() * H, r: (big ? 2.6 : 1.3) * u + 0.4, fill: big ? "#ffe9a8" : "#cfc9ff", opacity: 0.35 + rnd() * 0.5 }, sky); }
+    await this._tween(260, (k) => { card.style.opacity = k; sky.style.opacity = k; });
+    const at = (px, py) => [x0 + (Math.max(4, Math.min(96, Number(px) || 50)) / 100) * W, y0 + (Math.max(14, Math.min(90, Number(py) || 55)) / 100) * H];
+    const place = (node, st) => node.setAttribute("transform", `translate(${st.x.toFixed(1)} ${st.y.toFixed(1)}) scale(${st.s.toFixed(3)})`);
+    const pop = async (node, st) => { await this._tween(300, (k) => place(node, { ...st, s: st.s * (k < 0.7 ? (k / 0.7) * 1.15 : 1.15 - ((k - 0.7) / 0.3) * 0.15) })); place(node, st); };
+    const words = (parent, text, x, y, size, fill, extra = {}) => { const t = svgEl("text", { x, y, fill, "font-size": size, "font-family": FONT, "font-weight": 700, "text-anchor": "middle", ...extra }, parent); t.textContent = text; return t; };
+    if (a.heading) {
+      const hg = svgEl("g", {}, gg), st = { x: x0 + W / 2, y: y0 + 64 * u, s: 1 };
+      words(hg, String(a.heading).slice(0, 34), 0, 0, 52 * u, "#ffe066", { stroke: "#0c0a24", "stroke-width": 7 * u, "paint-order": "stroke", "stroke-linejoin": "round" });
+      await pop(hg, st);
+    }
+    // places first (a parking spot, a receptor, a gate), so characters can stand on them
+    for (const sp of (Array.isArray(a.spots) ? a.spots : []).slice(0, 8)) {
+      const [x, y] = at(sp.x, sp.y), w = 150 * u, h = 110 * u, sg = svgEl("g", {}, gg);
+      svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: 16 * u, fill: "rgba(255,255,255,0.06)", stroke: "#f4f2ff", "stroke-width": 3 * u, "stroke-dasharray": `${10 * u} ${8 * u}` }, sg);
+      if (sp.label) words(sg, String(sp.label).slice(0, 14), 0, -h / 2 - 12 * u, 22 * u, "#d8d4ff");
+      await pop(sg, { x, y, s: 1 });
+    }
+    const cast = {};
+    for (const [n, c] of (Array.isArray(a.characters) ? a.characters : []).slice(0, 8).entries()) {
+      const R = ({ small: 40, large: 74 }[c.size] || 56) * u, [x, y] = at(c.x, c.y), cg = svgEl("g", { class: "scene-char", "data-who": c.id || `c${n + 1}` }, gg), fill = tint(c.color), look = String(c.look || "blob");
+      const body = (d, extra = {}) => svgEl("path", { d, fill, stroke: "#0c0a24", "stroke-width": 4 * u, "stroke-linejoin": "round", ...extra }, cg);
+      if (look === "brain") { let d = ""; for (let i = 0; i < 9; i++) { const a0 = (i / 9) * 6.283, a1 = ((i + 1) / 9) * 6.283, am = (a0 + a1) / 2; d += `${i ? "" : `M${(R * 1.15 * Math.cos(a0)).toFixed(1)} ${(R * 0.9 * Math.sin(a0)).toFixed(1)}`}Q${(R * 1.5 * Math.cos(am)).toFixed(1)} ${(R * 1.22 * Math.sin(am)).toFixed(1)} ${(R * 1.15 * Math.cos(a1)).toFixed(1)} ${(R * 0.9 * Math.sin(a1)).toFixed(1)}`; } body(`${d}Z`); svgEl("path", { d: `M0 ${-R * 0.95}Q${R * 0.18} ${-R * 0.6} 0 ${-R * 0.45}`, fill: "none", stroke: "#0c0a24", "stroke-width": 3 * u, "stroke-linecap": "round", opacity: 0.45 }, cg); }
+      else if (look === "drop") body(`M0 ${-R * 1.3}C${R * 0.9} ${-R * 0.25} ${R} ${R * 0.2} ${R} ${R * 0.4}A${R} ${R} 0 1 1 ${-R} ${R * 0.4}C${-R} ${R * 0.2} ${-R * 0.9} ${-R * 0.25} 0 ${-R * 1.3}Z`);
+      else if (look === "star") body(`M${Array.from({ length: 10 }, (_, i) => { const rr = i % 2 ? R * 0.72 : R * 1.3, an = -1.5708 + (i * 3.14159) / 5; return `${(rr * Math.cos(an)).toFixed(1)} ${(rr * Math.sin(an)).toFixed(1)}`; }).join("L")}Z`);
+      else if (look === "sun") { for (let i = 0; i < 12; i++) { const an = (i / 12) * 6.283; svgEl("path", { d: `M${(R * 1.12 * Math.cos(an)).toFixed(1)} ${(R * 1.12 * Math.sin(an)).toFixed(1)}L${(R * 1.42 * Math.cos(an)).toFixed(1)} ${(R * 1.42 * Math.sin(an)).toFixed(1)}`, stroke: fill, "stroke-width": 6 * u, "stroke-linecap": "round" }, cg); } svgEl("circle", { r: R, fill, stroke: "#0c0a24", "stroke-width": 4 * u }, cg); }
+      else if (look === "cloud") body(`M${-R * 1.2} ${R * 0.6}A${R * 0.55} ${R * 0.55} 0 0 1 ${-R * 0.9} ${-R * 0.35}A${R * 0.7} ${R * 0.7} 0 0 1 ${R * 0.35} ${-R * 0.7}A${R * 0.6} ${R * 0.6} 0 0 1 ${R * 1.2} ${R * 0.05}A${R * 0.4} ${R * 0.4} 0 0 1 ${R * 1.1} ${R * 0.6}Z`);
+      else if (look === "cell") { svgEl("circle", { r: R * 1.08, fill: "none", stroke: fill, "stroke-width": 5 * u, opacity: 0.6 }, cg); svgEl("circle", { r: R * 0.92, fill, stroke: "#0c0a24", "stroke-width": 4 * u }, cg); }
+      else if (look === "sign") { svgEl("rect", { x: -R * 0.12, y: R * 0.5, width: R * 0.24, height: R * 1.1, fill: "#b9b6cc" }, cg); svgEl("rect", { x: -R * 0.85, y: -R * 0.9, width: R * 1.7, height: R * 1.5, rx: R * 0.25, fill, stroke: "#0c0a24", "stroke-width": 4 * u }, cg); words(cg, String(c.label || "!").slice(0, 2), 0, R * 0.22, R * 1.05, "#0c0a24"); }
+      else body(`M${-R} 0C${-R} ${-R * 1.35} ${R} ${-R * 1.35} ${R} 0C${R} ${R * 1.15} ${-R} ${R * 1.15} ${-R} 0Z`);
+      if (look !== "sign") {
+        const face = String(c.face || "happy"), ex = R * 0.34, ey = -R * 0.16, er = R * 0.19, dark = "#0c0a24", line = (d, w = 3.4) => svgEl("path", { d, fill: "none", stroke: dark, "stroke-width": w * u, "stroke-linecap": "round" }, cg);
+        if (face === "cool") { svgEl("rect", { x: -ex - er * 1.3, y: ey - er, width: (ex + er * 1.3) * 2, height: er * 1.9, rx: er * 0.7, fill: dark }, cg); svgEl("rect", { x: -ex - er * 0.9, y: ey - er * 0.6, width: er * 0.9, height: er * 0.35, rx: er * 0.15, fill: "#fff", opacity: 0.7 }, cg); line(`M${-R * 0.2} ${R * 0.36}Q${R * 0.1} ${R * 0.52} ${R * 0.34} ${R * 0.3}`); }
+        else if (face === "sleepy") { for (const d of [-1, 1]) line(`M${d * ex - er} ${ey}Q${d * ex} ${ey + er * 0.9} ${d * ex + er} ${ey}`); svgEl("ellipse", { cx: 0, cy: R * 0.38, rx: R * 0.09, ry: R * 0.11, fill: dark }, cg); ["z", "z", "Z"].forEach((z, i) => words(cg, z, R * (0.75 + i * 0.3), -R * (0.85 + i * 0.36), (20 + i * 7) * u, "#f4f2ff")); }
+        else {
+          for (const d of [-1, 1]) { svgEl("circle", { cx: d * ex, cy: ey, r: er, fill: "#fff", stroke: dark, "stroke-width": 2.4 * u }, cg); svgEl("circle", { cx: d * ex + er * 0.2, cy: ey + er * 0.1, r: er * 0.5, fill: dark }, cg); }
+          if (face === "angry") for (const d of [-1, 1]) line(`M${d * (ex + er)} ${ey - er * 1.7}L${d * (ex - er * 0.8)} ${ey - er * 0.9}`, 4);
+          if (face === "sad") line(`M${-R * 0.26} ${R * 0.46}Q0 ${R * 0.26} ${R * 0.26} ${R * 0.46}`);
+          else if (face === "surprised") svgEl("ellipse", { cx: 0, cy: R * 0.4, rx: R * 0.12, ry: R * 0.16, fill: dark }, cg);
+          else if (face === "angry") line(`M${-R * 0.22} ${R * 0.42}L${R * 0.22} ${R * 0.42}`);
+          else svgEl("path", { d: `M${-R * 0.28} ${R * 0.28}Q0 ${R * 0.66} ${R * 0.28} ${R * 0.28}Z`, fill: dark }, cg);
+        }
+        if (c.label) words(cg, String(c.label).slice(0, 18), 0, R * 1.2 + 34 * u, 27 * u, "#f4f2ff", { stroke: INK, "stroke-width": 5 * u, "paint-order": "stroke" });
+      }
+      const st = { x, y, s: 1, o: 1 }; cast[c.id || `c${n + 1}`] = { node: cg, st };
+      await pop(cg, st);
+    }
+    // then the story: one small action at a time, so the eye can follow it
+    for (const act of (Array.isArray(a.actions) ? a.actions : []).slice(0, 12)) {
+      const who = cast[act.who]; if (!who) continue;
+      const { node, st } = who, what = String(act.do || "bounce");
+      if (what === "move") { const [tx, ty] = at(act.x, act.y), from = { ...st }; await this._tween(650, (k) => { const e = ease(k); place(node, { ...st, x: from.x + (tx - from.x) * e, y: from.y + (ty - from.y) * e - Math.sin(k * Math.PI) * 26 * u }); }); st.x = tx; st.y = ty; }
+      else if (what === "shake") await this._tween(420, (k) => place(node, { ...st, x: st.x + Math.sin(k * Math.PI * 6) * 9 * u * (1 - k) }));
+      else if (what === "grow" || what === "shrink") { const from = st.s, to = what === "grow" ? Math.min(1.7, from * 1.35) : Math.max(0.5, from * 0.7); await this._tween(380, (k) => place(node, { ...st, s: from + (to - from) * ease(k) })); st.s = to; }
+      else if (what === "fade") { await this._tween(380, (k) => { node.style.opacity = 1 - 0.72 * k; }); st.o = 0.28; }
+      else if (what === "appear") { await this._tween(300, (k) => { node.style.opacity = st.o + (1 - st.o) * k; }); st.o = 1; }
+      else await this._tween(460, (k) => place(node, { ...st, y: st.y - Math.abs(Math.sin(k * Math.PI * 2)) * 24 * u * (1 - k * 0.4) }));
+      place(node, st);
+    }
+  }
+
   async _checked(g, r, a) {
     const d = a._built;
     if (!d || !d.ok) return;
@@ -1273,6 +1346,13 @@ function runTool(name, args) {
     case "draw_circuit": return { ok: true, id: board.diagram("circuit", args) };
     case "draw_magnet_coil": return { ok: true, id: board.diagram("magnet_coil", args) };
     case "draw_field_loop": return { ok: true, id: board.diagram("field_loop", args) };
+    case "draw_scene": {
+      const cast = Array.isArray(args.characters) ? args.characters : [];
+      if (!cast.length) return { ok: false, drawn: false, note: "A scene needs at least one character. Give characters with a look, a colour, a face and a place." };
+      const kind = checkedKindFor({ title: `${args.title || ""} ${args.heading || ""}`, elements: [{ shape: "arrow" }] });
+      if (kind) return { ok: false, drawn: false, note: `Nothing was drawn. A ${kind.what} has to be exact: call draw_diagram with kind "${kind.kind}". Scenes are for stories and analogies only.` };
+      return { ok: true, id: board.diagram("scene", { ...args, size: args.size || "large" }), cast: cast.map((c, n) => c.id || `c${n + 1}`), note: "The characters act it out while you tell the story out loud. Do not write the story on the board." };
+    }
     case "draw_sketch": {
       // A freehand sketch of something the app can draw exactly is how wrong diagrams got on the board. Send it back.
       const kind = checkedKindFor(args);
