@@ -1310,6 +1310,12 @@ const CHECKED_SKETCHES = [
   ["mitosis", "mitosis diagram", /\bmitosis\b/i],
   ["food_web", "food web", /food (web|chain)/i],
   ["bohr", "Bohr model", /bohr/i],
+  ["meiosis", "meiosis diagram", /\bmeiosis\b/i],
+  ["electric_field", "electric field diagram", /electric field/i],
+  ["orbitals", "orbital diagram", /orbital diagram|electron configuration/i],
+  ["periodic_table", "periodic table", /periodic table/i],
+  ["titration", "titration curve", /titration curve/i],
+  ["box_plot", "box plot", /box[- ]and[- ]whisker|box ?plot/i],
 ];
 function checkedKindFor(args) {
   const els = Array.isArray(args?.elements) ? args.elements : [];

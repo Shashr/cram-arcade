@@ -332,7 +332,7 @@ test("mitosis is always drawn in the order it happens", () => {
   const six = good("mitosis", {}), at = (n) => six.items.find((i) => i.t === "text" && i.s.startsWith(`${n}. `));
   ok(at(4).y > at(3).y && at(4).x === at(1).x && at(6).s === "6. Cytokinesis", "six stages go in two rows, read left to right then down");
   ok(good("mitosis", {}).facts.order.length === 6, "all six stages by default");
-  bad("mitosis", { stages: ["meiosis I"] }, /Meiosis is not drawn yet/);
+  bad("mitosis", { stages: ["meiosis I"] }, /not a stage this draws/);
 });
 test("Punnett squares: ratios computed from the parents", () => {
   const m = good("punnett", { parents: ["Aa", "Aa"] }).facts;
@@ -372,6 +372,103 @@ test("energy pyramids must lose energy at every level", () => {
   bad("energy_pyramid", { levels: [{ name: "Grass", energy: 100 }, { name: "Rabbits", energy: 1000 }] }, /energy is lost/);
 });
 
+section("More of each subject");
+test("sectors and solids: arc length, areas and volumes from the formulas, the sector drawn to scale", () => {
+  const d = good("sector", { radius: 5, angle_deg: 72 });
+  ok(close(d.facts.arc_length, 2 * Math.PI, 1e-3) && close(d.facts.sector_area, 5 * Math.PI, 1e-3) && d.scale === "scale", JSON.stringify(d.facts));
+  const arc = d.items.find((i) => i.t === "line" && i.c === "red"), c = d.items.find((i) => i.t === "circle" && i.rx === 170), first = arc.pts[0], last = arc.pts[arc.pts.length - 1];
+  const swept = ((Math.atan2(-(last[1] - c.y), last[0] - c.x) - Math.atan2(-(first[1] - c.y), first[0] - c.x)) * 180) / Math.PI;
+  ok(close(swept, 72, 1e-6) && arc.pts.every((q) => close(Math.hypot(q[0] - c.x, q[1] - c.y), 170, 1e-6)), `the arc sweeps ${swept}°`);
+  ok(close(good("solid", { shape: "cone", radius: 3, height: 4 }).facts.volume, 12 * Math.PI, 1e-3) && good("solid", { shape: "cone", radius: 3, height: 4 }).facts.slant_height === 5, "cone");
+  ok(close(good("solid", { shape: "sphere", radius: 6 }).facts.volume, 288 * Math.PI, 1e-3) && good("solid", { shape: "rectangular_prism", length: 4, width: 3, height: 2 }).facts.surface_area === 52 && close(good("solid", { shape: "cylinder", radius: 3, height: 5 }).facts.surface_area, 48 * Math.PI, 1e-3), "volumes and areas");
+  bad("sector", { radius: 5, angle_deg: 400 }, /less than 360/); bad("solid", { shape: "torus" }, /shape must be/);
+});
+test("box plots: quartiles, whiskers and outliers computed from the data and drawn to scale", () => {
+  const d = good("box_plot", { data: [30, 2, 4, 4, 5, 7, 8, 9, 10, 12, 13] }), f = d.facts;
+  ok(f.q1 === 4 && f.median === 8 && f.q3 === 12 && f.iqr === 8 && f.outliers.join() === "30" && f.whiskers_reach.join() === "2,13", JSON.stringify(f));
+  const axis = d.items.find((i) => i.t === "line" && i.pts.length === 2 && i.pts[0][1] === i.pts[1][1] && Math.abs(i.pts[1][0] - i.pts[0][0] - 520) < 1e-6), X = (v) => axis.pts[0][0] + (v / 30) * 520;
+  const boxItem = d.items.find((i) => i.t === "line" && i.close && i.fill === "#bcd6f2"), med = d.items.find((i) => i.t === "line" && i.c === "red"), dot = d.items.find((i) => i.t === "circle" && i.c === "orange");
+  ok(close(boxItem.pts[0][0], X(4), 1e-6) && close(boxItem.pts[1][0], X(12), 1e-6) && close(med.pts[0][0], X(8), 1e-6) && close(dot.x, X(30), 1e-6), "the box, median or outlier is in the wrong place");
+  ok(good("box_plot", { data: [1, 2, 3, 4] }).facts.q1 === 1.5, "even count");
+});
+test("collisions conserve momentum; made-up results are refused", () => {
+  const e = good("collision", { m1: 2, m2: 3, v1: 5, v2: 0, collision: "elastic" }).facts;
+  ok(e.v1_after === -1 && e.v2_after === 4 && e.kinetic_energy_lost_J === 0 && e.momentum_after === 10, JSON.stringify(e));
+  const s = good("collision", { m1: 2, m2: 3, v1: 5, v2: -2, collision: "perfectly_inelastic" }).facts;
+  ok(s.v1_after === 0.8 && s.v2_after === 0.8 && close(s.kinetic_energy_lost_J, 29.4), JSON.stringify(s));
+  ok(good("collision", { m1: 1, m2: 1, v1: 4, v2: 0, v1_after: 1, v2_after: 3 }).facts.type === "inelastic", "given speeds");
+  bad("collision", { m1: 1, m2: 1, v1: 4, v2: 0, v1_after: 1, v2_after: 4 }, /Momentum is not conserved.*must be 3 m\/s/);
+  bad("collision", { m1: 1, m2: 1, v1: 4, v2: 0, v1_after: -2, v2_after: 6 }, /create kinetic energy/);
+  bad("collision", { m1: 1, m2: 1, v1: 1, v2: 3, collision: "elastic" }, /never meet/);
+});
+test("torque: each force's turning effect, the net torque, and a false claim of balance refused", () => {
+  const b = good("torque", { forces: [{ position: -2, magnitude: 30, direction: "down" }, { position: 3, magnitude: 20, direction: "down" }], balanced: true });
+  ok(b.facts.net_torque_Nm === 0 && b.facts.torques_Nm[0].turns === "anticlockwise" && b.facts.torques_Nm[1].turns === "clockwise", JSON.stringify(b.facts));
+  const [f1, f2] = [arrows(b, "red")[0], arrows(b, "blue")[0]];
+  ok(f1.y2 > f1.y1 && f2.y2 > f2.y1 && close((f2.x1 - f1.x1) / 5, Math.abs(f1.x1 - b.items.find((i) => i.s === "pivot").x) / 2, 1e-6), "forces must point down, at 2 m left and 3 m right of the pivot");
+  bad("torque", { forces: [{ position: -2, magnitude: 30, direction: "down" }, { position: 3, magnitude: 25, direction: "down" }], balanced: true }, /does not balance.*−?15|-15/);
+});
+test("electric field lines leave positive charges, enter negative ones, and never cross", () => {
+  for (const kind of ["positive", "negative", "dipole", "two_positive", "two_negative"]) {
+    const d = good("electric_field", { arrangement: kind }), qs = d.items.filter((i) => i.t === "circle" && i.rx === 18).map((c) => ({ x: c.x, y: c.y, q: c.fill === "#f6c9c9" ? 1 : -1 }));
+    const heads = arrows(d, "#3b62b8");
+    ok(heads.length >= 10, `${kind}: too few lines`);
+    for (const a of heads) { // each arrow must point the way a positive test charge would be pushed
+      let ex = 0, ey = 0; for (const c of qs) { const dx = a.x1 - c.x, dy = a.y1 - c.y, r3 = Math.hypot(dx, dy) ** 3; ex += (c.q * dx) / r3; ey += (c.q * dy) / r3; }
+      ok(ex * (a.x2 - a.x1) + ey * (a.y2 - a.y1) > 0, `${kind}: an arrow points against the field`);
+    }
+    const lines = d.items.filter((i) => i.t === "line" && i.c === "#3b62b8");
+    for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) ok(!lines[i].pts.some((q, k) => k % 4 === 0 && lines[j].pts.some((r) => Math.hypot(q[0] - r[0], q[1] - r[1]) < 1.2 && qs.every((c) => Math.hypot(q[0] - c.x, q[1] - c.y) > 30))), `${kind}: two field lines cross`);
+  }
+  const pl = good("electric_field", { arrangement: "parallel_plates" });
+  ok(arrows(pl, "#3b62b8").every((a) => a.x1 === a.x2 && a.y2 > a.y1) && /uniform/.test(pl.facts.field), "between plates the lines run straight from + to −");
+});
+test("double-slit fringes and titration curves are computed, not sketched", () => {
+  const f = good("interference", { wavelength_nm: 650, slit_separation_mm: 0.25, screen_distance_m: 2 });
+  ok(f.facts.fringe_spacing_mm === 5.2 && hasText(f, "m = 1: 5.2 mm") && hasText(f, "m = −2: −10.4 mm"), JSON.stringify(f.facts));
+  const up = f.items.find((i) => i.t === "text" && i.s.startsWith("m = 1:")), down = f.items.find((i) => i.t === "text" && i.s.startsWith("m = −1:"));
+  ok(up.y < down.y, "positive orders belong above the centre");
+  const strong = good("titration", { acid_concentration: 0.1, acid_volume_ml: 25, base_concentration: 0.1 }).facts, weak = good("titration", { acid_concentration: 0.1, acid_volume_ml: 25, base_concentration: 0.1, ka: 1.8e-5 });
+  ok(strong.equivalence_volume_ml === 25 && strong.ph_at_equivalence === 7 && strong.ph_at_start === 1, JSON.stringify(strong));
+  ok(weak.facts.ph_at_start === 2.88 && weak.facts.ph_at_equivalence === 8.72 && close(weak.facts.ph_at_half_equivalence, 4.74, 0.005) && weak.scale === "scale", JSON.stringify(weak.facts));
+  const curve = weak.items.find((i) => i.t === "line" && i.c === "blue").pts;
+  ok(curve.every((q, k) => k === 0 || (q[0] >= curve[k - 1][0] && q[1] <= curve[k - 1][1] + 1e-9)), "pH must never fall as base is added");
+});
+test("electron configurations follow the filling rules, with the chromium and copper exceptions", () => {
+  const cfg = (e) => good("orbitals", { element: e }).facts;
+  ok(cfg("N").configuration === "1s² 2s² 2p³" && cfg("N").unpaired_electrons === 3 && cfg("O").unpaired_electrons === 2, "Hund's rule");
+  ok(cfg("Fe").configuration === "1s² 2s² 2p⁶ 3s² 3p⁶ 3d⁶ 4s²" && cfg("Fe").unpaired_electrons === 4 && cfg("Cr").configuration.endsWith("3d⁵ 4s¹") && cfg("Cu").configuration.endsWith("3d¹⁰ 4s¹") && cfg("Kr").unpaired_electrons === 0, "d block");
+  for (const [el, z] of [["N", 7], ["Fe", 26], ["Cu", 29], ["Kr", 36]]) { const d = good("orbitals", { element: el }); ok(arrows(d, "red").length + arrows(d, "blue").length === z && arrows(d, "red").every((a) => a.y2 < a.y1) && arrows(d, "blue").every((a) => a.y2 > a.y1), `${el}: the arrows should add up to ${z} electrons, up before down`); }
+  bad("orbitals", { element: "Ag" }, /first 36/);
+});
+test("the periodic table puts every element in its group and period", () => {
+  const d = good("periodic_table", { highlight: ["Na"] }), cell = 36, at = (sym) => d.items.find((i) => i.t === "text" && i.s === sym && i.size === 15), H = at("H");
+  const col = (sym) => Math.round((at(sym).x - H.x) / cell) + 1, row = (sym) => Math.round((at(sym).y - H.y) / 40) + 1;
+  for (const [sym, g, r] of [["He", 18, 1], ["Li", 1, 2], ["B", 13, 2], ["Ne", 18, 2], ["Al", 13, 3], ["Sc", 3, 4], ["Zn", 12, 4], ["Kr", 18, 4], ["Hf", 4, 6], ["Au", 11, 6], ["Rn", 18, 6], ["Rf", 4, 7], ["Og", 18, 7]]) ok(col(sym) === g && row(sym) === r, `${sym} is drawn in group ${col(sym)}, period ${row(sym)}`);
+  ok(d.items.filter((i) => i.t === "text" && i.size === 15).length === 118 && d.facts.group === 1 && d.facts.period === 3 && d.facts.valence_electrons === 1 && d.facts.kind === "metal", JSON.stringify(d.facts).slice(0, 200));
+  ok(good("periodic_table", { highlight: "halogens" }).facts.highlighted.join() === "F,Cl,Br,I,At,Ts" && good("periodic_table", { group: 2 }).facts.highlighted.join() === "Be,Mg,Ca,Sr,Ba,Ra" && good("periodic_table", { period: 2 }).facts.highlighted.length === 8, "families");
+  bad("periodic_table", { highlight: ["Xx"] }, /not an element/);
+});
+test("meiosis, sex-linked crosses, body systems and the two energy processes say the right things in the right order", () => {
+  const m = good("meiosis", {});
+  ok(m.facts.daughter_cells === 4 && m.facts.identical === false && /halves/.test(m.facts.chromosome_number) && m.facts.separates_in_meiosis_I === "homologous chromosomes", JSON.stringify(m.facts).slice(0, 200));
+  const names = ["1. Prophase I", "2. Metaphase I", "3. Anaphase I", "4. Telophase I", "5. Anaphase II", "6. Four cells"].map((s) => m.items.find((i) => i.s === s));
+  ok(names.every(Boolean) && names[1].x > names[0].x && names[3].y > names[0].y, "stages out of order");
+  ok(m.items.filter((i) => i.t === "circle" && i.rx === 27).length === 4, "meiosis ends with four cells");
+  const x = good("punnett", { parents: ["XHXh", "XhY"] }).facts.offspring.sort().join("; ");
+  ok(x === "daughter: carrier (dominant trait shows): 1 of 4; daughter: recessive trait: 1 of 4; son: dominant trait: 1 of 4; son: recessive trait: 1 of 4", x);
+  ok(good("punnett", { parents: ["XhY", "XHXH"] }).facts.offspring.join("; ") === "daughter: carrier (dominant trait shows): 2 of 4; son: dominant trait: 2 of 4", "an affected father and a non-carrier mother: all daughters carriers, no sons affected");
+  ok(good("punnett", { parents: ["Rr", "Rr"], dominance: "incomplete" }).facts.phenotypes.join("; ") === "Rr: in-between trait: 2 of 4; RR: first trait: 1 of 4; rr: second trait: 1 of 4", "1 : 2 : 1");
+  ok(good("body_system", { system: "digestive" }).facts.order.join(" > ") === "Mouth > Esophagus > Stomach > Small intestine > Large intestine > Rectum and anus" && good("body_system", { system: "respiratory" }).facts.order.join(" > ") === "Nose and mouth > Pharynx and larynx > Trachea > Bronchi > Bronchioles > Alveoli" && good("body_system", { system: "excretory" }).facts.order[1] === "Kidneys", "order of organs");
+  const dig = good("body_system", { system: "digestive" }), ys = dig.facts.order.map((n) => dig.items.find((i) => i.s === n).y);
+  ok(ys.every((y, i) => i === 0 || y > ys[i - 1]) && arrows(dig, "#d9781f").every((a) => a.y2 > a.y1), "organs should run top to bottom with arrows pointing onwards");
+  const ps = good("energy_process", { process: "photosynthesis" }), cr = good("energy_process", { process: "cellular_respiration" });
+  ok(ps.facts.equation === "6CO₂ + 6H₂O + light energy → C₆H₁₂O₆ + 6O₂" && ps.facts.stages[0].gives_out.join() === "O₂" && ps.facts.stages[1].takes_in.join() === "CO₂", JSON.stringify(ps.facts.stages));
+  ok(cr.facts.stages.map((s) => s.stage).join(" > ") === "Glycolysis > Krebs cycle > Electron transport" && cr.facts.stages[2].takes_in.join() === "O₂" && cr.facts.stages[0].where === "cytoplasm", JSON.stringify(cr.facts.stages));
+  bad("body_system", { system: "nervous" }, /not drawn yet/);
+  ok(good("cell", { cell: "plant", level: "basic" }).facts.labelled.length < good("cell", { cell: "plant" }).facts.labelled.length, "a basic cell should name fewer parts");
+});
+
 section("Every diagram");
 const SAMPLES = {
   triangle: { sides: [3, 4, 5] }, unit_circle: { angles: [0, 45, 120, 210, 300] }, vectors: { vectors: [{ magnitude: 5, direction_deg: 20 }, { magnitude: 3, direction_deg: 200 }] },
@@ -379,9 +476,12 @@ const SAMPLES = {
   wire_field: { current: "left" }, magnetic_force: { velocity: "up", field: "left", charge: "+" }, ray: { optic: "concave_mirror", focal_length: 8, object_distance: 5 }, wave: { wave: "longitudinal", wavelength: 2 },
   molecule: water, reaction: { equation: "N2 + 3H2 <=> 2NH3" }, bohr: { element: "Mg" }, ionic_bond: { metal: "Ca", nonmetal: "F" }, energy_profile: { reactants_energy: 20, products_energy: 60, activation_energy: 90, catalysed_activation_energy: 55 },
   cell: { cell: "prokaryote" }, dna: { sequence: "GATTACAGATTACA", process: "translation" }, punnett: { parents: ["AaBb", "aabb"] }, mitosis: {}, food_web: { organisms: [{ name: "Algae" }, { name: "Shrimp", eats: ["Algae"] }, { name: "Fish", eats: ["Shrimp"] }, { name: "Seal", eats: ["Fish"] }, { name: "Orca", eats: ["Seal", "Fish"] }] }, energy_pyramid: { levels: [{ name: "Plants" }, { name: "Insects" }, { name: "Birds" }] }, circulation: {},
+  sector: { radius: 5, angle_deg: 72 }, solid: { shape: "cone", radius: 3, height: 4 }, box_plot: { data: [2, 4, 4, 5, 7, 8, 9, 10, 12, 13, 30] }, collision: { m1: 2, m2: 3, v1: 5, v2: 0, collision: "elastic" },
+  torque: { forces: [{ position: -2, magnitude: 30, direction: "down" }, { position: 3, magnitude: 20, direction: "down" }] }, electric_field: { arrangement: "dipole" }, interference: { wavelength_nm: 650, slit_separation_mm: 0.25, screen_distance_m: 2 },
+  orbitals: { element: "Fe" }, periodic_table: { highlight: "halogens" }, titration: { acid_concentration: 0.1, acid_volume_ml: 25, base_concentration: 0.1, ka: 1.8e-5 }, meiosis: {}, body_system: { system: "digestive" }, energy_process: { process: "photosynthesis" },
 };
 test("there is a sample for every kind of diagram, in all four subjects", () => {
-  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 22, `kinds: ${D.kinds().join(", ")}`);
+  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 35, `kinds: ${D.kinds().join(", ")}`);
   ok(["mathematics", "physics", "chemistry", "biology"].every((s) => D.kinds().some((k) => D.subjectOf(k) === s)), "a subject has no diagrams");
 });
 test("nothing is cut off, no free label sits on another, and each says how true to scale it is", () => {
@@ -429,7 +529,7 @@ test("the same specification always gives the same drawing", () => {
   for (const [kind, spec] of Object.entries(SAMPLES)) ok(JSON.stringify(D.build(kind, spec)) === JSON.stringify(D.build(kind, spec)), `${kind} changed between two builds`);
 });
 test("diagrams that aren't supported, or that break inside, are never drawn", () => {
-  const m = D.build("meiosis", {});
+  const m = D.build("nephron", {});
   ok(!m.ok && m.unsupported && /words/.test(m.errors[0]) && !m.items, "an unsupported diagram must fall back to words");
   ok(!D.build("triangle", null).ok && !D.build("molecule", { atoms: "nonsense" }).ok && !D.build("", {}).ok, "bad input must be refused, not drawn");
 });
