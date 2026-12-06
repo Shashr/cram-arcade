@@ -227,3 +227,12 @@ The tutor no longer draws a maths or science diagram freehand when the app can d
 | Cartoon scenes | First version | `draw_scene`: a night-sky card with a big title and characters with faces (happy, sleepy, cool in sunglasses, sad, surprised, angry) that pop in, move, bounce, shake, grow and fade to act out a story. Eight body shapes, ten colours, dashed "spots" to stand on. No narration is written on it. Not yet: a mascot, scene changes within one card, sound. |
 | Still not covered | Open | Skeletal and fused-ring organic structures, the nervous and endocrine systems, circle theorems, histograms and scatter plots, interference from thin films or gratings, rotational dynamics beyond a balanced beam. |
 | Checked with a live voice lesson | Open | The daily tutor limit was reached, so the tools were called directly on the live site instead of by the tutor in a spoken lesson. |
+
+## The last gaps
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Six more checked diagrams (41 kinds) | Done | Histograms, scatter plots with the least-squares line and r, five circle theorems (angles measured from the drawn points), diffraction gratings (beams at the exact angles), thin films (phase flips counted), skeletal formulas for chains, benzene, cyclohexane and naphthalene (carbon's four bonds checked, formula counted). The nervous system (a reflex arc) and the endocrine system (blood glucose control) join the body systems. |
+| Course level | Done for 5 kinds | `level: "basic"` for Grade 9–10: cells, body systems, photosynthesis and respiration, the periodic table, free-body diagrams. The tutor is told to pass it for younger students. |
+| Cartoon scenes | Done | Atlas the robot sits in the corner of every scene; characters can start hidden and appear later; the title can change mid-story for a second or third beat; spots are large enough that their label stays visible. |
+| Still open | Open | Rotational dynamics beyond a balanced beam, skeletal formulas with branches longer than a methyl group or substituents on naphthalene, stereochemistry, mechanisms with curly arrows. |

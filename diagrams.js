@@ -490,7 +490,7 @@ function freeBody(spec) {
   });
   let note = allMag ? "Arrow lengths show the size of each force." : "Arrow lengths are not to scale.";
   const g = forces.find((f) => f.type === "gravity");
-  if (spec.show_components && surface === "incline" && g) {
+  if (spec.show_components && word(spec.level) !== "basic" && surface === "incline" && g) {
     const len = allMag ? 70 + 130 * (g.mag / big) : 150, par = len * Math.sin(rad(th)), perp = len * Math.cos(rad(th));
     const a = p.P(0, 0, par, th + 180), b = p.P(0, 0, perp, th - 90);
     p.arrow(0, 0, a[0], a[1], { c: "red", w: 2.5, dash: "8 6" }); p.arrow(0, 0, b[0], b[1], { c: "red", w: 2.5, dash: "8 6" });
@@ -1515,7 +1515,8 @@ function periodicTable(spec) {
   const grp = has(spec.group) ? num(spec.group) : null, per = has(spec.period) ? num(spec.period) : null;
   need(grp === null || (Number.isInteger(grp) && grp >= 1 && grp <= 18), "group must be a whole number from 1 to 18."); need(per === null || (Number.isInteger(per) && per >= 1 && per <= 7), "period must be a whole number from 1 to 7.");
   const p = pen(), cw = 36, ch = 40, lit = [];
-  for (let Z = 1; Z <= 118; Z++) {
+  const upTo = word(spec.level) === "basic" ? 20 : 118; // a junior course works with the first 20 elements
+  for (let Z = 1; Z <= upTo; Z++) {
     const [row, g, realPeriod] = placeOf(Z), period = realPeriod || row, group = realPeriod ? null : g, x = (g - 1) * cw, y = (row - 1) * ch + (row > 7 ? 14 : 0);
     const on = fam ? FAMILY[fam](Z, group, row) : els.includes(Z) || (grp !== null && group === grp) || (per !== null && period === per);
     if (on) lit.push(SYM[Z - 1]);
@@ -1523,9 +1524,9 @@ function periodicTable(spec) {
     p.text(x + cw / 2, y + 30, SYM[Z - 1], { anchor: "middle", size: 15, bold: true, free: true, quiet: true }); p.text(x + 3, y + 11, String(Z), { size: 8.5, c: "#4a4860", free: true, quiet: true });
   }
   for (let g = 1; g <= 18; g++) p.text((g - 0.5) * cw, (g === 1 || g === 18 ? 0 : g === 2 || g >= 13 ? ch : 3 * ch) - 6, String(g), { anchor: "middle", size: 11, c: "#6b6880", free: true, quiet: true });
-  for (let r = 1; r <= 7; r++) p.text(-8, (r - 1) * ch + 26, String(r), { anchor: "end", size: 11, c: "#6b6880", free: true, quiet: true });
-  p.text(2 * cw + cw / 2, 5 * ch + 25, "57–71", { anchor: "middle", size: 9, c: "#4a4860", free: true, quiet: true }); p.text(2 * cw + cw / 2, 6 * ch + 25, "89–103", { anchor: "middle", size: 9, c: "#4a4860", free: true, quiet: true });
-  [["#d6e2f5", "metals"], ["#f6d6a8", "metalloids"], ["#cfe9c0", "non-metals"], ...(lit.length ? [["#ffd866", "highlighted"]] : [])].forEach(([c, name], i) => { const x = 2 * cw + i * 130, y = 10 * ch + 32; p.line([[x, y], [x + 16, y], [x + 16, y + 16], [x, y + 16]], { close: true, w: 1.2, fill: c, op: 1 }); p.text(x + 22, y + 14, name, { size: 14, c: "#4a4860", free: true, quiet: true }); });
+  for (let r = 1; r <= (upTo === 118 ? 7 : 4); r++) p.text(-8, (r - 1) * ch + 26, String(r), { anchor: "end", size: 11, c: "#6b6880", free: true, quiet: true });
+  if (upTo === 118) p.text(2 * cw + cw / 2, 5 * ch + 25, "57–71", { anchor: "middle", size: 9, c: "#4a4860", free: true, quiet: true }); if (upTo === 118) p.text(2 * cw + cw / 2, 6 * ch + 25, "89–103", { anchor: "middle", size: 9, c: "#4a4860", free: true, quiet: true });
+  [["#d6e2f5", "metals"], ["#f6d6a8", "metalloids"], ["#cfe9c0", "non-metals"], ...(lit.length ? [["#ffd866", "highlighted"]] : [])].forEach(([c, name], i) => { const x = 2 * cw + i * 130, y = (upTo === 118 ? 10 : 4) * ch + 32; p.line([[x, y], [x + 16, y], [x + 16, y + 16], [x, y + 16]], { close: true, w: 1.2, fill: c, op: 1 }); p.text(x + 22, y + 14, name, { size: 14, c: "#4a4860", free: true, quiet: true }); });
   const facts = { rows: "periods 1 to 7 run across; groups 1 to 18 run down", highlighted: lit };
   if (els.length === 1 && !fam) { const Z = els[0], [row, g, rp] = placeOf(Z); Object.assign(facts, { element: SYM[Z - 1], atomic_number: Z, period: rp || row, group: rp ? "f-block (no group number)" : g, kind: NONMETAL.has(Z) ? "non-metal" : METALLOID.has(Z) ? "metalloid" : "metal", ...(!rp && (g <= 2 || g >= 13) ? { valence_electrons: Z === 2 ? 2 : g <= 2 ? g : g - 10 } : {}) }); }
   return finish(p, { scale: "schematic", note: "Group numbers are along the top, periods down the side. A few elements beside the staircase (such as polonium and astatine) are classed differently in different textbooks.", facts });
@@ -1575,29 +1576,34 @@ function meiosis() {
 const SYSTEMS = {
   digestive: { name: "Digestive system", chain: [["Mouth", "Teeth break food up; amylase in saliva starts on starch"], ["Esophagus", "Muscle waves (peristalsis) push food down"], ["Stomach", "Acid and pepsin start breaking down protein"], ["Small intestine", "Most digestion; nutrients absorbed into the blood"], ["Large intestine", "Water absorbed"], ["Rectum and anus", "Waste stored, then leaves the body"]], side: [["Liver", "makes bile", 3], ["Pancreas", "makes enzymes", 3]] },
   respiratory: { name: "Respiratory system", chain: [["Nose and mouth", "Air is warmed, moistened and filtered"], ["Pharynx and larynx", "Throat and voice box"], ["Trachea", "Windpipe, held open by rings of cartilage"], ["Bronchi", "One branch to each lung"], ["Bronchioles", "Smaller and smaller branches"], ["Alveoli", "Oxygen passes into the blood; carbon dioxide passes out"]], side: [["Diaphragm", "contracts: air in", 5]] },
+  nervous: { name: "Nervous system: a reflex arc", chain: [["Stimulus", "For example, touching something hot"], ["Receptor", "Sense cells in the skin detect it"], ["Sensory neuron", "Carries the signal to the spinal cord"], ["Interneuron in the spinal cord", "Passes it straight on, without waiting for the brain"], ["Motor neuron", "Carries the signal out to a muscle"], ["Effector (muscle)", "Contracts: the hand pulls away"]], side: [["Brain", "is told afterwards", 3]] },
+  endocrine: { name: "Endocrine system: controlling blood glucose", chain: [["Blood glucose rises", "For example, after a meal"], ["Pancreas (beta cells)", "Detects the rise and releases insulin into the blood"], ["Liver and muscle cells", "Take in glucose; the liver stores it as glycogen"], ["Blood glucose falls", "Back to normal, so less insulin is released: negative feedback"]], side: [["Glucagon", "does the opposite", 2]] },
   urinary: { name: "Urinary (excretory) system", chain: [["Renal arteries", "Bring blood to the kidneys"], ["Kidneys", "Nephrons filter the blood and make urine"], ["Ureters", "Carry urine to the bladder"], ["Bladder", "Stores urine"], ["Urethra", "Urine leaves the body"]], side: [] },
 };
 function bodySystem(spec) {
   const key = word(spec.system).replace(/_system$/, "").replace(/^excretory$/, "urinary"), S = SYSTEMS[key];
-  need(S, `system must be "digestive", "respiratory" or "urinary" (the circulation has its own diagram: kind "circulation"). Other systems are not drawn yet: explain them in words.`);
-  const p = pen(), bw = 210, bh = 46, gap = 80;
+  need(S, `system must be "digestive", "respiratory", "urinary", "nervous" (a reflex arc) or "endocrine" (blood glucose control). The circulation has its own diagram: kind "circulation". Other systems are not drawn yet: explain them in words.`);
+  const basic = word(spec.level) === "basic"; // a junior course: the order only, without the helper organs
+  const p = pen(), bw = Math.max(210, ...S.chain.map((c) => c[0].length * 10.5 + 30)), bh = 46, gap = 80;
   S.chain.forEach(([name, does], i) => {
     const y = i * gap; boxed(p, 0, y, bw, bh, name, "#fde3cf");
     if (i) p.arrow(0, y - gap + bh / 2 + 2, 0, y - bh / 2 - 3, { w: 3, c: "#d9781f" });
     const lines = [""]; for (const w of does.split(" ")) { if ((lines[lines.length - 1] + " " + w).trim().length <= 32) lines[lines.length - 1] = (lines[lines.length - 1] + " " + w).trim(); else lines.push(w); }
     lines.forEach((t, k) => p.text(bw / 2 + 16, y + 6 + (k - (lines.length - 1) / 2) * 20, t, { size: 17, c: "#4a4860", free: true }));
   });
-  S.side.forEach(([name, does, to], i) => { const y = to * gap - 34 + i * 68, x = -bw / 2 - 150; boxed(p, x, y, 150, 40, name, "#cfe9c0", 17); p.text(x, y + 38, does, { anchor: "middle", size: 14, c: "#4a4860", free: true }); p.arrow(x + 77, y, -bw / 2 - 4, to * gap + (i ? 10 : -10), { w: 2.2, c: "#3f8f3f", dash: "7 5" }); });
-  return finish(p, { scale: "schematic", note: `${S.name}: the order things pass through, not a drawing of the body.`, facts: { system: S.name, order: S.chain.map((c) => c[0]), jobs: Object.fromEntries(S.chain.map(([n, d]) => [n, d])), ...(S.side.length ? { helpers: S.side.map(([n, d, to]) => `${n} ${d} (acts at the ${S.chain[to][0].toLowerCase()})`) } : {}) } });
+  (basic ? [] : S.side).forEach(([name, does, to], i) => { const y = to * gap - 34 + i * 68, x = -bw / 2 - 150; boxed(p, x, y, 150, 40, name, "#cfe9c0", 17); p.text(x, y + 38, does, { anchor: "middle", size: 14, c: "#4a4860", free: true }); p.arrow(x + 77, y, -bw / 2 - 4, to * gap + (i ? 10 : -10), { w: 2.2, c: "#3f8f3f", dash: "7 5" }); });
+  return finish(p, { scale: "schematic", note: `${S.name}: the order things pass through, not a drawing of the body.`, facts: { system: S.name, order: S.chain.map((c) => c[0]), jobs: Object.fromEntries(S.chain.map(([n, d]) => [n, d])), ...(S.side.length && !basic ? { helpers: S.side.map(([n, d, to]) => `${n} ${d} (acts at the ${S.chain[to][0].toLowerCase()})`) } : {}) } });
 }
 const PROCESSES = {
   photosynthesis: { equation: "6CO₂ + 6H₂O + light energy → C₆H₁₂O₆ + 6O₂", where: "in the chloroplast", stages: [{ name: "Light reactions", at: "thylakoid membranes", ins: ["light", "H₂O"], outs: ["O₂"] }, { name: "Calvin cycle", at: "stroma", ins: ["CO₂"], outs: ["glucose"] }], links: ["ATP + NADPH"], back: "ADP + NADP⁺ go back" },
   cellular_respiration: { equation: "C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O + energy (ATP)", where: "starts in the cytoplasm, finishes in the mitochondrion", stages: [{ name: "Glycolysis", at: "cytoplasm", ins: ["glucose"], outs: ["2 ATP"] }, { name: "Krebs cycle", at: "mitochondrial matrix", ins: [], outs: ["CO₂", "2 ATP"] }, { name: "Electron transport", at: "inner membrane", ins: ["O₂"], outs: ["H₂O", "most of the ATP"] }], links: ["pyruvate", "NADH + FADH₂"], back: "" },
 };
 function energyProcess(spec) {
-  const key = word(spec.process).replace(/^respiration$|^aerobic_respiration$/, "cellular_respiration"), P = PROCESSES[key];
-  need(P, 'process must be "photosynthesis" or "cellular_respiration".');
-  const n = P.stages.length, p = pen(), bw = n > 2 ? 186 : 200, bh = 76, gap = n > 2 ? 112 : 150;
+  const key = word(spec.process).replace(/^respiration$|^aerobic_respiration$/, "cellular_respiration"), P0 = PROCESSES[key];
+  need(P0, 'process must be "photosynthesis" or "cellular_respiration".');
+  // A junior course sees one box: what goes in and what comes out. A senior one sees the stages.
+  const P = word(spec.level) === "basic" ? { ...P0, stages: [{ name: key === "photosynthesis" ? "Photosynthesis" : "Cellular respiration", at: key === "photosynthesis" ? "chloroplast" : "mitochondrion", ins: key === "photosynthesis" ? ["light", "CO₂", "H₂O"] : ["glucose", "O₂"], outs: key === "photosynthesis" ? ["glucose", "O₂"] : ["CO₂", "H₂O", "ATP"] }], links: [], back: "" } : P0;
+  const n = P.stages.length, p = pen(), bw = n > 2 ? 186 : n === 1 ? 300 : 200, bh = 76, gap = n > 2 ? 112 : 150;
   p.text(((n - 1) * (bw + gap)) / 2, -150, P.equation, { anchor: "middle", size: 23, bold: true });
   P.stages.forEach((s, i) => {
     const x = i * (bw + gap);
@@ -1611,4 +1617,149 @@ function energyProcess(spec) {
 }
 
 for (const [name, subject, fn] of [["sector", "mathematics", sector], ["solid", "mathematics", solid], ["box_plot", "mathematics", boxPlot], ["collision", "physics", collision], ["torque", "physics", torque], ["electric_field", "physics", electricField], ["interference", "physics", interference], ["orbitals", "chemistry", orbitals], ["periodic_table", "chemistry", periodicTable], ["titration", "chemistry", titration], ["meiosis", "biology", meiosis], ["body_system", "biology", bodySystem], ["energy_process", "biology", energyProcess]]) diagrams._add(name, subject, fn);
+})();
+
+/* ======================================================================================
+   THE LAST GAPS
+   Histograms, scatter plots and circle theorems; diffraction gratings and thin films;
+   skeletal formulas with rings.
+   ====================================================================================== */
+(() => {
+const { pen, finish, fail, need, num, has, fmt, list, word, rad } = diagrams._kit;
+const minus = (v, d = 2) => fmt(v, d).replace("-", "−");
+const sub = (s) => String(s).replace(/\d/g, (c) => "₀₁₂₃₄₅₆₇₈₉"[c]);
+const nice = (range, most) => { for (let e = -6; e < 9; e++) for (const m of [1, 2, 5]) if (range / (m * 10 ** e) <= most) return m * 10 ** e; return range; };
+// axes for a plot to scale: returns the two functions that turn a value into a place on the page
+function axes(p, x0, x1, y0, y1, W, H, xl, yl) {
+  const X = (v) => ((v - x0) / (x1 - x0)) * W, Y = (v) => -((v - y0) / (y1 - y0)) * H, sx = nice(x1 - x0, 8), sy = nice(y1 - y0, 7);
+  p.line([[0, 0], [W, 0]], { w: 2.5 }); p.line([[0, 0], [0, -H]], { w: 2.5 });
+  for (let k = Math.ceil(x0 / sx - 1e-9); k * sx <= x1 + sx * 1e-6; k++) { const v = k * sx; p.line([[X(v), 0], [X(v), 6]], { w: 2 }); p.text(X(v), 24, minus(v, 6), { anchor: "middle", size: 15, c: "#6b6880", free: true, quiet: true }); }
+  for (let k = Math.ceil(y0 / sy - 1e-9); k * sy <= y1 + sy * 1e-6; k++) { const v = k * sy; p.line([[-6, Y(v)], [0, Y(v)]], { w: 2 }); p.text(-12, Y(v) + 5, minus(v, 6), { anchor: "end", size: 15, c: "#6b6880", free: true, quiet: true }); if (v > y0) p.line([[0, Y(v)], [W, Y(v)]], { w: 1, c: "#dcd9e8", bg: true }); }
+  if (xl) p.text(W / 2, 52, String(xl).slice(0, 40), { anchor: "middle", size: 17, free: true }); if (yl) p.text(-8, -H - 16, String(yl).slice(0, 30), { size: 17, free: true });
+  return { X, Y };
+}
+function histogram(spec) {
+  const data = list(spec.data).map(num).sort((a, b) => a - b);
+  need(data.length >= 4 && data.length <= 200 && data.every(Number.isFinite), "Give between 4 and 200 numbers in data.");
+  const lo = data[0], hi = data[data.length - 1]; need(hi > lo, "All the values are the same, so there is nothing to group.");
+  const w = has(spec.bin_width) ? num(spec.bin_width) : nice(hi - lo, 7); need(w > 0, "bin_width must be more than 0.");
+  const start = has(spec.bin_start) ? num(spec.bin_start) : Math.floor(lo / w) * w; need(start <= lo, `bin_start must be at or below the smallest value (${lo}).`);
+  const n = Math.floor((hi - start) / w + 1e-9) + 1; need(n >= 2 && n <= 14, `That gives ${n} bars. Choose a bin_width that gives between 2 and 14.`);
+  const counts = Array(n).fill(0); for (const v of data) counts[Math.min(n - 1, Math.floor((v - start) / w + 1e-9))]++;
+  const top = Math.max(...counts), p = pen(), { X, Y } = axes(p, start, start + n * w, 0, Math.ceil(top * 1.1), 480, 300, spec.x_label || "value", "frequency");
+  counts.forEach((c, i) => { if (c) p.line([[X(start + i * w), 0], [X(start + (i + 1) * w), 0], [X(start + (i + 1) * w), Y(c)], [X(start + i * w), Y(c)]], { close: true, fill: "#bcd6f2", op: 0.85, w: 2.2 }); if (c) p.text(X(start + (i + 0.5) * w), Y(c) - 8, String(c), { anchor: "middle", size: 16, bold: true, free: true }); });
+  const modal = counts.indexOf(top);
+  return finish(p, { scale: "scale", note: `Each bar counts the values from its left edge up to, but not including, its right edge. Bars touch because the data is continuous.`, facts: { count: data.length, bin_width: w, classes: counts.map((c, i) => ({ from: Number(fmt(start + i * w, 6)), to: Number(fmt(start + (i + 1) * w, 6)), frequency: c })), modal_class: `${fmt(start + modal * w, 6)} to ${fmt(start + (modal + 1) * w, 6)}`, mean: Number(fmt(data.reduce((t, v) => t + v, 0) / data.length, 3)) } });
+}
+function scatter(spec) {
+  const pts = list(spec.points).map((q) => [num(q?.x), num(q?.y)]);
+  need(pts.length >= 3 && pts.length <= 60 && pts.every((q) => q.every(Number.isFinite)), "Give between 3 and 60 points, each with x and y.");
+  const n = pts.length, mx = pts.reduce((t, q) => t + q[0], 0) / n, my = pts.reduce((t, q) => t + q[1], 0) / n, sxx = pts.reduce((t, q) => t + (q[0] - mx) ** 2, 0), syy = pts.reduce((t, q) => t + (q[1] - my) ** 2, 0), sxy = pts.reduce((t, q) => t + (q[0] - mx) * (q[1] - my), 0);
+  need(sxx > 0, "Every point has the same x, so no line of best fit can be drawn.");
+  const m = sxy / sxx, b = my - m * mx, r = syy > 0 ? sxy / Math.sqrt(sxx * syy) : 0;
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]), pad = (a, z) => { const s = nice(z - a || 1, 8); return [Math.floor(a / s) * s, Math.ceil(z / s + 1e-9) * s || s]; };
+  const [x0, x1] = pad(Math.min(...xs), Math.max(...xs)); let [y0, y1] = pad(Math.min(...ys), Math.max(...ys)); if (y1 === y0) y1 = y0 + 1;
+  const p = pen(), { X, Y } = axes(p, x0, x1, y0, y1, 460, 320, spec.x_label || "x", spec.y_label || "y");
+  // the line, cut to the plot
+  const cut = [[x0, m * x0 + b], [x1, m * x1 + b]].map(([x, y]) => (y > y1 && m ? [(y1 - b) / m, y1] : y < y0 && m ? [(y0 - b) / m, y0] : [x, y]));
+  if (syy > 0) p.line(cut.map(([x, y]) => [X(x), Y(y)]), { w: 2.5, c: "red", dash: Math.abs(r) < 0.3 ? "8 6" : undefined });
+  pts.forEach(([x, y]) => p.circle(X(x), Y(y), 5.5, { fill: "#1f5fbf", op: 1, w: 1.2 }));
+  p.text(X(x1), -338, `line of best fit: y = ${minus(m, 3)}x ${b < 0 ? "−" : "+"} ${fmt(Math.abs(b), 3)}`, { anchor: "end", size: 17, c: "red", bold: true, free: true });
+  const a = Math.abs(r), strength = a >= 0.8 ? "strong" : a >= 0.5 ? "moderate" : a >= 0.3 ? "weak" : "little or no";
+  return finish(p, { scale: "scale", note: `r = ${minus(r, 3)}: ${strength} ${a >= 0.3 ? (r > 0 ? "positive " : "negative ") : ""}linear correlation. A correlation does not show that one thing causes the other.`, facts: { points: n, slope: Number(fmt(m, 4)), y_intercept: Number(fmt(b, 4)), r: Number(fmt(r, 3)), r_squared: Number(fmt(r * r, 3)), correlation: `${strength}${a >= 0.3 ? (r > 0 ? " positive" : " negative") : ""}`, method: "least squares" } });
+}
+function circleTheorem(spec) {
+  const th = word(spec.theorem), R = 160, p = pen(), on = (a) => p.P(0, 0, R, a);
+  const ang = (V, A, B) => { const u = [A[0] - V[0], A[1] - V[1]], v = [B[0] - V[0], B[1] - V[1]]; return (Math.acos((u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v))) * 180) / Math.PI; };
+  const dirOf = (V, A) => (Math.atan2(-(A[1] - V[1]), A[0] - V[0]) * 180) / Math.PI;
+  const mark = (V, A, B, c, name) => { const a0 = dirOf(V, A), a1 = dirOf(V, B); let d = ((a1 - a0 + 540) % 360) - 180; const v = ang(V, A, B); if (Math.abs(v - 90) < 1e-6) { const s = 16, u = p.P(V[0], V[1], s, a0), w = p.P(V[0], V[1], s, a0 + d), m = [u[0] + w[0] - V[0], u[1] + w[1] - V[1]]; p.line([u, m, w], { w: 2, c }); } else p.arc(V[0], V[1], 30, a0, a0 + d, { w: 2, c }); const [x, y] = p.P(V[0], V[1], 54, a0 + d / 2); p.text(x, y + 6, `${fmt(v, 1)}°`, { anchor: "middle", size: 19, c, bold: true, of: V, group: "angle" }); return v; };
+  const dotAt = (P, name, out = 20) => { p.dot(P[0], P[1]); const L = Math.hypot(P[0], P[1]) || 1; p.text(P[0] + (P[0] / L) * out, P[1] + (P[1] / L) * out + 7, name, { anchor: "middle", size: 20, bold: true }); };
+  p.circle(0, 0, R, { w: 2.5 }); p.dot(0, 0); p.text(-14, -8, "O", { size: 18, anchor: "end" });
+  let facts, note;
+  if (th === "central_angle") {
+    const t = has(spec.angle_deg) ? num(spec.angle_deg) : 35; need(t >= 15 && t <= 80, "angle_deg is the angle at the circumference: use a value from 15° to 80°.");
+    const A = on(-90 - t), B = on(-90 + t), P = on(90 + 12);
+    p.line([A, P, B], { w: 3, c: "blue" }); p.line([A, [0, 0], B], { w: 3, c: "red" }); const i = mark(P, A, B, "blue"), c = mark([0, 0], A, B, "red"); dotAt(A, "A"); dotAt(B, "B"); dotAt(P, "P");
+    facts = { angle_at_circumference: Number(fmt(i, 2)), angle_at_centre: Number(fmt(c, 2)) }; note = "The angle at the centre is twice the angle at the circumference standing on the same arc.";
+  } else if (th === "semicircle") {
+    const a = has(spec.angle_deg) ? num(spec.angle_deg) : 60; need(a >= 20 && a <= 160, "angle_deg places P on the circle: use a value from 20° to 160°.");
+    const A = on(180), B = on(0), P = on(a); p.line([A, B], { w: 3, c: "red" }); p.line([A, P, B], { w: 3, c: "blue" }); const v = mark(P, A, B, "blue"); mark(A, P, B, "#6b6880"); mark(B, A, P, "#6b6880"); dotAt(A, "A"); dotAt(B, "B"); dotAt(P, "P");
+    facts = { angle_APB: Number(fmt(v, 2)), AB: "a diameter" }; note = "The angle in a semicircle is a right angle: any triangle drawn on a diameter with its third corner on the circle is right-angled there.";
+  } else if (th === "same_segment") {
+    const t = has(spec.angle_deg) ? num(spec.angle_deg) : 40; need(t >= 20 && t <= 75, "angle_deg is the angle at the circumference: use a value from 20° to 75°.");
+    const A = on(-90 - t), B = on(-90 + t), P = on(125), Q = on(60); p.line([A, B], { w: 2, c: "#6b6880" }); p.line([A, P, B], { w: 3, c: "blue" }); p.line([A, Q, B], { w: 3, c: "green" }); const v1 = mark(P, A, B, "blue"), v2 = mark(Q, A, B, "green"); dotAt(A, "A"); dotAt(B, "B"); dotAt(P, "P"); dotAt(Q, "Q");
+    facts = { angle_APB: Number(fmt(v1, 2)), angle_AQB: Number(fmt(v2, 2)) }; note = "Angles at the circumference standing on the same chord, on the same side of it, are equal.";
+  } else if (th === "cyclic_quadrilateral") {
+    const t = has(spec.angle_deg) ? num(spec.angle_deg) : 75; need(t >= 50 && t <= 125, "angle_deg is the angle at A: use a value from 50° to 125°.");
+    const A = on(180), B = on(-t), C = on(18), D = on(t), q = [A, B, C, D]; p.line(q, { close: true, w: 3, c: "blue" });
+    const v = q.map((V, i) => mark(V, q[(i + 3) % 4], q[(i + 1) % 4], i % 2 ? "green" : "red")); q.forEach((V, i) => dotAt(V, "ABCD"[i]));
+    facts = { angles: { A: Number(fmt(v[0], 2)), B: Number(fmt(v[1], 2)), C: Number(fmt(v[2], 2)), D: Number(fmt(v[3], 2)) }, A_plus_C: Number(fmt(v[0] + v[2], 2)), B_plus_D: Number(fmt(v[1] + v[3], 2)) }; note = "Opposite angles of a quadrilateral with all four corners on a circle add to 180°.";
+  } else if (th === "tangent") {
+    const T = on(-40), d = [Math.sin(rad(-40)), Math.cos(rad(-40))], E = [T[0] + d[0] * 150, T[1] + d[1] * 150], F = [T[0] - d[0] * 150, T[1] - d[1] * 150];
+    p.line([E, F], { w: 3, c: "blue" }); p.line([[0, 0], T], { w: 3, c: "red" }); const v = mark(T, [0, 0], E, "red"); dotAt(T, "T", 24);
+    facts = { angle_between_radius_and_tangent: Number(fmt(v, 2)) }; note = "A tangent meets the radius at the point of contact at a right angle.";
+  } else fail('theorem must be "central_angle", "semicircle", "same_segment", "cyclic_quadrilateral" or "tangent".');
+  return finish(p, { scale: "scale", note, facts: { theorem: th.replace(/_/g, " "), ...facts, measured: "the angles are measured from the drawing itself" } });
+}
+function grating(spec) {
+  const lam = num(spec.wavelength_nm), N = num(spec.lines_per_mm);
+  need(lam >= 100 && lam <= 2000 && N > 0, "Give wavelength_nm and lines_per_mm.");
+  const d = 1e6 / N, top = Math.floor(d / lam + 1e-9); need(top >= 1, `No bright orders besides the centre: the slit spacing (${fmt(d, 1)} nm) is smaller than the wavelength.`);
+  const p = pen(), show = Math.min(top, 3), orders = [];
+  p.line([[0, -150], [0, 150]], { w: 7 }); for (let y = -140; y <= 140; y += 14) p.line([[-4, y], [4, y]], { w: 2, c: "#fbfaf5" });
+  p.arrow(-170, 0, -8, 0, { w: 3, c: "orange" }); p.text(-90, -14, "light in", { anchor: "middle", size: 17 });
+  for (let m = -show; m <= show; m++) { const t = (Math.asin((m * lam) / d) * 180) / Math.PI; orders.push({ m, t }); const e = p.P(0, 0, 250, t); p.arrow(0, 0, e[0], e[1], { w: m ? 2.6 : 3.4, c: m ? "orange" : "red" }); const [x, y] = p.P(0, 0, 268, t); p.text(x, y + 6, m ? `m = ${minus(m)}: ${minus(t, 1)}°` : "m = 0: straight on", { size: 17, free: true }); }
+  return finish(p, { scale: "angles", note: "Each bright beam is where light from every slit arrives in step: d sin θ = mλ.", facts: { slit_spacing_nm: Number(fmt(d, 2)), highest_order: top, angles_deg: orders.filter((o) => o.m >= 0).map((o) => ({ order: o.m, angle: Number(fmt(o.t, 2)) })), formula: "d sin θ = mλ, with d = 1 ÷ (lines per metre)" } });
+}
+function thinFilm(spec) {
+  const n = num(spec.n_film), nb = has(spec.n_below) ? num(spec.n_below) : 1, lam = num(spec.wavelength_nm), t = num(spec.thickness_nm);
+  need(n > 1 && nb >= 1 && n !== nb, "Give n_film (more than 1) and n_below (what the film sits on; 1 for air). They must differ."); need(lam >= 100 && lam <= 2000 && t > 0, "Give wavelength_nm (in air) and thickness_nm.");
+  const flipTop = true, flipBottom = nb > n, flips = 1 + (flipBottom ? 1 : 0), path = (2 * n * t) / lam, eff = path + (flips === 1 ? 0.5 : 0), frac = eff - Math.floor(eff + 1e-9);
+  const result = Math.abs(frac) < 0.02 || frac > 0.98 ? "constructive: the film looks bright in this colour" : Math.abs(frac - 0.5) < 0.02 ? "destructive: this colour is cancelled" : "in between: partly bright";
+  const p = pen(), W = 420;
+  p.line([[0, 0], [W, 0], [W, 90], [0, 90]], { close: true, fill: "#bcd6f2", op: 0.6, w: 2.5 }); p.line([[0, 90], [W, 90], [W, 170], [0, 170]], { close: true, fill: nb > 1 ? "#e6d2b0" : "#fbfaf5", op: 0.6, w: 1.5 });
+  p.text(W - 10, -14, "air, n = 1", { anchor: "end", size: 16, c: "#6b6880", free: true }); p.text(W - 10, 52, `film, n = ${fmt(n, 3)}`, { anchor: "end", size: 16, free: true }); p.text(W - 10, 136, `below, n = ${fmt(nb, 3)}`, { anchor: "end", size: 16, c: "#6b6880", free: true });
+  p.arrow(60, -130, 120, 0, { w: 3, c: "orange" }); p.arrow(120, 0, 180, -130, { w: 3, c: "red" }); p.line([[120, 0], [150, 90], [180, 0]], { w: 2.4, c: "orange" }); p.arrow(180, 0, 240, -130, { w: 3, c: "blue" });
+  p.text(150, -146, "ray 1", { anchor: "middle", size: 16, c: "red", free: true }); p.text(250, -146, "ray 2", { anchor: "middle", size: 16, c: "blue", free: true });
+  p.arrow(-26, 0, -26, 90, { w: 1.6, c: "#6b6880", both: true, head: 8 }); p.text(-36, 50, `${fmt(t, 1)} nm`, { anchor: "end", size: 16, c: "#6b6880" });
+  p.text(20, 196, `Ray 1 flips at the top surface. Ray 2 ${flipBottom ? "also flips, at the bottom" : "does not flip at the bottom"}.`, { size: 16, free: true });
+  const mins = flips === 1 ? { bright: lam / (4 * n), dark: lam / (2 * n) } : { bright: lam / (2 * n), dark: lam / (4 * n) };
+  return finish(p, { scale: "schematic", note: "Light flips (a half-wavelength shift) when it reflects off something with a higher refractive index. Ray 2 also travels an extra 2 × thickness inside the film.", facts: { phase_flips: flips, extra_path_in_wavelengths: Number(fmt(path, 3)), result, thinnest_film_for_bright_nm: Number(fmt(mins.bright, 2)), thinnest_film_for_dark_nm: Number(fmt(mins.dark, 2)), condition_for_bright: flips === 1 ? "2nt = (m + ½)λ" : "2nt = mλ" } });
+}
+const GROUPS = { OH: { O: 1, H: 1, uses: 1 }, NH2: { N: 1, H: 2, uses: 1 }, F: { F: 1, uses: 1 }, CL: { Cl: 1, uses: 1 }, BR: { Br: 1, uses: 1 }, I: { I: 1, uses: 1 }, CH3: { C: 1, H: 3, uses: 1 }, "=O": { O: 1, uses: 2 }, COOH: { O: 2, H: 1, uses: 3 } };
+const SHOW = { OH: "OH", NH2: "NH₂", F: "F", CL: "Cl", BR: "Br", I: "I", CH3: "CH₃", "=O": "O", COOH: "OH" };
+function skeletal(spec) {
+  const ring = word(spec.ring), p = pen(), L = 54;
+  if (ring === "naphthalene") {
+    const V = [[0, -30], [-52, -60], [-104, -30], [-104, 30], [-52, 60], [0, 30], [52, -60], [104, -30], [104, 30], [52, 60]], B = [[0, 1], [1, 2, 2], [2, 3], [3, 4, 2], [4, 5], [5, 0, 2], [0, 6], [6, 7, 2], [7, 8], [8, 9, 2], [9, 5]];
+    need(!list(spec.groups).length, "Naphthalene is drawn without substituents.");
+    for (const [a, b, o] of B) { p.line([V[a], V[b]], { w: 3 }); if (o === 2) { const cx = (V[a][0] + V[b][0]) / 2 > 1 ? 52 : (V[a][0] + V[b][0]) / 2 < -1 ? -52 : -52, m = (q) => [q[0] + (cx - q[0]) * 0.16, q[1] - q[1] * 0.16]; p.line([m(V[a]), m(V[b])], { w: 2.2 }); } }
+    return finish(p, { scale: "schematic", note: "A skeletal formula: every corner is a carbon, and hydrogens on carbon are not drawn. Two benzene rings share one side.", facts: { formula: "C₁₀H₈", carbons: 10, hydrogens: 8, rings: 2, family: "aromatic hydrocarbon (two fused rings)", shared_carbons: 2 } });
+  }
+  const cyc = ring === "benzene" || ring === "cyclohexane"; need(!ring || ring === "none" || cyc, 'ring must be "benzene", "cyclohexane" or "naphthalene" (or leave it out for a chain).');
+  const n = cyc ? 6 : num(spec.carbons); need(Number.isInteger(n) && n >= 2 && n <= 12, "Give carbons: the number of carbons in the main chain, from 2 to 12.");
+  const order = Array(n).fill(1), nb = cyc ? n : n - 1; // order[i] is the bond from carbon i+1 to the next one
+  const setB = (arr, o, what) => list(arr).map(num).forEach((k) => { need(Number.isInteger(k) && k >= 1 && k <= nb, `A ${what} bond at ${k} is not on this ${cyc ? "ring" : "chain"}: positions run from 1 to ${nb} (position k is the bond after carbon k).`); need(order[k - 1] === 1, `Two multiple bonds are given at position ${k}.`); order[k - 1] = o; });
+  if (ring === "benzene") { need(!list(spec.double_bonds).length && !list(spec.triple_bonds).length, "Benzene's ring bonds are fixed: leave double_bonds out."); [0, 2, 4].forEach((i) => { order[i] = 2; }); }
+  else { setB(spec.double_bonds, 2, "double"); setB(spec.triple_bonds, 3, "triple"); need(!cyc || !order.includes(3), "A six-membered ring can't hold a triple bond."); }
+  const groups = list(spec.groups).map((g) => ({ at: num(g?.carbon), g: String(g?.group || "").toUpperCase().replace(/^O$|^C=O$|^OXO$/, "=O").replace(/^METHYL$/, "CH3").replace(/^HYDROXYL$/, "OH") }));
+  groups.forEach((g) => { need(GROUPS[g.g], `"${g.g}" is not a group this draws. Use OH, NH2, F, Cl, Br, I, CH3, =O or COOH.`); need(Number.isInteger(g.at) && g.at >= 1 && g.at <= n, `There is no carbon ${g.at}: carbons are numbered 1 to ${n}.`); need(g.g !== "COOH" || (!cyc && (g.at === 1 || g.at === n)), "COOH turns an end carbon into a carboxylic acid: put it on carbon 1 or the last carbon of a chain."); });
+  const used = Array.from({ length: n }, (_, i) => (cyc ? order[i] + order[(i + n - 1) % n] : (i < n - 1 ? order[i] : 0) + (i > 0 ? order[i - 1] : 0)) + groups.filter((g) => g.at === i + 1).reduce((t, g) => t + GROUPS[g.g].uses, 0));
+  used.forEach((u, i) => need(u <= 4, `Carbon ${i + 1} would have ${u} bonds. Carbon makes exactly 4.`));
+  const H = used.map((u) => 4 - u), count = { C: n, H: H.reduce((t, v) => t + v, 0) };
+  for (const g of groups) for (const [el, k] of Object.entries(GROUPS[g.g])) if (el !== "uses") count[el] = (count[el] || 0) + k;
+  const V = cyc ? Array.from({ length: n }, (_, i) => p.P(0, 0, 62, 90 - i * 60)) : Array.from({ length: n }, (_, i) => [i * L * 0.866, i % 2 ? -L / 2 : 0]);
+  const C0 = cyc ? [0, 0] : [((n - 1) * L * 0.866) / 2, -L / 4];
+  for (let i = 0; i < nb; i++) { const a = V[i], b = V[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy), mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; let nx = -dy / len, ny = dx / len; if ((C0[0] - mid[0]) * nx + (C0[1] - mid[1]) * ny < 0) { nx = -nx; ny = -ny; } p.line([a, b], { w: 3 }); for (let k = 1; k < order[i]; k++) { const o = (order[i] === 3 ? (k === 1 ? 7 : -7) : 7), sh = order[i] === 3 ? 0 : 0.14; p.line([[a[0] + nx * o + dx * sh, a[1] + ny * o + dy * sh], [b[0] + nx * o - dx * sh, b[1] + ny * o - dy * sh]], { w: 2.2 }); } }
+  const seen = {};
+  for (const g of groups) {
+    const i = g.at - 1, v = V[i], k = (seen[i] = (seen[i] || 0) + 1), outA = cyc ? 90 - i * 60 : i % 2 ? 90 : -90, parts = g.g === "COOH" ? [["=O", outA + (i === 0 ? 40 : -40)], ["OH", i === 0 ? 180 + (outA > 0 ? -30 : 30) : outA > 0 ? -30 : 30]] : [[g.g, outA + (k === 1 ? (groups.filter((q) => q.at === g.at).length > 1 ? -35 : 0) : 35) + (!cyc && k === 1 && groups.filter((q) => q.at === g.at).length === 1 && (i === 0 || i === n - 1) ? (i === 0 ? (outA > 0 ? 60 : -60) : (outA > 0 ? -60 : 60)) : 0)]];
+    for (const [name, a] of parts) { const e = p.P(v[0], v[1], 40, a), t = p.P(v[0], v[1], 58, a); p.line([v, e], { w: 3 }); if (name === "=O") { const px = -Math.sin(rad(a)) * 6, py = -Math.cos(rad(a)) * 6; p.line([[v[0] + px, v[1] + py], [e[0] + px, e[1] + py]], { w: 2.2 }); } p.text(t[0], t[1] + 7, SHOW[name === "=O" ? "=O" : name === "OH" ? "OH" : g.g], { anchor: "middle", size: 21, bold: true, c: /O|OH/.test(name) ? "red" : name === "NH2" ? "blue" : name === "CH3" ? "black" : "green", free: true }); }
+  }
+  const formula = ["C", "H", "Br", "Cl", "F", "I", "N", "O"].filter((e) => count[e]).map((e) => `${e}${count[e] > 1 ? sub(count[e]) : ""}`).join("");
+  const has2 = order.includes(2) && ring !== "benzene", gs = new Set(groups.map((g) => g.g)), carbonyl = groups.find((g) => g.g === "=O");
+  const family = ring === "benzene" ? (groups.length ? "substituted benzene (aromatic)" : "aromatic hydrocarbon") : gs.has("COOH") ? "carboxylic acid" : carbonyl ? (!cyc && (carbonyl.at === 1 || carbonyl.at === n) ? "aldehyde" : "ketone") : gs.has("OH") ? "alcohol" : gs.has("NH2") ? "amine" : [...gs].some((g) => ["F", "CL", "BR", "I"].includes(g)) ? "haloalkane (alkyl halide)" : order.includes(3) ? "alkyne" : has2 ? "alkene" : cyc ? "cycloalkane" : "alkane";
+  return finish(p, { scale: "schematic", note: "A skeletal formula: every corner and line end is a carbon, and hydrogens on carbon are not drawn. Carbons are numbered from the left (round a ring: clockwise from the top).", facts: { formula, family, hydrogens_on_each_carbon: H, carbons_in_main_chain: n, ...(ring === "benzene" ? { ring: "benzene (the three double bonds are shared round the ring)" } : {}) } });
+}
+for (const [name, subject, fn] of [["histogram", "mathematics", histogram], ["scatter_plot", "mathematics", scatter], ["circle_theorem", "mathematics", circleTheorem], ["diffraction_grating", "physics", grating], ["thin_film", "physics", thinFilm], ["skeletal", "chemistry", skeletal]]) diagrams._add(name, subject, fn);
 })();

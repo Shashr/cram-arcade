@@ -465,8 +465,63 @@ test("meiosis, sex-linked crosses, body systems and the two energy processes say
   const ps = good("energy_process", { process: "photosynthesis" }), cr = good("energy_process", { process: "cellular_respiration" });
   ok(ps.facts.equation === "6CO₂ + 6H₂O + light energy → C₆H₁₂O₆ + 6O₂" && ps.facts.stages[0].gives_out.join() === "O₂" && ps.facts.stages[1].takes_in.join() === "CO₂", JSON.stringify(ps.facts.stages));
   ok(cr.facts.stages.map((s) => s.stage).join(" > ") === "Glycolysis > Krebs cycle > Electron transport" && cr.facts.stages[2].takes_in.join() === "O₂" && cr.facts.stages[0].where === "cytoplasm", JSON.stringify(cr.facts.stages));
-  bad("body_system", { system: "nervous" }, /not drawn yet/);
+  bad("body_system", { system: "lymphatic" }, /not drawn yet/);
   ok(good("cell", { cell: "plant", level: "basic" }).facts.labelled.length < good("cell", { cell: "plant" }).facts.labelled.length, "a basic cell should name fewer parts");
+});
+
+section("The last gaps");
+test("histograms and scatter plots: counts, the line of best fit and r come from the data", () => {
+  const h = good("histogram", { data: [1, 2, 2, 3, 3, 3, 4, 4, 5, 9], bin_width: 2, bin_start: 0 });
+  ok(h.facts.classes.map((c) => c.frequency).join() === "1,5,3,0,1" && h.facts.modal_class === "2 to 4" && h.scale === "scale", JSON.stringify(h.facts.classes));
+  const bars = h.items.filter((i) => i.t === "line" && i.close && i.fill === "#bcd6f2"), tall = (b) => b.pts[0][1] - b.pts[2][1];
+  ok(bars.length === 4 && close(tall(bars[1]) / tall(bars[0]), 5, 1e-6) && close(tall(bars[2]) / tall(bars[0]), 3, 1e-6) && close(bars[0].pts[1][0], bars[1].pts[0][0], 1e-9), "bar heights must be in proportion to the counts, and bars must touch");
+  const s = good("scatter_plot", { points: [{ x: 1, y: 3 }, { x: 2, y: 5 }, { x: 3, y: 7 }, { x: 4, y: 9 }] });
+  ok(s.facts.slope === 2 && s.facts.y_intercept === 1 && s.facts.r === 1, JSON.stringify(s.facts));
+  const dots = s.items.filter((i) => i.t === "circle" && i.rx === 5.5), fit = s.items.find((i) => i.t === "line" && i.c === "red").pts;
+  ok(dots.length === 4 && dots.every((d) => { const t = (d.x - fit[0][0]) / (fit[1][0] - fit[0][0]); return Math.abs(fit[0][1] + t * (fit[1][1] - fit[0][1]) - d.y) < 0.01; }), "with r = 1 every point must lie on the drawn line");
+  const neg = good("scatter_plot", { points: [{ x: 10, y: 95 }, { x: 20, y: 80 }, { x: 30, y: 72 }, { x: 40, y: 55 }, { x: 50, y: 41 }] }).facts;
+  ok(neg.slope === -1.33 && neg.y_intercept === 108.5 && neg.r === -0.995 && neg.correlation === "strong negative", JSON.stringify(neg));
+  bad("scatter_plot", { points: [{ x: 1, y: 1 }, { x: 1, y: 2 }, { x: 1, y: 3 }] }, /same x/);
+});
+test("circle theorems hold on the drawing itself, measured from the points", () => {
+  const P = (d, name) => { const t = d.items.find((i) => i.t === "text" && i.s === name), dots = d.items.filter((i) => i.t === "circle" && i.rx === 5); return dots.sort((a, b) => Math.hypot(a.x - t.x, a.y - t.y) - Math.hypot(b.x - t.x, b.y - t.y))[0]; };
+  const ang = (V, A, B) => { const u = [A.x - V.x, A.y - V.y], v = [B.x - V.x, B.y - V.y]; return (Math.acos((u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v))) * 180) / Math.PI; };
+  for (const t of [20, 35, 62, 80]) { const d = good("circle_theorem", { theorem: "central_angle", angle_deg: t }), O = d.items.find((i) => i.t === "text" && i.s === "O"), c = d.items.find((i) => i.t === "circle" && i.rx === 160); ok(close(ang(P(d, "P"), P(d, "A"), P(d, "B")), t, 1e-6) && close(ang(c, P(d, "A"), P(d, "B")), 2 * t, 1e-6) && d.facts.angle_at_centre === 2 * t && O, `central angle at ${t}°`); }
+  for (const a of [30, 60, 150]) { const d = good("circle_theorem", { theorem: "semicircle", angle_deg: a }); ok(close(ang(P(d, "P"), P(d, "A"), P(d, "B")), 90, 1e-6), "angle in a semicircle"); }
+  const q = good("circle_theorem", { theorem: "cyclic_quadrilateral", angle_deg: 110 }), [A, B, C, D2] = ["A", "B", "C", "D"].map((n) => P(q, n)), c = q.items.find((i) => i.t === "circle" && i.rx === 160);
+  ok([A, B, C, D2].every((v) => close(Math.hypot(v.x - c.x, v.y - c.y), 160, 1e-6)) && close(ang(A, D2, B) + ang(C, B, D2), 180, 1e-6) && close(ang(B, A, C) + ang(D2, C, A), 180, 1e-6) && q.facts.A_plus_C === 180, "opposite angles of a cyclic quadrilateral");
+  const s = good("circle_theorem", { theorem: "same_segment" }); ok(close(ang(P(s, "P"), P(s, "A"), P(s, "B")), ang(P(s, "Q"), P(s, "A"), P(s, "B")), 1e-6), "same segment");
+  const tg = good("circle_theorem", { theorem: "tangent" }), T = P(tg, "T"), tc = tg.items.find((i) => i.t === "circle" && i.rx === 160), line = tg.items.find((i) => i.t === "line" && i.c === "blue").pts;
+  ok(Math.abs((line[1][0] - line[0][0]) * (T.x - tc.x) + (line[1][1] - line[0][1]) * (T.y - tc.y)) < 1e-6, "the tangent must be at right angles to the radius");
+  bad("circle_theorem", { theorem: "alternate" }, /theorem must be/);
+});
+test("gratings and thin films: angles from d sin θ = mλ, and phase flips counted", () => {
+  const g = good("diffraction_grating", { wavelength_nm: 633, lines_per_mm: 600 });
+  ok(g.facts.highest_order === 2 && g.facts.angles_deg[1].angle === 22.32 && g.facts.angles_deg[2].angle === 49.43 && g.scale === "angles", JSON.stringify(g.facts));
+  const first = arrows(g, "orange").map(angleOf).map((a) => (a > 180 ? a - 360 : a)).sort((a, b) => a - b);
+  ok(first.length === 5 && close(first[3], 22.32, 0.001) && close(first[4], 49.43, 0.001) && close(first[1], -22.32, 0.001), `beams are drawn at ${first.map((a) => a.toFixed(1))}`);
+  bad("diffraction_grating", { wavelength_nm: 700, lines_per_mm: 2000 }, /No bright orders/);
+  const soap = good("thin_film", { n_film: 1.33, n_below: 1, wavelength_nm: 560, thickness_nm: 560 / (4 * 1.33) }).facts, coat = good("thin_film", { n_film: 1.38, n_below: 1.5, wavelength_nm: 550, thickness_nm: 550 / (4 * 1.38) }).facts;
+  ok(soap.phase_flips === 1 && /^constructive/.test(soap.result) && coat.phase_flips === 2 && /^destructive/.test(coat.result) && coat.thinnest_film_for_dark_nm === 99.64, JSON.stringify([soap, coat]));
+});
+test("skeletal formulas: carbon always has four bonds, and the formula is counted from the structure", () => {
+  const f = (s) => good("skeletal", s).facts;
+  ok(f({ carbons: 4 }).formula === "C₄H₁₀" && f({ carbons: 4, double_bonds: [2] }).formula === "C₄H₈" && f({ carbons: 3, groups: [{ carbon: 2, group: "OH" }] }).family === "alcohol" && f({ carbons: 2, groups: [{ carbon: 1, group: "COOH" }] }).formula === "C₂H₄O₂", "chains");
+  ok(f({ carbons: 3, groups: [{ carbon: 2, group: "=O" }] }).family === "ketone" && f({ carbons: 3, groups: [{ carbon: 1, group: "=O" }] }).family === "aldehyde" && f({ ring: "benzene" }).formula === "C₆H₆" && f({ ring: "cyclohexane" }).formula === "C₆H₁₂" && f({ ring: "naphthalene" }).formula === "C₁₀H₈" && f({ ring: "benzene", groups: [{ carbon: 1, group: "CH3" }] }).formula === "C₇H₈", "families and rings");
+  const but = good("skeletal", { carbons: 4, double_bonds: [2] }), lines = but.items.filter((i) => i.t === "line");
+  ok(lines.filter((l) => l.w === 3).length === 3 && lines.filter((l) => l.w === 2.2).length === 1, "but-2-ene: three bonds, one of them double");
+  const nap = good("skeletal", { ring: "naphthalene" }).items.filter((i) => i.t === "line");
+  ok(nap.filter((l) => l.w === 3).length === 11 && nap.filter((l) => l.w === 2.2).length === 5, "naphthalene: 11 bonds, 5 of them double");
+  bad("skeletal", { carbons: 3, double_bonds: [1, 2], groups: [{ carbon: 2, group: "OH" }] }, /Carbon 2 would have 5 bonds/);
+  bad("skeletal", { carbons: 3, groups: [{ carbon: 2, group: "COOH" }] }, /end carbon/);
+  bad("skeletal", { carbons: 3, groups: [{ carbon: 5, group: "OH" }] }, /no carbon 5/);
+});
+test("nervous and endocrine systems, and the basic level for younger grades", () => {
+  ok(good("body_system", { system: "nervous" }).facts.order.join(" > ") === "Stimulus > Receptor > Sensory neuron > Interneuron in the spinal cord > Motor neuron > Effector (muscle)" && good("body_system", { system: "endocrine" }).facts.order[1] === "Pancreas (beta cells)", "order");
+  ok(!hasText(good("body_system", { system: "digestive", level: "basic" }), "Liver") && hasText(good("body_system", { system: "digestive" }), "Liver"), "basic leaves out the helper organs");
+  const b = good("energy_process", { process: "photosynthesis", level: "basic" }); ok(b.facts.stages.length === 1 && !hasText(b, "Calvin cycle") && hasText(b, "glucose"), "basic photosynthesis is one box");
+  ok(good("periodic_table", { level: "basic" }).items.filter((i) => i.t === "text" && i.size === 15).length === 20, "basic periodic table: the first 20 elements");
+  ok(arrows(good("free_body", { surface: "incline", incline_deg: 30, forces: [{ type: "gravity", magnitude: 49 }, { type: "normal" }], show_components: true, level: "basic" }), "red").filter((a) => a.dash).length === 0, "basic free-body diagrams never split gravity into parts");
 });
 
 section("Every diagram");
@@ -479,9 +534,11 @@ const SAMPLES = {
   sector: { radius: 5, angle_deg: 72 }, solid: { shape: "cone", radius: 3, height: 4 }, box_plot: { data: [2, 4, 4, 5, 7, 8, 9, 10, 12, 13, 30] }, collision: { m1: 2, m2: 3, v1: 5, v2: 0, collision: "elastic" },
   torque: { forces: [{ position: -2, magnitude: 30, direction: "down" }, { position: 3, magnitude: 20, direction: "down" }] }, electric_field: { arrangement: "dipole" }, interference: { wavelength_nm: 650, slit_separation_mm: 0.25, screen_distance_m: 2 },
   orbitals: { element: "Fe" }, periodic_table: { highlight: "halogens" }, titration: { acid_concentration: 0.1, acid_volume_ml: 25, base_concentration: 0.1, ka: 1.8e-5 }, meiosis: {}, body_system: { system: "digestive" }, energy_process: { process: "photosynthesis" },
+  histogram: { data: [52, 55, 58, 61, 61, 64, 66, 67, 70, 71, 73, 75, 78, 82, 88, 91] }, scatter_plot: { points: [{ x: 1, y: 2 }, { x: 2, y: 4.1 }, { x: 3, y: 5.9 }, { x: 4, y: 8.2 }] }, circle_theorem: { theorem: "cyclic_quadrilateral" },
+  diffraction_grating: { wavelength_nm: 633, lines_per_mm: 600 }, thin_film: { n_film: 1.33, wavelength_nm: 560, thickness_nm: 105.26 }, skeletal: { carbons: 3, groups: [{ carbon: 2, group: "OH" }] },
 };
 test("there is a sample for every kind of diagram, in all four subjects", () => {
-  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 35, `kinds: ${D.kinds().join(", ")}`);
+  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 41, `kinds: ${D.kinds().join(", ")}`);
   ok(["mathematics", "physics", "chemistry", "biology"].every((s) => D.kinds().some((k) => D.subjectOf(k) === s)), "a subject has no diagrams");
 });
 test("nothing is cut off, no free label sits on another, and each says how true to scale it is", () => {

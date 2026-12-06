@@ -654,14 +654,20 @@ class Board {
     const place = (node, st) => node.setAttribute("transform", `translate(${st.x.toFixed(1)} ${st.y.toFixed(1)}) scale(${st.s.toFixed(3)})`);
     const pop = async (node, st) => { await this._tween(300, (k) => place(node, { ...st, s: st.s * (k < 0.7 ? (k / 0.7) * 1.15 : 1.15 - ((k - 0.7) / 0.3) * 0.15) })); place(node, st); };
     const words = (parent, text, x, y, size, fill, extra = {}) => { const t = svgEl("text", { x, y, fill, "font-size": size, "font-family": FONT, "font-weight": 700, "text-anchor": "middle", ...extra }, parent); t.textContent = text; return t; };
-    if (a.heading) {
-      const hg = svgEl("g", {}, gg), st = { x: x0 + W / 2, y: y0 + 64 * u, s: 1 };
-      words(hg, String(a.heading).slice(0, 34), 0, 0, 52 * u, "#ffe066", { stroke: "#0c0a24", "stroke-width": 7 * u, "paint-order": "stroke", "stroke-linejoin": "round" });
-      await pop(hg, st);
-    }
+    // Atlas, the tutor's robot, watches from the corner of every scene.
+    const bot = svgEl("g", { class: "scene-mascot" }, gg), m = 26 * u, dark0 = "#0c0a24";
+    svgEl("path", { d: `M0 ${-m * 1.05}L0 ${-m * 1.5}`, stroke: "#ffe066", "stroke-width": 4 * u, "stroke-linecap": "round" }, bot); svgEl("circle", { cx: 0, cy: -m * 1.62, r: m * 0.17, fill: "#ffe066" }, bot);
+    svgEl("rect", { x: -m, y: -m, width: m * 2, height: m * 1.7, rx: m * 0.45, fill: "#ffd24a", stroke: dark0, "stroke-width": 3.4 * u }, bot);
+    svgEl("rect", { x: -m * 0.74, y: -m * 0.66, width: m * 1.48, height: m * 0.8, rx: m * 0.3, fill: "#1d1a4a" }, bot);
+    for (const d of [-1, 1]) svgEl("circle", { cx: d * m * 0.36, cy: -m * 0.26, r: m * 0.17, fill: "#7cf5ff" }, bot);
+    svgEl("path", { d: `M${-m * 0.3} ${m * 0.36}Q0 ${m * 0.56} ${m * 0.3} ${m * 0.36}`, fill: "none", stroke: dark0, "stroke-width": 3 * u, "stroke-linecap": "round" }, bot);
+    await pop(bot, { x: x0 + W - 54 * u, y: y0 + H - 34 * u, s: 1 });
+    const hg = svgEl("g", { class: "scene-heading" }, gg), hst = { x: x0 + W / 2, y: y0 + 64 * u, s: 1 };
+    const setHeading = async (text) => { hg.replaceChildren(); words(hg, String(text).slice(0, 34), 0, 0, 52 * u, "#ffe066", { stroke: "#0c0a24", "stroke-width": 7 * u, "paint-order": "stroke", "stroke-linejoin": "round" }); await pop(hg, hst); };
+    if (a.heading) await setHeading(a.heading);
     // places first (a parking spot, a receptor, a gate), so characters can stand on them
     for (const sp of (Array.isArray(a.spots) ? a.spots : []).slice(0, 8)) {
-      const [x, y] = at(sp.x, sp.y), w = 150 * u, h = 110 * u, sg = svgEl("g", {}, gg);
+      const [x, y] = at(sp.x, sp.y), w = 170 * u, h = 150 * u, sg = svgEl("g", {}, gg);
       svgEl("rect", { x: -w / 2, y: -h / 2, width: w, height: h, rx: 16 * u, fill: "rgba(255,255,255,0.06)", stroke: "#f4f2ff", "stroke-width": 3 * u, "stroke-dasharray": `${10 * u} ${8 * u}` }, sg);
       if (sp.label) words(sg, String(sp.label).slice(0, 14), 0, -h / 2 - 12 * u, 22 * u, "#d8d4ff");
       await pop(sg, { x, y, s: 1 });
@@ -693,17 +699,18 @@ class Board {
         if (c.label) words(cg, String(c.label).slice(0, 18), 0, R * 1.2 + 34 * u, 27 * u, "#f4f2ff", { stroke: INK, "stroke-width": 5 * u, "paint-order": "stroke" });
       }
       const st = { x, y, s: 1, o: 1 }; cast[c.id || `c${n + 1}`] = { node: cg, st };
-      await pop(cg, st);
+      if (c.hidden === true || c.hidden === "true") { st.o = 0; cg.style.opacity = 0; place(cg, st); } else await pop(cg, st);
     }
     // then the story: one small action at a time, so the eye can follow it
-    for (const act of (Array.isArray(a.actions) ? a.actions : []).slice(0, 12)) {
+    for (const act of (Array.isArray(a.actions) ? a.actions : []).slice(0, 16)) {
+      if (act.do === "heading") { if (act.text) await setHeading(act.text); continue; }
       const who = cast[act.who]; if (!who) continue;
       const { node, st } = who, what = String(act.do || "bounce");
       if (what === "move") { const [tx, ty] = at(act.x, act.y), from = { ...st }; await this._tween(650, (k) => { const e = ease(k); place(node, { ...st, x: from.x + (tx - from.x) * e, y: from.y + (ty - from.y) * e - Math.sin(k * Math.PI) * 26 * u }); }); st.x = tx; st.y = ty; }
       else if (what === "shake") await this._tween(420, (k) => place(node, { ...st, x: st.x + Math.sin(k * Math.PI * 6) * 9 * u * (1 - k) }));
       else if (what === "grow" || what === "shrink") { const from = st.s, to = what === "grow" ? Math.min(1.7, from * 1.35) : Math.max(0.5, from * 0.7); await this._tween(380, (k) => place(node, { ...st, s: from + (to - from) * ease(k) })); st.s = to; }
       else if (what === "fade") { await this._tween(380, (k) => { node.style.opacity = 1 - 0.72 * k; }); st.o = 0.28; }
-      else if (what === "appear") { await this._tween(300, (k) => { node.style.opacity = st.o + (1 - st.o) * k; }); st.o = 1; }
+      else if (what === "appear") { const from = st.o; node.style.opacity = 1; st.o = 1; if (from === 0) await pop(node, st); else await this._tween(300, (k) => { node.style.opacity = from + (1 - from) * k; }); }
       else await this._tween(460, (k) => place(node, { ...st, y: st.y - Math.abs(Math.sin(k * Math.PI * 2)) * 24 * u * (1 - k * 0.4) }));
       place(node, st);
     }
