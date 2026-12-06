@@ -183,6 +183,11 @@ class Board {
   write(a) { const id = this._id("t"); this._enqueue(() => this._writeNote(id, a)); return id; }
   writeMath(a) { const id = this._id("eq"); this._enqueue(() => this._writeMath(id, a)); return id; }
   diagram(kind, a) { const id = this._id("fig"); this._enqueue(() => this._diagram(id, kind, a)); return id; }
+  // Swap a figure for a corrected one, in the same place on the same page.
+  replace(id, kind, a) { if (!this.items[id]?.r) return false; this._enqueue(() => this._diagram(id, kind, a, this.items[id])); return true; }
+  // Finish everything that is still being drawn, at once.
+  skip() { if (!this.pending) return; this.skipping = true; this.speedWas = this.speedWas ?? this.speed; this.speed = 60; this.onSkip?.(); }
+  replayLast() { const it = this.lastFigure && this.items[this.lastFigure]; if (!it?.replay) return false; this._enqueue(() => it.replay()); return true; }
   highlight(a) { const id = this._id("hl"); this._enqueue(() => this._highlight(a)); return id; }
 
   get currentPage() { return this.pages[this.pages.length - 1]; }
@@ -203,7 +208,7 @@ class Board {
     this.pending++;
     this.onBusy(true);
     this.queue = this.queue.then(() => (gen === this.gen ? fn() : null)).catch((e) => console.error("[board]", e)).finally(() => {
-      if (--this.pending === 0) this.onBusy(false);
+      if (--this.pending === 0) { if (this.skipping) { this.skipping = false; this.speed = this.speedWas ?? this.speed; this.speedWas = undefined; } this.onBusy(false); }
     });
     return this.queue;
   }
@@ -400,17 +405,22 @@ class Board {
   }
 
   // ----- diagrams -----
-  async _diagram(id, kind, a) {
-    const { pg, r } = await this._slot(a.size);
+  async _diagram(id, kind, a, old) {
+    const { pg, r } = old || (await this._slot(a.size));
+    if (old) { old.g.remove(); this.show(pg.index ?? this.pages.indexOf(pg)); }
     const g = svgEl("g", {}, pg.g);
+    try { await this._figure(id, kind, a, g, pg, r); this.onFigure?.(id, "published", a, kind); }
+    catch (e) { g.remove(); delete this.items[id]; if (!old && pg.slots) { /* give the space back */ const F = this.L.fig; pg.slots = pg.slots.map((used, i) => used && !(r.y <= F.slots[i].y + 1 && r.y + r.h >= F.slots[i].y + F.slots[i].h - 1)); } this.onFigure?.(id, "failed", a, kind, e); }
+  }
+  async _figure(id, kind, a, g, pg, r) {
     let area = r;
     if (a.title) {
       await this._text(g, plainMath(a.title), r.x, r.y + 30, { s: 29, bold: true });
       area = { x: r.x, y: r.y + 44, w: r.w, h: r.h - 44 };
     }
     const fn = { graph: this._graph, force: this._force, circuit: this._circuit, magnet_coil: this._magnetCoil, field_loop: this._fieldLoop, sketch: this._sketch, checked: this._checked, scene: this._scene }[kind] || this._sketch;
-    await fn.call(this, g, area, a);
-    this._register(id, g, pg);
+    this.items[id] = { g, pg, r, kind }; this.lastId = id; this.lastFigure = id;
+    await fn.call(this, g, area, a, id);
   }
   async _graph(g, r, a) {
     // A series is either a formula ("x^3 - 2x"), which is computed exactly here, or a list of points.
@@ -716,44 +726,75 @@ class Board {
     }
   }
 
-  async _checked(g, r, a) {
+  // A checked diagram is built whole and hidden first. Only when every part exists and fits is it revealed,
+  // one teaching step at a time, in step with the tutor's voice (see the pacer). A student never sees a half-built
+  // or broken drawing as the final result.
+  async _checked(g, r, a, id) {
     const d = a._built;
-    if (!d || !d.ok) return;
+    if (!d || !d.ok) throw new Error("no validated drawing");
     const k = Math.min(r.w / d.w, r.h / d.h, 1.6);
-    const gg = svgEl("g", { transform: `translate(${(r.x + (r.w - d.w * k) / 2).toFixed(1)} ${r.y.toFixed(1)}) scale(${k.toFixed(4)})`, class: "board-checked", "data-kind": d.kind, "data-subject": d.subject }, g);
-    const n = d.items.length, ms = Math.max(30, Math.min(380, 5200 / n)), quick = n > 45;
+    const gg = svgEl("g", { transform: `translate(${(r.x + (r.w - d.w * k) / 2).toFixed(1)} ${r.y.toFixed(1)}) scale(${k.toFixed(4)})`, class: "board-checked", "data-kind": d.kind, "data-subject": d.subject, "data-state": "staged" }, g);
     const D = (pts, close) => `M${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}${close ? "Z" : ""}`;
     const head = (x1, y1, x2, y2, size) => { const t = Math.atan2(y2 - y1, x2 - x1), h = size || 13; return `M${(x2 - h * Math.cos(t - 0.42)).toFixed(1)} ${(y2 - h * Math.sin(t - 0.42)).toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}L${(x2 - h * Math.cos(t + 0.42)).toFixed(1)} ${(y2 - h * Math.sin(t + 0.42)).toFixed(1)}`; };
+    const hide = (n) => { n.style.visibility = "hidden"; return n; };
+    const path = (dd, o) => { const n = svgEl("path", { d: dd, fill: "none", stroke: col(o.c), "stroke-width": o.w || 3, "stroke-linecap": "round", "stroke-linejoin": "round" }, gg); if (o.dash) n.setAttribute("stroke-dasharray", o.dash); return hide(n); };
+    // 1. Stage: every item becomes its finished nodes, invisible. Items group into steps: a new step at each main arrow or curve.
+    const steps = [[]];
+    const bold = (it) => !it.bg && ((it.t === "arrow" && (it.w ?? 3) >= 3) || (it.t === "line" && (it.w ?? 3) >= 3 && !it.close && it.pts.length > 2));
     for (const it of d.items) {
+      if (it.t === "text" && !it.s) continue;
+      if (it.caption && !steps[steps.length - 1].caption) { steps.push([]); steps[steps.length - 1].caption = true; }
+      else if (bold(it) && steps[steps.length - 1].some((e) => e.main)) steps.push([]);
+      const cur = steps[steps.length - 1], w = it.w ?? 3;
       if (it.t === "text") {
-        if (!it.s) continue;
-        const te = await this._text(gg, it.s, it.x, it.y, { s: it.size, c: it.c, anchor: it.anchor, bold: it.bold, instant: quick });
-        // A little arrow over each vector's name, measured from the letters as they were actually drawn.
+        const te = hide(svgEl("text", { x: it.x, y: it.y, fill: col(it.c), "font-size": it.size || 22, "font-family": FONT, "font-weight": it.bold ? 700 : 400 }, gg));
+        if (it.anchor) te.setAttribute("text-anchor", it.anchor);
+        te.textContent = it.s;
+        cur.push({ node: te, text: true });
         for (const [from, to] of it.vec || []) {
           try {
             const x1 = te.getStartPositionOfChar(from).x - 1, x2 = te.getEndPositionOfChar(to).x + 2, y = it.y - it.size * 0.8;
-            svgEl("path", { d: `M${x1.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y.toFixed(1)}M${(x2 - 4.5).toFixed(1)} ${(y - 3.2).toFixed(1)}L${x2.toFixed(1)} ${y.toFixed(1)}L${(x2 - 4.5).toFixed(1)} ${(y + 3.2).toFixed(1)}`, fill: "none", stroke: col(it.c), "stroke-width": 1.7, "stroke-linecap": "round", "stroke-linejoin": "round", class: "board-vec" }, gg);
+            cur.push({ node: hide(svgEl("path", { d: `M${x1.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y.toFixed(1)}M${(x2 - 4.5).toFixed(1)} ${(y - 3.2).toFixed(1)}L${x2.toFixed(1)} ${y.toFixed(1)}L${(x2 - 4.5).toFixed(1)} ${(y + 3.2).toFixed(1)}`, fill: "none", stroke: col(it.c), "stroke-width": 1.7, "stroke-linecap": "round", "stroke-linejoin": "round", class: "board-vec" }, gg)) });
           } catch { /* a browser that can't measure the letters just leaves the arrow off */ }
         }
-        continue;
-      }
-      const w = it.w ?? 3;
-      if (it.t === "circle") {
-        if (it.fill) { const e = svgEl("ellipse", { cx: it.x, cy: it.y, rx: it.rx, ry: it.ry, fill: col(it.fill) }, gg); e.style.opacity = it.op ?? 0.2; }
-        if (w > 0) await this._stroke(gg, ellD(it.x, it.y, it.rx, it.ry), { c: it.c, w, ms, dash: it.dash });
+      } else if (it.t === "circle") {
+        if (it.fill) { const e = hide(svgEl("ellipse", { cx: it.x, cy: it.y, rx: it.rx, ry: it.ry, fill: col(it.fill) }, gg)); e.style.opacity = it.op ?? 0.2; cur.push({ node: e }); }
+        if (w > 0) cur.push({ node: path(ellD(it.x, it.y, it.rx, it.ry), { c: it.c, w, dash: it.dash }), stroke: !it.dash });
       } else if (it.t === "line") {
-        if (it.fill) { const f = svgEl("path", { d: D(it.pts, true), fill: col(it.fill) }, gg); f.style.opacity = it.op ?? 0.2; }
-        if (w > 0) await this._stroke(gg, D(it.pts, it.close), { c: it.c, w, ms, dash: it.dash });
-        if (it.arrowEnd) { const [a1, a2] = it.pts.slice(-2); await this._stroke(gg, head(a1[0], a1[1], a2[0], a2[1], 15), { c: it.c, w, ms: 80 }); }
+        if (it.fill) { const f = hide(svgEl("path", { d: D(it.pts, true), fill: col(it.fill) }, gg)); f.style.opacity = it.op ?? 0.2; cur.push({ node: f }); }
+        if (w > 0) cur.push({ node: path(D(it.pts, it.close), { c: it.c, w, dash: it.dash }), stroke: !it.dash, main: bold(it) });
+        if (it.arrowEnd) { const [a1, a2] = it.pts.slice(-2); cur.push({ node: path(head(a1[0], a1[1], a2[0], a2[1], 15), { c: it.c, w }) }); }
       } else if (it.t === "arrow") {
-        await this._stroke(gg, D([[it.x1, it.y1], [it.x2, it.y2]]), { c: it.c, w, ms, dash: it.dash });
-        await this._stroke(gg, head(it.x1, it.y1, it.x2, it.y2, it.head || 9 + w * 1.6), { c: it.c, w, ms: 60 });
-        if (it.both) await this._stroke(gg, head(it.x2, it.y2, it.x1, it.y1, it.head || 9 + w * 1.6), { c: it.c, w, ms: 60 });
+        cur.push({ node: path(D([[it.x1, it.y1], [it.x2, it.y2]]), { c: it.c, w, dash: it.dash }), stroke: !it.dash, main: bold(it) });
+        cur.push({ node: path(head(it.x1, it.y1, it.x2, it.y2, it.head || 9 + w * 1.6), { c: it.c, w }) });
+        if (it.both) cur.push({ node: path(head(it.x2, it.y2, it.x1, it.y1, it.head || 9 + w * 1.6), { c: it.c, w }) });
       }
     }
+    while (steps.length > 9) { let m = 1; for (let i = 2; i < steps.length - 1; i++) if (steps[i].length + steps[i - 1].length < steps[m].length + steps[m - 1].length) m = i; steps[m - 1].push(...steps[m]); steps.splice(m, 1); }
+    // 2. Check the staged drawing in the page itself: everything was made, and it sits inside its space on the board.
+    const made = steps.reduce((t, st) => t + st.length, 0), bb = gg.getBBox();
+    if (!made || !(bb.width > 0 && bb.height > 0)) throw new Error("the drawing came out empty");
+    if (bb.x < -16 || bb.y < -16 || bb.x + bb.width > d.w + 16 || bb.y + bb.height > d.h + 16) throw new Error("part of the drawing fell outside its space");
+    // 3. Reveal it step by step. Each step waits for the tutor's next sentence when there is a voice to wait for.
+    const reveal = async (paced) => {
+      gg.dataset.state = "drawing";
+      for (const [i, st] of steps.entries()) {
+        if (paced && i && this.pacer && !this.skipping) await this.pacer(i, steps.length);
+        const quick = this.skipping || st.length > 40, ms = Math.max(40, Math.min(420, 2600 / st.length));
+        for (const e of st) {
+          e.node.style.visibility = "";
+          if (quick) continue;
+          if (e.text) await this._reveal(e.node, e.node.getBBox(), Math.max(120, e.node.textContent.length * 12));
+          else if (e.stroke) { const L = e.node.getTotalLength() || 1; e.node.style.strokeDasharray = L; e.node.style.strokeDashoffset = L; await this._tween(ms, (q) => { e.node.style.strokeDashoffset = L * (1 - ease(q)); }); e.node.style.strokeDasharray = "none"; }
+        }
+        gg.dataset.step = String(i + 1);
+      }
+      gg.dataset.state = "published"; gg.dataset.steps = String(steps.length);
+    };
+    if (id && this.items[id]) this.items[id].replay = async () => { for (const st of steps) for (const e of st) e.node.style.visibility = "hidden"; await reveal(false); };
+    await reveal(true);
   }
-  // An illustration from the drawing kit, centred on (cx, cy): the outline is inked first, then
-  // the colour comes in, and its label is written underneath.
+
   async _picture(g, name, cx, cy, size, label, c = "black") {
     const layers = window.tutorArt?.picture(name);
     if (!layers) { // not in the kit: a labelled circle, so the diagram still reads
@@ -874,8 +915,22 @@ class Player {
 }
 
 /* ================= The live connection ================= */
+// A dropped connection or a server hiccup gets one quiet second try before the student is told.
+async function tutorFetch(body, tries = 2) {
+  for (let n = 1; ; n++) {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 45000);
+    try {
+      const res = await fetch(`${API}/api/tutor`, { method: "POST", headers: aiHeaders(true), body: JSON.stringify({ ...body, device: DEVICE_ID }), signal: ctl.signal });
+      if (res.status >= 502 && res.status <= 504 && n < tries) { await new Promise((r) => setTimeout(r, 900)); continue; }
+      return res;
+    } catch (e) {
+      if (n >= tries) throw new Error(e?.name === "AbortError" ? "The tutor took too long to answer. Try again." : "Couldn't reach the tutor. Check your connection.");
+      await new Promise((r) => setTimeout(r, 900));
+    } finally { clearTimeout(timer); }
+  }
+}
 async function tutorApi(body) {
-  const res = await fetch(`${API}/api/tutor`, { method: "POST", headers: aiHeaders(true), body: JSON.stringify({ ...body, device: DEVICE_ID }) });
+  const res = await tutorFetch(body);
   let data = {};
   try { data = await res.json(); } catch { /* not JSON */ }
   if (!res.ok) {
@@ -1166,6 +1221,7 @@ function showThinking() {
 function hideThinking() { state.thinking?.remove(); state.thinking = null; }
 function endStudentMsg() {
   if (!state.studentMsg) return;
+  noteRequest(state.studentMsg.body.textContent);
   state.studentMsg.el.classList.remove("live");
   learner.stats.spoken++;
   state.studentMsg = null;
@@ -1173,6 +1229,7 @@ function endStudentMsg() {
 function endTutorMsg() {
   const m = state.tutorMsg;
   state.tutorMsg = null;
+  if (m && !m.body.textContent.trim()) m.el.remove(); // nothing fit to show was said
   return m ? m.body.textContent : "";
 }
 
@@ -1331,6 +1388,337 @@ $("tutor-lost").addEventListener("click", () => {
   showThinking();
 });
 
+// ----- drawing in step with the voice -----
+// A staged diagram reveals its next step when the tutor finishes its next sentence. Sentences are counted from the
+// live transcript and delayed by however much audio is still waiting to play, so the board keeps time with what is
+// heard, not with what has merely arrived. With no voice to follow, steps follow a steady beat instead.
+const pace = { waiters: [], credit: 0, paused: false, timers: new Set() };
+const reducedMotion = () => matchMedia("(prefers-reduced-motion: reduce)").matches || document.body.classList.contains("reduce-motion");
+function releaseStep(all) {
+  if (all) { const w = pace.waiters.splice(0); w.forEach((r) => r()); pace.credit = 0; return; }
+  if (pace.paused) { pace.credit = Math.min(pace.credit + 1, 3); return; }
+  const next = pace.waiters.shift();
+  if (next) next(); else pace.credit = Math.min(pace.credit + 1, 2);
+}
+function audioLeadMs() { try { return voice.ctx ? Math.max(0, (voice.next - voice.ctx.currentTime) * 1000) : 0; } catch { return 0; } }
+function heardSentences(text) {
+  const n = (String(text).match(/[.!?](?=\s|$)/g) || []).length;
+  for (let i = 0; i < n; i++) { const t = setTimeout(() => { pace.timers.delete(t); releaseStep(false); }, audioLeadMs()); pace.timers.add(t); }
+}
+board.pacer = (i) => {
+  if (i === 1) pace.credit = 0; // a new figure keeps time with what is said from now on, not with earlier sentences
+  if (reducedMotion() || board.skipping) return Promise.resolve();
+  if (!state.connected) return new Promise((res) => setTimeout(res, 420 / Math.max(1, board.speed)));
+  if (pace.credit > 0 && !pace.paused) { pace.credit--; return Promise.resolve(); }
+  return new Promise((res) => {
+    let done = false, cap = 0;
+    const go = () => { if (done) return; done = true; clearTimeout(cap); res(); };
+    // If the tutor has gone quiet and isn't about to speak, don't leave the drawing hanging.
+    const check = () => { if (done) return; if (pace.paused || voice.speaking || state.tutorMsg) { cap = setTimeout(check, 1200); return; } const k = pace.waiters.indexOf(go); if (k >= 0) pace.waiters.splice(k, 1); go(); };
+    cap = setTimeout(check, 4500);
+    pace.waiters.push(go);
+  });
+};
+board.onSkip = () => releaseStep(true);
+function setPaused(on) {
+  pace.paused = on;
+  const b = $("tutor-pause");
+  if (b) { b.setAttribute("aria-pressed", String(on)); b.title = on ? "Carry on drawing" : "Pause the drawing"; b.setAttribute("aria-label", b.title); }
+  if (!on) { const c = pace.credit; pace.credit = 0; for (let k = 0; k < c; k++) releaseStep(false); }
+}
+
+// ----- every figure has a state the chat can trust -----
+// drawing → published, or failed. The chat only says "Drew…" once a figure is really on the board, and says so
+// plainly when one could not be drawn.
+const figures = new Map(); // board id → { id, tool, kind, title, spec, computed, state, problemId }
+function trackFigure(id, info) { figures.set(id, { id, state: "drawing", at: Date.now(), ...info }); if (figures.size > 30) figures.delete(figures.keys().next().value); return id; }
+board.onFigure = (id, outcome, a, kind, err) => {
+  const f = figures.get(id) || figures.get(trackFigure(id, { tool: kind, kind, title: a?.title || "" }));
+  f.state = outcome;
+  if (outcome === "published") { addChip(`Drew ${f.title ? `“${plainMath(f.title)}”` : `a ${(f.kind || "diagram").replace(/_/g, " ")}`}`, id); return; }
+  f.error = String(err?.message || err || "unknown");
+  console.error("[figure]", f.kind, f.error);
+  addNote("That drawing could not be made, so nothing was put on the board.", true);
+  tellTutor(`[app: The ${safe(f.kind || "diagram")}${f.title ? ` "${safe(f.title)}"` : ""} failed while drawing (${safe(f.error).slice(0, 120)}). NOTHING is on the board for it. Do not say it is there. Tell the student in one sentence that the drawing did not work, then explain in words or try a simpler diagram.]`);
+};
+
+// ----- one problem, one source of truth -----
+// A practice question, its diagram, its answer and its working all come from a single object built in one go.
+// The chat card, the board and the marking read from it, so they cannot disagree.
+const problems = new Map();
+const flat = (v) => String(v ?? "").replace(/−/g, "-").replace(/\s+/g, "");
+const numbersIn = (v, out = []) => { if (typeof v === "number" && Number.isFinite(v)) out.push(v); else if (Array.isArray(v)) v.forEach((x) => numbersIn(x, out)); else if (v && typeof v === "object") Object.entries(v).forEach(([k, x]) => { if (!/^(level|size|kind|title)$/.test(k)) numbersIn(x, out); }); return out; };
+const sgn = (v) => (v < 0 ? `(${String(v).replace("-", "−")})` : String(v));
+const show = (v) => String(+Number(v).toFixed(4)).replace("-", "−");
+// Working the app can write itself, from the same numbers the diagram was drawn from.
+function autoSolve(kind, spec, facts) {
+  if (kind === "vectors" && Array.isArray(spec.vectors) && spec.vectors.every((v) => Array.isArray(v.components)) && spec.vectors.length >= 2 && spec.operation !== "show") {
+    const vs = spec.vectors.map((v, i) => ({ name: String(v.label || "abcd"[i]), c: v.components.map(Number) })), sub = spec.operation === "subtract", dims = vs[0].c.length, axes = ["x", "y", "z"];
+    const total = Array.from({ length: dims }, (_, k) => vs.reduce((t, v, i) => t + (sub && i ? -1 : 1) * v.c[k], 0)), op = sub ? "−" : "+";
+    const vec = (c) => `[${c.map(show).join(", ")}]`, expr = vs.map((v) => v.name).join(` ${op} `);
+    return {
+      given: vs.map((v) => `${v.name} = ${vec(v.c)}`), find: expr,
+      formula: `${sub ? "Subtract" : "Add"} matching components: ${axes.slice(0, dims).map((x) => `${x} with ${x}`).join(", ")}.`,
+      steps: [...axes.slice(0, dims).map((x, k) => ({ title: `${x}-components`, work: `${vs.map((v, i) => (i ? sgn(v.c[k]) : show(v.c[k]))).join(` ${op} `)} = ${show(total[k])}` })), { title: "Put the components together", work: `${expr} = ${vec(total)}` }],
+      answer: vec(total), answerValues: total,
+      check: `On the diagram the resultant runs from the first tail to the last tip and ends at (${total.map(show).join(", ")}). Its magnitude is ${String(+Math.hypot(...total).toFixed(2))}.`,
+    };
+  }
+  if (kind === "circuit" && facts?.total_resistance_ohm != null && spec.voltage) {
+    return { given: [`Battery: ${show(spec.voltage)} V`, `Circuit: ${spec.layout}`], find: "the total resistance and the current from the battery", formula: "Series: R = R₁ + R₂. Parallel: 1/R = 1/R₁ + 1/R₂. Then I = V ÷ R.",
+      steps: [{ title: "Combine the resistors", work: `Total resistance = ${show(facts.total_resistance_ohm)} Ω` }, { title: "Use I = V ÷ R", work: `I = ${show(spec.voltage)} ÷ ${show(facts.total_resistance_ohm)} = ${show(facts.total_current_A)} A` }],
+      answer: `R = ${show(facts.total_resistance_ohm)} Ω, I = ${show(facts.total_current_A)} A`, answerValues: [facts.total_resistance_ohm, facts.total_current_A], check: "The voltages across the parts of any one loop add up to the battery voltage." };
+  }
+  if (kind === "collision" && facts?.v1_after != null) {
+    const together = facts.v1_after === facts.v2_after;
+    return { given: [`m₁ = ${show(spec.m1)} kg moving at ${show(spec.v1)} m/s`, `m₂ = ${show(spec.m2)} kg moving at ${show(spec.v2 || 0)} m/s`, `Collision: ${facts.type}`], find: "the velocities after the collision", formula: "Momentum is conserved: m₁v₁ + m₂v₂ is the same before and after.",
+      steps: [{ title: "Momentum before", work: `${show(spec.m1)} × ${sgn(spec.v1)} + ${show(spec.m2)} × ${sgn(spec.v2 || 0)} = ${show(facts.momentum_before)} kg·m/s` }, { title: "After the collision", work: together ? `They move together: v = ${show(facts.momentum_before)} ÷ ${show(spec.m1 + spec.m2)} = ${show(facts.v1_after)} m/s` : `v₁ = ${show(facts.v1_after)} m/s and v₂ = ${show(facts.v2_after)} m/s` }, { title: "Momentum after", work: `${show(facts.momentum_after)} kg·m/s, the same as before` }],
+      answer: together ? `v = ${show(facts.v1_after)} m/s` : `v₁ = ${show(facts.v1_after)} m/s, v₂ = ${show(facts.v2_after)} m/s`, answerValues: together ? [facts.v1_after] : [facts.v1_after, facts.v2_after], check: `Kinetic energy lost: ${show(facts.kinetic_energy_lost_J)} J.` };
+  }
+  return null;
+}
+function workingOf(p) {
+  const out = [];
+  if (p.given.length) out.push(["Given", p.given.join(";  ")]);
+  if (p.find) out.push(["Find", p.find]);
+  if (p.formula) out.push(["Rule", p.formula]);
+  p.steps.forEach((st, i) => out.push([`Step ${i + 1}${st.title ? `: ${st.title}` : ""}`, st.work]));
+  out.push(["Final answer", p.answer]);
+  if (p.check) out.push(["Check", p.check]);
+  return out;
+}
+function writeWorking(p) {
+  if (p.workingOnBoard) return;
+  p.workingOnBoard = true;
+  for (const [h, body] of workingOf(p)) board.write({ text: `${h}: ${plainMath(body)}`, style: h === "Final answer" ? "key" : h.startsWith("Step") ? "step" : "note" });
+}
+function numbersMatch(response, wanted) {
+  const got = (flat(response).match(/-?\d+(\.\d+)?/g) || []).map(Number);
+  let at = 0;
+  for (const w of wanted) { const k = got.findIndex((g, i) => i >= at && Math.abs(g - w) <= Math.max(0.011, Math.abs(w) * 0.011)); if (k < 0) return false; at = k + 1; }
+  return true;
+}
+function problemCard(p) {
+  hideIntro();
+  const host = make("div", "t-chat-q t-problem"), card = make("div", "pq-card");
+  host.dataset.problem = p.id;
+  const head = make("p", "pq-topic", `${p.mode === "worked_example" ? "Worked example" : "Practice"}: ${p.topic}`), q = make("p", "pq-prompt");
+  setRich(q, p.question);
+  card.append(head, q);
+  const form = make("form", "pq-answer"), input = el("input", "");
+  input.type = "text"; input.placeholder = "Your answer"; input.autocomplete = "off"; input.setAttribute("aria-label", "Your answer");
+  const go = button("Check", "btn small", null); go.type = "submit";
+  const verdict = make("p", "pq-feedback"), work = make("div", "pq-working");
+  verdict.hidden = true; work.hidden = true;
+  const showWork = () => { work.replaceChildren(); for (const [h, body] of workingOf(p)) { const row = make("p", h === "Final answer" ? "pq-final" : ""), b = make("strong", "", `${h}: `), t = make("span", ""); setRich(t, body); row.append(b, t); work.append(row); } work.hidden = false; };
+  const finish = (right, response = "", feedback = "") => {
+    if (p.state === "cancelled" || p.status) return;
+    p.status = right == null ? "revealed" : right ? "correct" : "wrong"; p.response = response;
+    verdict.hidden = right == null; verdict.textContent = right == null ? "" : `${right ? "Correct." : "Not quite."} ${feedback}`.trim(); verdict.className = `pq-feedback ${right ? "good" : "bad"}`;
+    form.hidden = true; showWork(); writeWorking(p); scrollChat();
+    if (right != null) { recordCheck(p.topic, right); state.session.asked++; if (right) state.session.correct++; if (typeof fx !== "undefined") fx.play(right ? "good" : "bad"); }
+    tellTutor(right == null ? `[app: The student asked to see the working for problem ${p.id} without answering. The full working is now in the chat and on the board. Walk through it briefly, step by step, using exactly those numbers.]` : `[app: The student answered problem ${p.id} with "${safe(response).slice(0, 160)}". That is ${right ? "CORRECT" : `INCORRECT; the answer is ${safe(p.answer)}`}. The full working is now shown in the chat and on the board. ${right ? "Confirm in one sentence" : "Name the likely slip in one or two sentences, pointing at the step in the working where it happens"}, then offer another problem. Use only the numbers of this problem.]`);
+  };
+  const reveal = button("Show the working", "btn small ghost", () => finish(null));
+  form.append(input, go, reveal);
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const response = input.value.trim();
+    if (!response || p.grading) return;
+    if (p.answerValues) { finish(numbersMatch(response, p.answerValues), response); return; }
+    p.grading = true; go.disabled = true; go.textContent = "Checking…";
+    try { const r = await practice.api("grade", { question: { prompt: p.question, answer: p.answer, steps: p.steps.map((st) => st.work), topic: p.topic, level: "core" }, response }); finish(Boolean(r.correct), response, r.feedback || ""); }
+    catch (err) { verdict.hidden = false; verdict.className = "pq-feedback bad"; verdict.textContent = `${err.message} Your answer wasn't marked. Try again, or open the working.`; go.disabled = false; go.textContent = "Check"; }
+    finally { p.grading = false; }
+  });
+  if (p.mode === "worked_example") showWork(); else card.append(form);
+  card.append(verdict, work);
+  host.append(card);
+  ui.chat.append(host);
+  p.card = { host, form, finish, showWork };
+  scrollChat();
+}
+function poseProblem(args) {
+  const question = String(args.question || "").trim();
+  if (question.length < 8) return { ok: false, published: false, note: "Nothing was shown: give the full question text." };
+  const parsed = readSpec(args.diagram ?? args.diagram_json);
+  if (parsed.error) return { ok: false, published: false, stage: "diagram", problems: [parsed.error], note: "Nothing was shown. Send diagram_json as one valid JSON object with a kind, then call pose_problem again." };
+  const dia = parsed.spec;
+  let built = null;
+  if (dia) {
+    built = window.diagrams.build(dia.kind, dia);
+    if (!built.ok) return { ok: false, published: false, stage: "diagram validation", problems: built.errors, note: "Nothing was shown, so the question and the diagram cannot disagree. Correct the diagram and call pose_problem again, or call it without a diagram. Do not tell the student a question is on the board yet." };
+    // The question and the diagram must be about the same numbers.
+    const text = flat(`${question} ${(Array.isArray(args.given) ? args.given : []).join(" ")}`);
+    if (dia.kind === "vectors" && Array.isArray(dia.vectors)) {
+      const missing = dia.vectors.filter((v) => Array.isArray(v.components) && !text.includes(flat(`[${v.components.join(",")}]`)) && !text.includes(flat(`(${v.components.join(",")})`)));
+      if (missing.length) return { ok: false, published: false, stage: "consistency", problems: missing.map((v) => `The diagram has ${v.label || "a vector"} = [${v.components.join(", ")}] but the question text does not contain it.`), note: "Nothing was shown. The question and its diagram must use exactly the same vectors. Call pose_problem again with matching values." };
+    } else {
+      const nums = [...new Set(numbersIn(dia).filter((n) => Math.abs(n) > 2 || !Number.isInteger(n)))];
+      if (nums.length >= 2 && !nums.some((n) => text.includes(flat(String(n))))) return { ok: false, published: false, stage: "consistency", problems: [`None of the diagram's values (${nums.slice(0, 6).join(", ")}) appear in the question.`], note: "Nothing was shown. The question and its diagram must use the same values. Call pose_problem again with matching values." };
+    }
+  }
+  const auto = built ? autoSolve(dia.kind, dia, built.facts) : null;
+  const steps = (auto?.steps || (Array.isArray(args.steps) ? args.steps : [])).map((st) => (typeof st === "string" ? { title: "", work: st } : { title: String(st?.title || "").slice(0, 60), work: String(st?.work || st?.text || "") })).filter((st) => st.work.trim());
+  const answer = String(auto?.answer || args.answer || "").trim();
+  if (!answer) return { ok: false, published: false, stage: "content", note: "Nothing was shown: every problem needs its answer. Call pose_problem again with answer and steps." };
+  if (steps.length < 2) return { ok: false, published: false, stage: "content", note: "Nothing was shown: give the working as at least two steps, each with the actual calculation, so the student can be shown how the answer is reached." };
+  const corrected = Boolean(auto && args.answer && !numbersMatch(args.answer, auto.answerValues));
+  // A new problem retires the one before it: its card stops taking answers, and its diagram stays behind on its own page.
+  for (const old of problems.values()) if (old.state === "published" && !old.status && old.mode === "practice") { old.state = "cancelled"; old.card?.host.classList.add("retired"); if (old.card) old.card.form.hidden = true; }
+  const p = {
+    id: uid("prob"), state: "validating", mode: args.mode === "worked_example" ? "worked_example" : "practice", request: state.turn?.request || "",
+    subject: String(args.subject || built?.subject || "").slice(0, 30), grade: String(args.grade || (typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) : "") || "").slice(0, 20), topic: String(args.topic || "Practice").slice(0, 70), difficulty: String(args.difficulty || "core").slice(0, 20),
+    question, given: (auto?.given || (Array.isArray(args.given) ? args.given : [])).map((g) => String(g).slice(0, 160)).slice(0, 8), find: String(auto?.find || args.find || "").slice(0, 200), formula: String(auto?.formula || args.formula || "").slice(0, 240),
+    steps: steps.slice(0, 10), answer, answerValues: auto?.answerValues || null, check: String(auto?.check || args.check || "").slice(0, 240),
+    diagram: dia ? { kind: dia.kind, spec: dia } : null, computed: built?.facts || null, validation: { diagram: built ? "passed" : "none", consistency: "passed", answer: auto ? "computed by the app" : "given by the tutor" },
+  };
+  problems.set(p.id, p); if (problems.size > 20) problems.delete(problems.keys().next().value);
+  state.problem = p.id;
+  p.pageId = board.newPage(`${p.mode === "worked_example" ? "Worked example" : "Practice"}: ${p.topic}`);
+  board.write({ text: plainMath(question), style: "note" });
+  if (built) p.figureId = trackFigure(board.diagram("checked", { size: "large", _built: built }), { tool: "pose_problem", kind: built.kind, title: p.topic, spec: dia, computed: built.facts, problemId: p.id });
+  if (p.mode === "worked_example") writeWorking(p);
+  problemCard(p);
+  p.state = "published";
+  showTab("chat");
+  return {
+    ok: true, published: true, problem_id: p.id, shown: { question_in_chat: true, question_on_board: true, diagram: built ? `${built.kind} (validated; drawing as you speak)` : "none", working: p.mode === "worked_example" ? "on the board and in the chat now" : "held back until the student answers or asks" },
+    values_on_board: built?.facts, answer_key_private: answer, ...(corrected ? { your_answer_was_wrong: `The app computed ${answer}; that is the answer in use.` } : {}),
+    note: p.mode === "worked_example" ? "Walk through the working on the board step by step, using exactly these numbers." : "Read the question out once, exactly as shown, and wait for the student's attempt. Do not give the answer or hints unless asked. You will be told when they answer.",
+  };
+}
+// A diagram's fields may arrive as an object or as JSON in a string.
+function readSpec(v) {
+  if (v == null || v === "") return { spec: null };
+  let o = v;
+  if (typeof v === "string") { try { o = JSON.parse(v.replace(/^```(json)?|```$/g, "").trim()); } catch { return { error: "The diagram was not valid JSON." }; } }
+  if (!o || typeof o !== "object" || Array.isArray(o) || !o.kind) return { error: "The diagram needs a kind and its fields." };
+  return { spec: o };
+}
+function currentProblem(id) { return problems.get(id) || problems.get(state.problem) || null; }
+
+// ----- live demonstrations the student can drive -----
+// Curves are computed from the functions themselves on every frame; every control does what it says.
+const DEMOS = {
+  phase_shift: {
+    title: "sin x is cos x shifted right by π/2", max: Math.PI / 2, unit: "Shift t", steps: ["sine", "cosine", "shift", "identity"],
+    read: (t) => { const q = t / Math.PI; for (const d of [2, 3, 4, 6, 8, 12]) { const n = Math.round(q * d); if (n && Math.abs(q * d - n) < 2e-3) return `t = ${n === 1 ? "" : n}π/${d}`; } return t < 1e-3 ? "t = 0" : `t = ${t.toFixed(2)}`; },
+    curves: (t, step) => [{ f: Math.sin, c: "#1f5fbf", name: "y = sin x", w: 4.4 }, step >= 1 && { f: Math.cos, c: "#cf3434", name: "y = cos x", w: 2.6, faint: step >= 2 }, step >= 2 && { f: (x) => Math.cos(x - t), c: "#cf3434", name: "y = cos(x − t)", w: 3.2, dash: "11 8" }].filter(Boolean),
+    final: "sin x = cos(x − π/2). Sliding the cosine curve π/2 to the right lands it exactly on the sine curve, because cosine reaches each value a quarter turn before sine does.",
+  },
+  superposition: {
+    title: "Adding two waves", max: 360, unit: "Phase difference", steps: ["waves"],
+    read: (t) => `${Math.round(t)}° out of step`,
+    curves: (t, step, amp) => [{ f: Math.sin, c: "#1f5fbf", name: "wave A", w: 2.6 }, { f: (x) => amp * Math.sin(x + (t * Math.PI) / 180), c: "#cf3434", name: "wave B", w: 2.6 }, { f: (x) => Math.sin(x) + amp * Math.sin(x + (t * Math.PI) / 180), c: "#6a3fb0", name: "A + B (resultant)", w: 4.4 }],
+    final: "",
+  },
+};
+function showDemo(args) {
+  const key = String(args.demo || ""), D = DEMOS[key];
+  if (!D) return { ok: false, shown: false, note: 'demo must be "phase_shift" or "superposition".' };
+  const paper = document.querySelector(".tutor-paper");
+  let host = $("tutor-demo");
+  if (host && host.dataset.demo !== key) { host._stop?.(); host.remove(); host = null; }
+  const stepIdx = Math.max(0, D.steps.indexOf(String(args.step || D.steps[D.steps.length - 1])));
+  if (host) { host._go(stepIdx); return { ok: true, shown: true, demo: key, step: D.steps[stepIdx], note: "The demonstration moved to this step. Describe what is on screen now." }; }
+  host = make("section", "tutor-demo"); host.id = "tutor-demo"; host.dataset.demo = key; host.setAttribute("aria-label", D.title);
+  const W = 720, H = 300, x0 = -2 * Math.PI, x1 = 2 * Math.PI, yMax = key === "superposition" ? 2.3 : 1.35, X = (x) => 40 + ((x - x0) / (x1 - x0)) * (W - 60), Y = (y) => H / 2 - (y / yMax) * (H / 2 - 16);
+  const svg = svgEl("svg", { viewBox: `0 0 ${W} ${H}`, class: "demo-plot", role: "img", "aria-label": D.title });
+  const st = { t: 0, step: stepIdx, playing: false, amp: 1, raf: 0 };
+  const top = make("div", "demo-top"), close = button("Back to the board", "btn small ghost", () => { host._stop(); host.remove(); });
+  top.append(make("p", "demo-title", D.title), close);
+  const read = make("p", "demo-read"), final = make("p", "demo-final"), legend = make("p", "demo-legend");
+  const slider = el("input", ""); slider.type = "range"; slider.min = "0"; slider.max = String(D.max); slider.step = String(D.max / 180); slider.value = "0"; slider.setAttribute("aria-label", D.unit);
+  const ensureShift = () => { if (key === "phase_shift" && st.step < 2) st.step = 2; };
+  const play = button("Play", "btn small", () => { if (st.playing) { st.playing = false; paint(); return; } if (st.t >= D.max - 1e-6) st.t = 0; ensureShift(); st.playing = true; tick(); });
+  const replay = button("Replay", "btn small ghost", () => { st.t = 0; ensureShift(); st.playing = true; tick(); });
+  const reset = button("Reset", "btn small ghost", () => { st.playing = false; st.t = 0; paint(); });
+  const controls = make("div", "demo-controls"), sl = make("label", "demo-slider", `${D.unit} `); sl.append(slider); controls.append(play, replay, reset, sl);
+  if (key === "superposition") { const ampIn = el("input", ""); ampIn.type = "range"; ampIn.min = "0"; ampIn.max = "1.2"; ampIn.step = "0.05"; ampIn.value = "1"; ampIn.setAttribute("aria-label", "Size of wave B"); const lab = make("label", "demo-slider", "Size of wave B "); lab.append(ampIn); controls.append(lab); ampIn.addEventListener("input", () => { st.amp = Number(ampIn.value); paint(); }); }
+  slider.addEventListener("input", () => { st.playing = false; st.t = Number(slider.value); ensureShift(); paint(); });
+  function paint() {
+    svg.replaceChildren();
+    for (let k = -4; k <= 4; k++) { const x = (k * Math.PI) / 2; svgEl("line", { x1: X(x), y1: 12, x2: X(x), y2: H - 12, stroke: "#dcd9e8", "stroke-width": 1 }, svg); if (k) { const tx = svgEl("text", { x: X(x), y: H - 2, "text-anchor": "middle", "font-size": 13, fill: "#6b6880" }, svg); const n = Math.abs(k); tx.textContent = `${k < 0 ? "−" : ""}${n % 2 ? `${n === 1 ? "" : n}π/2` : `${n / 2 === 1 ? "" : n / 2}π`}`; } }
+    svgEl("line", { x1: X(x0), y1: Y(0), x2: X(x1), y2: Y(0), stroke: "#2b2a3a", "stroke-width": 1.6 }, svg); svgEl("line", { x1: X(0), y1: 8, x2: X(0), y2: H - 14, stroke: "#2b2a3a", "stroke-width": 1.6 }, svg);
+    for (const y of [1, -1]) { const ty = svgEl("text", { x: X(0) - 8, y: Y(y) + 5, "text-anchor": "end", "font-size": 13, fill: "#6b6880" }, svg); ty.textContent = y < 0 ? "−1" : "1"; }
+    const cs = D.curves(st.t, st.step, st.amp);
+    for (const c of cs) { let d = ""; for (let i = 0; i <= 360; i++) { const x = x0 + ((x1 - x0) * i) / 360; d += `${i ? "L" : "M"}${X(x).toFixed(1)} ${Y(c.f(x)).toFixed(1)}`; } const pth = svgEl("path", { d, fill: "none", stroke: c.c, "stroke-width": c.w, "stroke-linecap": "round", class: "demo-curve", "data-name": c.name }, svg); if (c.dash) pth.setAttribute("stroke-dasharray", c.dash); if (c.faint) pth.setAttribute("opacity", "0.3"); }
+    if (key === "phase_shift" && st.step >= 2) { // follow one crest: it starts above x = 0 and has moved right by t
+      const y = Y(1) - 9, xa = X(0), xb = X(st.t); svgEl("circle", { cx: xb, cy: Y(1), r: 5.5, fill: "#cf3434", class: "demo-crest" }, svg);
+      if (xb - xa > 14) svgEl("path", { d: `M${xa} ${y}L${xb} ${y}M${xb - 8} ${y - 5}L${xb} ${y}L${xb - 8} ${y + 5}`, fill: "none", stroke: "#cf3434", "stroke-width": 2.4, "stroke-linecap": "round", class: "demo-arrow" }, svg);
+    }
+    legend.replaceChildren(...cs.map((c) => { const sp = make("span", "", c.dash ? `- - ${c.name}` : `— ${c.name}`); sp.style.color = c.c; return sp; }));
+    const live2 = !(key === "phase_shift" && st.step < 2);
+    controls.hidden = !live2; slider.value = String(st.t);
+    read.textContent = !live2 ? "" : key === "superposition" ? `${D.read(st.t)}. Resultant amplitude ${Math.sqrt(1 + st.amp * st.amp + 2 * st.amp * Math.cos((st.t * Math.PI) / 180)).toFixed(2)} (wave A is 1, wave B is ${st.amp.toFixed(2)}).` : `${D.read(st.t)}. The dashed red curve has moved ${st.t < 1e-3 ? "nowhere yet" : "to the right"}.`;
+    final.textContent = key === "phase_shift" && (st.step >= 3 || st.t >= D.max - 1e-6) ? D.final : "";
+    play.textContent = st.playing ? "Pause" : "Play";
+    host.dataset.t = st.t.toFixed(4); host.dataset.step = String(st.step); host.dataset.playing = String(st.playing);
+  }
+  function tick() { cancelAnimationFrame(st.raf); let last = performance.now(); const run = (n) => { if (!st.playing) return; st.t = Math.min(D.max, st.t + (Math.max(0, n - last) / 1000) * (D.max / (key === "superposition" ? 9 : 4.5))); last = n; if (st.t >= D.max) st.playing = false; paint(); if (st.playing) st.raf = requestAnimationFrame(run); }; paint(); st.raf = requestAnimationFrame(run); }
+  host._stop = () => { st.playing = false; cancelAnimationFrame(st.raf); };
+  host._go = (i) => { st.step = i; st.playing = false; cancelAnimationFrame(st.raf); if (key === "phase_shift") { if (i < 2) st.t = 0; else if (i === 3) st.t = D.max; else if (!reducedMotion()) { st.t = 0; st.playing = true; tick(); return; } } paint(); };
+  host.append(top, svg, legend, read, final, controls);
+  paper.append(host);
+  host._go(stepIdx);
+  addChip(`Opened the demonstration: ${D.title}`, () => $("tutor-demo")?.scrollIntoView({ block: "nearest" }));
+  return { ok: true, shown: true, demo: key, step: D.steps[stepIdx], controls: "play, pause, replay, reset and a slider the student can drag", note: key === "phase_shift" ? 'Teach it in order: call show_demo with step "sine", then "cosine", then "shift" (the cosine curve slides right while you explain), then "identity". Say what is on screen at each step.' : "Ask the student to drag the phase slider to 0°, then 180°, and say what they see." };
+}
+
+// ----- keeping the chat clean, and keeping promises -----
+// What the tutor says is shown in the chat. Anything that looks like a drawing instruction read aloud is removed.
+function cleanSpeech(raw) {
+  let t = String(raw), leaked = false;
+  const cut = (re) => { const before = t; t = t.replace(re, " "); if (t !== before) leaked = true; };
+  cut(/```[\s\S]*?(```|$)/g);
+  cut(/\b(default_api|tool_code|print)\s*[.(][^\n]*/g);
+  cut(/\b(draw_[a-z_]+|write_math|new_page|pose_problem|show_demo|show_working|replace_diagram|check_board|create_practice_set|ask_practice_question)\b\s*(\([^)]*\)?)?/g);
+  cut(/\{[^{}]*"[a-z_0-9]+"\s*:[^{}]*\}/gi);
+  cut(/<\/?(svg|path|rect|circle|line|g|text|polyline|polygon)\b[^>]*>/gi);
+  cut(/\b[a-z_][a-z_0-9]*\s*=\s*"[^"]*"\s*[,.;]?/gi);
+  if (leaked) t = t.replace(/\b(x2?|y2?|w|h|r|cx|cy|width|height)\s*=\s*-?\d+(\.\d+)?\s*[,.;]?/gi, " ");
+  cut(/(\b[a-z_][a-z_0-9]*\s*=\s*-?\d+(\.\d+)?\s*[,;]?\s*){4,}/gi);
+  return { text: t.replace(/[ \t]{2,}/g, " ").replace(/\s+([,.;!?])/g, "$1").trimStart(), leaked };
+}
+const INTENTS = [
+  ["fix", /((diagram|drawing|graph|picture|board|figure)[^.?!]*(wrong|incorrect|not right|mistake|doesn'?t match|does not match|isn'?t right))|(that'?s|that is|it'?s) (wrong|incorrect|not right)|doesn'?t match the question/i],
+  ["missing", /(nothing|didn'?t|did not|hasn'?t|not)[^.?!]*(appear|show|shown|showed|drawn|there|display)|where is (it|the)|i (can'?t|cannot|don'?t) see/i],
+  ["practice", /\b(practice|practise|another|a|one more)\s+(question|problem)|quiz me|test me\b/i],
+  ["working", /show (me )?(the |your |all (the )?)?(work|working|steps|solution)|step[- ]by[- ]step|every step|how did you get/i],
+  ["simpler", /(make|draw) (it|that|the diagram) (simpler|easier|clearer|cleaner)|simplify the (diagram|drawing)/i],
+  ["diagram", /\b(draw|sketch|diagram|graph|plot|visual|illustrate|picture)\b|show me (a|the|how|what|why)/i],
+];
+const BOARD_TOOLS = /^(draw_|write|pose_problem|show_demo|replace_diagram|show_working|walk_through_question|ask_practice_question|check_understanding)/;
+const SATISFIES = {
+  practice: /^(pose_problem|ask_practice_question|create_practice_set|create_similar_question|check_understanding)$/, diagram: /^(draw_|show_demo|pose_problem|replace_diagram)/, fix: /^(replace_diagram|draw_|pose_problem|show_demo)/, missing: BOARD_TOOLS, simpler: /^(replace_diagram|draw_|show_demo)/, working: /^(show_working|write|write_math|pose_problem|walk_through_question)/,
+};
+const PROMISE = /\b(i'?ve (just )?(drawn|put|added|written|sketched|placed)|i (have|just) (drawn|put|added)|here'?s (a|an|the|your) (diagram|practice|question|graph|sketch|picture|example)|(it'?s|is|are) (now )?(up )?on the (white)?board|take a look at the (board|diagram|graph)|let me (draw|show|sketch|put|pull up)|i'?m (preparing|drawing|putting|creating|sketching|generating)|i'?ll (draw|put|sketch|create|prepare)|as you can see)\b/i;
+const HOW = {
+  practice: "Call pose_problem now with the question, its diagram where one helps, the answer and the steps.", diagram: "Call draw_diagram (or draw_graph, or show_demo) now with the exact values you have been talking about.", fix: "Call check_board to see what is really on the board and the problem it belongs to, find the mismatch, then call replace_diagram with corrected values.", missing: "Call check_board to see what is really on the board, then put the missing thing there with the right tool.", simpler: "Call replace_diagram with a simpler specification that keeps the same values.", working: "Call show_working for the current problem, or write the steps on the board with write and write_math.",
+};
+const blankTurn = (request = "", expect = null) => ({ request, expect, tools: [], nudges: 0, leaked: false });
+function noteRequest(text) {
+  if (/^\s*\[app:/.test(text)) return;
+  const hit = INTENTS.find(([, re]) => re.test(text));
+  state.turn = blankTurn(String(text).slice(0, 300), hit ? hit[0] : null);
+}
+function afterTurn(said, t) {
+  const turn = state.turn || (state.turn = blankTurn());
+  const acted = turn.tools.some((n) => BOARD_TOOLS.test(n)), met = turn.expect ? turn.tools.some((n) => SATISFIES[turn.expect].test(n)) : true;
+  const promised = !acted && PROMISE.test(said), leaked = turn.leaked;
+  turn.leaked = false;
+  if (met && !promised && !leaked) { turn.expect = null; turn.tools = []; return; }
+  if (turn.nudges >= 1) {
+    // It was told once already. Say so honestly instead of leaving the student waiting.
+    addNote(`${settings.name || "Atlas"} said it would put something on the board but didn't, so nothing was added. Ask again, or type exactly what you want to see.`, true);
+    state.turn = blankTurn(); return;
+  }
+  turn.nudges++; turn.tools = [];
+  const why = leaked ? "You read drawing instructions out loud instead of calling the tool, so nothing was drawn. Never say coordinates, shapes or parameter names." : !met ? `The student asked: "${safe(turn.request).slice(0, 200)}". You answered without doing it.` : "You said something is on the board, but you did not call any tool, so nothing is there.";
+  t.sendText(`[app: ${why} ${HOW[turn.expect || "diagram"]} Do it now, in this turn. Do not apologise and do not ask for confirmation.]`);
+}
+
 // ----- the tools the tutor calls -----
 function runTool(name, args) {
   args = args && typeof args === "object" ? args : {};
@@ -1366,12 +1754,39 @@ function runTool(name, args) {
       if (kind) return { ok: false, drawn: false, note: `Nothing was drawn. This is a ${kind.what}: call draw_diagram with kind "${kind.kind}" so the app can draw it exactly.${kind.kind === "vectors" ? " Give each vector's components; the app joins them tip to tail and writes them in square brackets." : ""}` };
       return { ok: true, id: board.diagram("sketch", args) };
     }
+    case "pose_problem": return poseProblem(args);
+    case "show_working": {
+      const p = currentProblem(args.problem_id);
+      if (!p) return { ok: false, shown: false, note: "There is no problem to show working for. Pose one with pose_problem first." };
+      if (p.card && !p.status && p.mode !== "worked_example") p.card.finish(null); else { p.card?.showWork(); writeWorking(p); }
+      return { ok: true, shown: true, problem_id: p.id, working: workingOf(p).map(([h, b]) => `${h}: ${b}`), note: "The working is on the board and in the chat. Walk through it with exactly these numbers." };
+    }
+    case "check_board": {
+      const p = currentProblem();
+      const figs = [...figures.values()].slice(-5).map((f) => ({ id: f.id, kind: f.kind, title: f.title, state: f.state, values_it_was_drawn_from: f.spec ? Object.fromEntries(Object.entries(f.spec).filter(([k]) => !k.startsWith("_") && k !== "title" && k !== "size")) : undefined, computed: f.computed, belongs_to_problem: f.problemId, error: f.error }));
+      return { ok: true, current_problem: p ? { id: p.id, state: p.state, question: p.question, given: p.given, answer_private: p.answer, diagram_id: p.figureId, diagram_kind: p.diagram?.kind, diagram_values: p.diagram?.spec, computed: p.computed, student_status: p.status || "not answered" } : null, figures: figs, pages: board.pageTitles(), demonstration_open: $("tutor-demo")?.dataset.demo || null, note: "This is what is really on the board. Compare each figure's values with the question. If they differ, call replace_diagram with the figure's id and corrected values; if a figure failed or is missing, draw it again. Say what was wrong in one sentence." };
+    }
+    case "replace_diagram": {
+      const id = String(args.id || currentProblem()?.figureId || board.lastFigure || ""), f = figures.get(id);
+      if (!f || !board.items[id]) return { ok: false, replaced: false, note: "There is no such figure on the board. Call check_board to see the ids, or draw a new diagram." };
+      if (args.spec_json != null) { const r = readSpec(args.spec_json); if (r.error) return { ok: false, replaced: false, problems: [r.error], note: "The old figure is still on the board, unchanged. Send spec_json as one valid JSON object." }; args = { ...r.spec, id, title: args.title || r.spec.title }; }
+      const built = window.diagrams.build(args.kind || f.kind, args);
+      if (!built.ok) return { ok: false, replaced: false, problems: built.errors, note: "The old figure is still on the board, unchanged. Correct the specification and call replace_diagram again." };
+      const p = f.problemId && problems.get(f.problemId);
+      if (p && built.kind === "vectors" && Array.isArray(args.vectors)) { const text = flat(p.question), miss = args.vectors.filter((v) => Array.isArray(v.components) && !text.includes(flat(`[${v.components.join(",")}]`)) && !text.includes(flat(`(${v.components.join(",")})`))); if (miss.length) return { ok: false, replaced: false, problems: miss.map((v) => `[${v.components.join(", ")}] is not in the question: "${p.question}"`), note: "The replacement still does not match the question. Use the question's own values." }; }
+      Object.assign(f, { kind: built.kind, spec: args, computed: built.facts, state: "drawing", error: undefined, title: args.title || f.title });
+      if (p) { p.diagram = { kind: built.kind, spec: args }; p.computed = built.facts; }
+      board.replace(id, "checked", { title: args.title, size: "large", _built: built });
+      return { ok: true, replaced: true, id, drawn: built.kind, computed: built.facts, note: "The corrected diagram is being drawn in place of the old one. Tell the student what was wrong and what changed, in one or two sentences." };
+    }
+    case "show_demo": return showDemo(args);
     case "draw_diagram": {
       // Checked before anything is drawn. A specification that fails is never shown; the tutor
       // gets the reason and must correct it or explain in words.
       const built = window.diagrams.build(args.kind, args);
       if (!built.ok) return { ok: false, drawn: false, problems: built.errors, note: built.unsupported ? "Nothing was drawn. Explain this in words; do not use draw_sketch to imitate it." : "Nothing was drawn. Correct the specification and call draw_diagram again, or explain in words. Do not use draw_sketch to draw it anyway." };
-      return { ok: true, id: board.diagram("checked", { title: args.title, size: args.size || "large", _built: built }), drawn: built.kind, computed: built.facts, shown_as: built.caption, note: "Use these computed values when you talk about the diagram; they are what is on the board." };
+      const id = trackFigure(board.diagram("checked", { title: args.title, size: args.size || "large", _built: built }), { tool: "draw_diagram", kind: built.kind, title: args.title || "", spec: args, computed: built.facts });
+      return { ok: true, id, state: "validated; it draws step by step as you speak", drawn: built.kind, computed: built.facts, shown_as: built.caption, note: "Explain it part by part, in the order it appears. Use these computed values when you talk about the diagram; they are what is on the board. You will be told if drawing fails." };
     }
     case "highlight": board.highlight(args); return { ok: true };
     case "check_understanding": renderCheck(args); return { ok: true, shown: true, note: "Wait for the student to answer before moving on." };
@@ -1432,9 +1847,14 @@ function wire(t) {
   t.addEventListener("tutor-text", (e) => {
     endStudentMsg();
     hideThinking();
-    if (!state.tutorMsg) state.tutorMsg = addMsg("tutor");
-    state.tutorMsg.body.textContent += e.detail;
-    remember(e.detail);
+    if (!state.tutorMsg) { state.tutorMsg = addMsg("tutor"); state.tutorMsg.raw = ""; }
+    state.tutorMsg.raw += e.detail;
+    const spoken = cleanSpeech(state.tutorMsg.raw);
+    if (spoken.leaked) (state.turn || (state.turn = blankTurn())).leaked = true;
+    state.tutorMsg.body.textContent = spoken.text;
+    state.tutorMsg.el.hidden = !spoken.text.trim();
+    remember(cleanSpeech(e.detail).text);
+    heardSentences(e.detail);
     state.awaiting = false;
     scrollChat();
   });
@@ -1442,17 +1862,25 @@ function wire(t) {
     endStudentMsg();
     hideThinking();
     state.awaiting = false;
-    voice.play(e.detail);
+    // If sound fails, the lesson carries on in writing.
+    try { voice.play(e.detail); } catch (err) { if (!state.voiceFailed) { state.voiceFailed = true; console.error("[voice]", err); addNote("The voice isn't working on this device right now. The lesson carries on in writing here.", true); } }
   });
   t.addEventListener("interrupted", () => {
     voice.stop();
+    for (const tm of pace.timers) clearTimeout(tm);
+    pace.timers.clear();
+    board.skip(); // what was being drawn is finished at once, so nothing from the old explanation keeps animating
     learner.stats.interruptions++;
     if (state.tutorMsg) state.tutorMsg.body.textContent += " …";
     endTutorMsg();
   });
   t.addEventListener("turn-complete", () => {
+    endStudentMsg();
     const said = endTutorMsg();
     hideThinking();
+    // When the voice has finished, whatever is still waiting to be drawn is drawn.
+    const tm = setTimeout(() => { pace.timers.delete(tm); releaseStep(true); }, audioLeadMs() + 250); pace.timers.add(tm);
+    afterTurn(said, t);
     state.reconnects = 0; // a finished turn proves the connection is healthy
     state.session.turns++;
     saveLearner();
@@ -1467,13 +1895,15 @@ function wire(t) {
     }
   });
   t.addEventListener("tool-calls", (e) => {
+    endStudentMsg(); // the tutor has started acting, so the student's request is complete: note it before counting what the tutor does
     const responses = e.detail.map((fc) => {
       let response;
-      try { response = runTool(fc.name, fc.args); } catch (err) { response = { ok: false, error: String(err?.message || err) }; }
+      (state.turn || (state.turn = blankTurn())).tools.push(fc.name);
+      try { response = runTool(fc.name, fc.args); } catch (err) { console.error("[tool]", fc.name, err); response = { ok: false, error: String(err?.message || err), note: "That tool failed inside the app. Nothing was changed on the board. Carry on in words or try once more." }; }
       if (fc.name === "write" && fc.args?.text) remember(`\n[board] ${fc.args.text}\n`);
       if (fc.name === "write_math" && fc.args?.latex) remember(`\n[board] \\(${fc.args.latex}\\)\n`);
       if (fc.name === "walk_through_question" && response.id) addChip(`Question ${response.number} is on the board`, response.id);
-      if (fc.name.startsWith("draw_") && response.id) addChip(`Drew ${fc.args?.title ? `“${plainMath(fc.args.title)}”` : fc.name.replace("draw_", "a ").replace(/_/g, " ")}`, response.id);
+      if (fc.name.startsWith("draw_") && response.id && !figures.has(response.id)) trackFigure(response.id, { tool: fc.name, kind: fc.name.replace("draw_", ""), title: fc.args?.title || "" });
       if (fc.name === "new_page" && response.id) addChip(`New page: ${plainMath(fc.args?.title || "")}`, response.id);
       return { id: fc.id, name: fc.name, response };
     });
@@ -1649,8 +2079,10 @@ $("tutor-composer").addEventListener("submit", async (e) => {
   endTutorMsg();
   endStudentMsg();
   addMsg("student", text, "typed");
+  noteRequest(text);
   learner.stats.typed++;
   voice.stop();
+  board.skip();
   live.sendText(withMaterial(text));
   state.awaiting = true;
   showThinking();
@@ -1702,6 +2134,9 @@ $("tutor-start").addEventListener("click", () => {
 $("tutor-mic").addEventListener("click", () => { if (state.connected) setMic(!mic.active); });
 $("tutor-prev").addEventListener("click", () => board.show(board.viewing - 1));
 $("tutor-next").addEventListener("click", () => board.show(board.viewing + 1));
+$("tutor-pause").addEventListener("click", () => setPaused(!pace.paused));
+$("tutor-skip").addEventListener("click", () => { setPaused(false); board.skip(); });
+$("tutor-replay").addEventListener("click", () => { setPaused(false); if (!board.replayLast()) addNote("There is no diagram to draw again yet."); });
 $("tutor-new-board").addEventListener("click", () => {
   if (board.isEmpty()) return;
   board.reset(tallBoard());
@@ -2447,6 +2882,9 @@ window.tutor = {
   get learner() { return learner; },
   get store() { return store; },
   tool: (name, args) => runTool(name, args),
+  figures, problems, cleanSpeech, pace,
+  // For tests: a stand-in for the live connection, so the handling of speech, tool calls and turns can be driven.
+  _sim() { const t = new EventTarget(); t.sent = []; t.responses = []; t.sendText = (x) => t.sent.push(x); t.sendToolResponses = (r) => t.responses.push(...r); t.close = () => {}; t.emit = (type, detail) => t.dispatchEvent(new CustomEvent(type, { detail })); wire(t); live = t; state.connected = true; return t; },
   start: startSession, end: endSession,
   _setStore: (s) => { store = { ...blankPractice(), ...s }; practice.save(); practice.render(); },
 };

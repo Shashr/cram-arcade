@@ -4089,3 +4089,43 @@ body.tutor-full { overflow: hidden; }
 .roster-lock { position: absolute; inset: 0; display: grid; place-items: center; }
 .roster-lock svg { width: 34px; height: 34px; fill: none; stroke: #ffffff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5)); }
 @media (hover: hover) and (pointer: fine) { .roster-card.is-locked:hover { transform: none; border-color: var(--edge); } .roster-card.is-locked:hover .roster-art .boss-sprite { filter: brightness(0) opacity(0.55); } }
+
+/* ----- Atlas 2.0: a problem in the chat, with its working; a live demonstration on the board ----- */
+.t-problem .pq-card { display: grid; gap: 10px; padding: 14px; border-radius: var(--r-sm); background: var(--panel-2); border-left: 4px solid var(--learn); }
+.t-problem.retired .pq-card { opacity: 0.55; border-left-color: var(--muted); }
+.t-problem.retired .pq-card::after { content: "Replaced by a newer problem"; font-size: 0.8rem; color: var(--muted); }
+.pq-topic { margin: 0; font-size: 0.8rem; font-weight: 800; color: var(--learn); }
+.pq-prompt { margin: 0; line-height: 1.55; overflow-wrap: anywhere; }
+.pq-answer { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.pq-answer input { flex: 1 1 9rem; min-width: 0; padding: 9px 12px; border-radius: 10px; border: 1.5px solid var(--line, #3a3764); background: var(--panel); color: inherit; font: inherit; font-size: 16px; }
+.pq-answer input:focus-visible { outline: 2px solid var(--learn); outline-offset: 1px; }
+.pq-feedback { margin: 0; padding: 8px 10px; border-radius: 8px; font-size: 0.92rem; line-height: 1.5; }
+.pq-feedback.good { background: var(--good-bg); }
+.pq-feedback.bad { background: var(--bad-bg); }
+.pq-working { display: grid; gap: 6px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, currentColor 14%, transparent); font-size: 0.93rem; line-height: 1.55; }
+.pq-working p { margin: 0; overflow-wrap: anywhere; }
+.pq-working strong { color: var(--learn); font-weight: 800; }
+.pq-working .pq-final { padding: 6px 10px; border-radius: 8px; background: var(--good-bg); }
+.pq-working .pq-final strong { color: inherit; }
+
+.tutor-demo { position: absolute; inset: 0; z-index: 3; display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto auto auto; gap: 6px; padding: 14px 18px 16px; background: #fbfaf5; color: #2b2a3a; border-radius: inherit; overflow: auto; font-family: "Patrick Hand", "Comic Sans MS", cursive; }
+.demo-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.demo-title { margin: 0; font-size: clamp(1.25rem, 2.4vw, 1.8rem); font-weight: 700; line-height: 1.15; }
+.tutor-demo .btn.ghost { color: #2b2a3a; border-color: #b9b6cc; background: transparent; }
+.demo-plot { width: 100%; height: 100%; min-height: 200px; max-height: 52vh; }
+.demo-legend { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 1.1rem; font-weight: 700; }
+.demo-read { margin: 0; min-height: 1.4em; font-size: 1.1rem; }
+.demo-final { margin: 0; font-size: 1.1rem; color: #1c6b2f; font-weight: 700; }
+.demo-final:empty { display: none; }
+.demo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-family: var(--font-body, system-ui, sans-serif); }
+.demo-controls[hidden] { display: none; }
+.demo-slider { display: flex; align-items: center; gap: 8px; flex: 1 1 14rem; font-size: 0.9rem; color: #4a4860; }
+.demo-slider input { flex: 1; min-width: 6rem; accent-color: #cf3434; touch-action: pan-y; }
+#tutor-pause[aria-pressed="true"] { background: var(--learn); color: #10102a; }
+/* On a phone the board is too short to hold a demonstration and its controls, so it opens as a full sheet. */
+@media (max-width: 640px) {
+  .tutor-demo { position: fixed; inset: 0; z-index: 80; border-radius: 0; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)); grid-template-rows: none; grid-auto-rows: auto; align-content: start; gap: 10px; overscroll-behavior: contain; }
+  .demo-plot { height: auto; min-height: 0; max-height: none; aspect-ratio: 720 / 300; }
+  .demo-controls .btn { min-height: 44px; }
+  .tutor { height: max(620px, calc(100dvh - 170px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
+}

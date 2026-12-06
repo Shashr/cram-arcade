@@ -1763,3 +1763,157 @@ function skeletal(spec) {
 }
 for (const [name, subject, fn] of [["histogram", "mathematics", histogram], ["scatter_plot", "mathematics", scatter], ["circle_theorem", "mathematics", circleTheorem], ["diffraction_grating", "physics", grating], ["thin_film", "physics", thinFilm], ["skeletal", "chemistry", skeletal]]) diagrams._add(name, subject, fn);
 })();
+
+/* ======================================================================================
+   ATLAS 2.0
+   Function graphs with labelled curves, wave superposition in three panels, single-slit
+   diffraction, and concept maps whose structure is checked for topics with no exact drawing.
+   ====================================================================================== */
+(() => {
+const { pen, finish, fail, need, num, has, fmt, list, word, rad } = diagrams._kit;
+const minus = (v, d = 2) => fmt(v, d).replace("-", "−");
+const nice = (range, most) => { for (let e = -6; e < 9; e++) for (const m of [1, 2, 5]) if (range / (m * 10 ** e) <= most) return m * 10 ** e; return range; };
+// 1.5708 → "π/2"; used for axis marks and answers so they read the way a student writes them
+const piStr = (v) => { const q = v / Math.PI; for (const d of [1, 2, 3, 4, 6]) { const n = Math.round(q * d); if (Math.abs(q * d - n) < 1e-6) { if (n === 0) return "0"; const a = Math.abs(n), s = n < 0 ? "−" : ""; return `${s}${a === 1 ? "" : a}π${d === 1 ? "" : `/${d}`}`; } } return minus(v, 2); };
+const rrect = (x, y, w, h, r) => { const pts = []; for (const [cx, cy, a0] of [[x + w - r, y + r, 0], [x + r, y + r, 90], [x + r, y + h - r, 180], [x + w - r, y + h - r, 270]]) for (let a = a0; a <= a0 + 90; a += 15) pts.push([cx + r * Math.cos((a * Math.PI) / 180), cy - r * Math.sin((a * Math.PI) / 180)]); return pts; };
+
+function functionGraph(spec) {
+  const art = globalThis.tutorArt;
+  need(art?.compile, "The graphing engine isn't loaded. Explain in words.");
+  const fns = list(spec.functions).map((f) => (typeof f === "string" ? { expression: f } : f)).filter((f) => f?.expression);
+  need(fns.length >= 1 && fns.length <= 3, 'Give 1 to 3 functions, each with an expression in x such as "sin(x)" or "x^2 - 4".');
+  const trig = fns.some((f) => /sin|cos|tan/.test(f.expression)), usePi = has(spec.pi_axis) ? spec.pi_axis === true || spec.pi_axis === "true" : trig;
+  const x0 = has(spec.x_min) ? num(spec.x_min) : usePi ? -2 * Math.PI : -8, x1 = has(spec.x_max) ? num(spec.x_max) : usePi ? 2 * Math.PI : 8;
+  need(x1 > x0, "x_max must be greater than x_min.");
+  const N = 480, cols = ["blue", "red", "green"], compiled = fns.map((f, i) => { let fn; try { fn = art.compile(String(f.expression)); } catch (e) { fail(`"${f.expression}" could not be read as a function of x: ${String(e?.message || e).slice(0, 90)}`); } need(typeof fn === "function", `"${f.expression}" could not be read as a function of x.`); return { fn, expr: String(f.expression), label: String(f.label || `y = ${String(f.expression)}`).slice(0, 34), c: cols[i] }; });
+  const xs = Array.from({ length: N + 1 }, (_, i) => x0 + ((x1 - x0) * i) / N);
+  for (const c of compiled) { c.ys = xs.map((x) => { const y = c.fn(x); return Number.isFinite(y) ? y : NaN; }); need(c.ys.some(Number.isFinite), `"${c.expr}" has no values between x = ${fmt(x0)} and ${fmt(x1)}.`); }
+  const all = compiled.flatMap((c) => c.ys.filter(Number.isFinite)).sort((a, b) => a - b);
+  let y0 = has(spec.y_min) ? num(spec.y_min) : Math.max(all[0], all[Math.floor(all.length * 0.03)] - 1, -12), y1 = has(spec.y_max) ? num(spec.y_max) : Math.min(all[all.length - 1], all[Math.ceil(all.length * 0.97) - 1] + 1, 12);
+  if (!(y1 > y0)) { y0 -= 1; y1 += 1; }
+  const padY = (y1 - y0) * 0.08; if (!has(spec.y_min)) y0 = Math.min(y0 - padY, 0); if (!has(spec.y_max)) y1 = Math.max(y1 + padY, 0);
+  const W = 560, H = 320, X = (x) => ((x - x0) / (x1 - x0)) * W, Y = (y) => -((y - y0) / (y1 - y0)) * H, p = pen();
+  const sy = nice(y1 - y0, 7), sx = usePi ? [Math.PI / 6, Math.PI / 4, Math.PI / 2, Math.PI, 2 * Math.PI].find((s) => (x1 - x0) / s <= 9) || 2 * Math.PI : nice(x1 - x0, 9);
+  const ax = x0 <= 0 && x1 >= 0 ? X(0) : 0, ay = y0 <= 0 && y1 >= 0 ? Y(0) : 0;
+  for (let k = Math.ceil(x0 / sx - 1e-9); k * sx <= x1 + 1e-9; k++) { const v = k * sx; p.line([[X(v), 0], [X(v), -H]], { w: 1, c: "#dcd9e8", bg: true }); p.text(X(v), 24, usePi ? piStr(v) : minus(v, 6), { anchor: "middle", size: 15, c: "#6b6880", free: true, quiet: true }); }
+  for (let k = Math.ceil(y0 / sy - 1e-9); k * sy <= y1 + 1e-9; k++) { const v = k * sy; p.line([[0, Y(v)], [W, Y(v)]], { w: 1, c: "#dcd9e8", bg: true }); p.text(-10, Y(v) + 5, minus(v, 6), { anchor: "end", size: 15, c: "#6b6880", free: true, quiet: true }); }
+  p.line([[0, 0], [W, 0], [W, -H], [0, -H]], { close: true, w: 1.2, c: "#9a98ab", bg: true });
+  p.arrow(0, ay, W + 16, ay, { w: 2, head: 10 }); p.arrow(ax, 0, ax, -H - 16, { w: 2, head: 10 }); p.text(W + 22, ay + 6, "x", { size: 18, free: true, quiet: true }); p.text(ax + 8, -H - 14, "y", { size: 18, free: true, quiet: true });
+  const facts = [];
+  compiled.forEach((c, i) => {
+    const twin = compiled.slice(0, i).find((o) => c.ys.every((y, k) => (!Number.isFinite(y) && !Number.isFinite(o.ys[k])) || Math.abs(y - o.ys[k]) < 1e-6 * Math.max(1, Math.abs(y))));
+    const jump = (y1 - y0) * 0.75; let run = [];
+    const flush = () => { if (run.length > 1) p.line(run, { w: twin ? 3 : 3.5, c: c.c, dash: twin ? "12 9" : undefined }); run = []; };
+    xs.forEach((x, k) => { const y = c.ys[k]; if (!Number.isFinite(y) || y < y0 - 1e-9 || y > y1 + 1e-9 || (k && Number.isFinite(c.ys[k - 1]) && Math.abs(y - c.ys[k - 1]) > jump)) { flush(); if (Number.isFinite(y) && y >= y0 && y <= y1) run.push([X(x), Y(y)]); return; } run.push([X(x), Y(y)]); });
+    flush();
+    // the label sits beside a high point of its own curve, a different one for each curve
+    const inView = xs.map((x, k) => [x, c.ys[k]]).filter(([, y]) => Number.isFinite(y) && y >= y0 && y <= y1), from = Math.floor(inView.length * (0.12 + i * 0.3)), slice = inView.slice(from, from + Math.floor(inView.length * 0.25)), spot = (slice.length ? slice : inView).reduce((m, q) => (q[1] > m[1] ? q : m));
+    p.text(X(spot[0]), Y(spot[1]) - 12, `${c.label}${twin ? " (same curve)" : ""}`, { anchor: "middle", size: 19, c: c.c, bold: true, of: [X(spot[0]), Y(spot[1])], group: "curve" });
+    const zeros = []; for (let k = 1; k < xs.length && zeros.length < 60; k++) { const a = c.ys[k - 1], b = c.ys[k]; if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(b - a) > jump) continue; if (Math.abs(a) < 1e-12) zeros.push(xs[k - 1]); else if (a * b < 0) { let lo = xs[k - 1], hi = xs[k]; for (let t = 0; t < 50; t++) { const m = (lo + hi) / 2; if (c.fn(lo) * c.fn(m) <= 0) hi = m; else lo = m; } zeros.push((lo + hi) / 2); } }
+    if (Math.abs(c.ys[N]) < 1e-9) zeros.push(x1);
+    const uniq = zeros.filter((z, k) => k === 0 || Math.abs(z - zeros[k - 1]) > (x1 - x0) / 200).slice(0, 14);
+    const fin = c.ys.filter(Number.isFinite), show = (v) => (usePi ? piStr(v) : Number(fmt(v, 3))), hi = Math.max(...fin), lo = Math.min(...fin), breaks = c.ys.some((y, k) => k && Number.isFinite(y) && Number.isFinite(c.ys[k - 1]) && Math.abs(y - c.ys[k - 1]) > jump);
+    facts.push({ function: c.label, ...(x0 <= 0 && x1 >= 0 && Number.isFinite(c.fn(0)) ? { y_intercept: Number(fmt(c.fn(0), 4)) } : {}), x_intercepts: uniq.map(show), highest_in_view: hi > y1 ? "rises beyond the top of the window" : Number(fmt(hi, 4)), lowest_in_view: lo < y0 ? "falls beyond the bottom of the window" : Number(fmt(lo, 4)), ...(breaks ? { breaks: "the curve has breaks (vertical asymptotes) where the function is undefined" } : {}), ...(twin ? { identical_to: twin.label } : {}) });
+  });
+  return finish(p, { scale: "scale", note: `Each curve is plotted from its formula, point by point.${compiled.some((c, i) => facts[i].identical_to) ? " A dashed curve lies exactly on top of another: they are the same function." : ""}`, facts: { window: { x: [usePi ? piStr(x0) : x0, usePi ? piStr(x1) : x1], y: [Number(fmt(y0, 3)), Number(fmt(y1, 3))] }, curves: facts } });
+}
+
+function superposition(spec) {
+  const A = has(spec.amplitude_a) ? num(spec.amplitude_a) : 1, B = has(spec.amplitude_b) ? num(spec.amplitude_b) : A, phi = has(spec.phase_difference_deg) ? num(spec.phase_difference_deg) : word(spec.interference) === "destructive" ? 180 : 0;
+  need(A > 0 && B > 0, "Both amplitudes must be more than 0."); need(Number.isFinite(phi) && Math.abs(phi) <= 360, "phase_difference_deg must be between −360 and 360 (0 is in step, 180 is exactly out of step).");
+  const u = spec.unit ? ` ${spec.unit}` : "", R = Math.sqrt(A * A + B * B + 2 * A * B * Math.cos(rad(phi))), big = Math.max(A + B, 1e-9), W = 520, cycles = 2.5, k = 62 / big, p = pen();
+  const fA = (t) => A * Math.sin(t), fB = (t) => B * Math.sin(t + rad(phi)), fR = (t) => fA(t) + fB(t);
+  const rows = [["Wave A", fA, "blue", A], ["Wave B", fB, "red", B], ["Resultant = A + B", fR, "purple", R]], gap = 168;
+  rows.forEach(([name, f, c, amp], i) => {
+    const y = i * gap;
+    p.line([[0, y], [W, y]], { w: 1.5, c: "#6b6880", dash: "6 6" });
+    const flat = amp < 1e-9 * big;
+    p.line(Array.from({ length: 201 }, (_, j) => { const t = (j / 200) * cycles * 2 * Math.PI; return [(j / 200) * W, y - f(t) * k]; }), { w: i === 2 ? 4.5 : 3.5, c });
+    p.text(0, y - 66, `${name}: ${flat ? "amplitude 0, a flat line" : `amplitude ${fmt(amp, 3)}${u}`}`, { size: 20, bold: true, c, free: true });
+    if (i === 0) p.text(W, y - 66, "dashed line = equilibrium", { anchor: "end", size: 14, c: "#6b6880", free: true });
+  });
+  // guide lines through wave A's crest and trough, right down the three panels, so the eye can compare
+  for (const [t, what] of [[Math.PI / 2, "crest of A"], [(3 * Math.PI) / 2, "trough of A"]]) { const x = (t / (cycles * 2 * Math.PI)) * W; p.line([[x, -58], [x, 2 * gap + 70]], { w: 1.2, c: "#9a98ab", dash: "3 5", bg: true }); p.text(x, 2 * gap + 88, what, { anchor: "middle", size: 15, c: "#6b6880", free: true }); }
+  const d = ((phi % 360) + 360) % 360, kind = Math.abs(d) < 1e-6 ? "constructive (fully in step)" : Math.abs(d - 180) < 1e-6 ? (Math.abs(A - B) < 1e-9 * big ? "destructive (complete cancellation)" : "destructive (partial: the amplitudes are not equal, so some wave is left)") : R > Math.max(A, B) ? "partly constructive" : "partly destructive";
+  return finish(p, { scale: "scale", note: `At every point the resultant is the sum of the two displacements. ${Math.abs(d) < 1e-6 ? "Crest meets crest and trough meets trough." : Math.abs(d - 180) < 1e-6 ? "Crest meets trough, so the displacements are opposite." : `Wave B is ${fmt(d, 1)}° out of step with wave A.`} All three panels share the same horizontal and vertical scale.`, facts: { amplitude_a: A, amplitude_b: B, phase_difference_deg: phi, resultant_amplitude: Number(fmt(R, 4)), interference: kind, rule: "y = y₁ + y₂ at every point (superposition)" } });
+}
+
+function diffraction(spec) {
+  const lam = has(spec.wavelength_nm) ? num(spec.wavelength_nm) : null, a = has(spec.slit_width_um) ? num(spec.slit_width_um) : null;
+  need(lam === null || (lam >= 100 && lam <= 2000), "wavelength_nm should be between 100 and 2000."); need(a === null || a > 0, "slit_width_um must be more than 0.");
+  const size = word(spec.wavelength) || "medium", s = { short: 22, medium: 30, long: 40 }[size];
+  need(s, 'wavelength must be "short", "medium" or "long" (how far apart the wavefronts are drawn).');
+  const p = pen(), H = 190, bx = 0, slit = 9;
+  for (let x = -s; x >= -s * 6 - 1; x -= s) p.line([[x, -H + 20], [x, H - 20]], { w: 3, c: "blue" });
+  p.line([[bx, -H], [bx, -slit]], { w: 9 }); p.line([[bx, slit], [bx, H]], { w: 9 });
+  const rings = Math.floor(250 / s);
+  for (let i = 1; i <= rings; i++) { const r = i * s; if (r <= slit + 2) continue; const lim = Math.min(88, (Math.asin(Math.min(1, (H - 6) / r)) * 180) / Math.PI); p.arc(bx, 0, r, -lim, lim, { w: 3, c: "blue" }); }
+  p.arrow(-s * 6 - 40, 0, -s * 6 - 6, 0, { w: 3, c: "orange" }); for (const t of [-38, 0, 38]) { const [x1, y1] = p.P(bx, 0, rings * s + 8, t), [x2, y2] = p.P(bx, 0, rings * s + 44, t); p.arrow(x1, y1, x2, y2, { w: 3, c: "orange" }); }
+  p.text(-s * 3.5, -H - 6, "straight wavefronts arrive", { anchor: "middle", size: 17, free: true }); p.text(150, -H - 6, "curved wavefronts spread out", { anchor: "middle", size: 17, free: true });
+  p.text(bx, H + 26, "barrier with one narrow slit", { anchor: "middle", size: 17, free: true });
+  p.arrow(-s * 2, H - 4, -s, H - 4, { w: 1.6, c: "#6b6880", both: true, head: 7 }); p.text(-s * 2 - 10, H + 2, "one wavelength, λ", { anchor: "end", size: 16, c: "#6b6880" });
+  const facts = { wavefront_spacing: "one wavelength, the same before and after the slit", after_the_slit: "semicircular wavefronts centred on the slit (it acts like a point source when it is about a wavelength wide or less)", more_spreading_when: "the slit is narrower or the wavelength is longer", wavelength_and_frequency: "unchanged by the slit" };
+  if (lam !== null && a !== null) { const ratio = (lam * 1e-9) / (a * 1e-6); facts.first_dark_angle_deg = ratio <= 1 ? Number(fmt((Math.asin(ratio) * 180) / Math.PI, 2)) : "none: the slit is narrower than a wavelength, so the wave spreads through the whole half-plane"; facts.formula = "a sin θ = λ for the first dark band"; }
+  return finish(p, { scale: "schematic", note: "Blue lines are wavefronts (lines of crests), not rays; orange arrows show the direction of travel. The spacing between wavefronts is one wavelength on both sides.", facts });
+}
+
+function conceptMap(spec) {
+  const layout = word(spec.layout) || "sequence", p = pen();
+  if (layout === "comparison") {
+    const colsIn = list(spec.columns).map((c) => ({ title: String(c?.title || "").trim().slice(0, 26), points: list(c?.points).map((s) => String(s).trim()).filter(Boolean) }));
+    need(colsIn.length >= 2 && colsIn.length <= 3 && colsIn.every((c) => c.title && c.points.length >= 1 && c.points.length <= 6), "A comparison needs 2 or 3 columns, each with a title and 1 to 6 short points.");
+    need(colsIn.every((c) => c.points.every((s) => s.length <= 46)), "Keep each point to 46 characters or fewer.");
+    const cw = 250, fills = ["#c9d8f0", "#f6c9c9", "#cfe9c0"], rows = Math.max(...colsIn.map((c) => c.points.length));
+    colsIn.forEach((c, i) => { const x = i * (cw + 20); p.line(rrect(x, 0, cw, 48, 10), { close: true, fill: fills[i], op: 1, w: 2.5 }); p.text(x + cw / 2, 31, c.title, { anchor: "middle", bold: true, size: 20, free: true }); p.line(rrect(x, 56, cw, rows * 58 + 12, 10), { close: true, w: 1.6, c: "#9a98ab" }); c.points.forEach((s, k) => { const words = s.split(" "), lines = [""]; for (const w of words) { if ((lines[lines.length - 1] + " " + w).trim().length <= 24) lines[lines.length - 1] = (lines[lines.length - 1] + " " + w).trim(); else lines.push(w); } lines.slice(0, 2).forEach((t, n) => p.text(x + 14, 90 + k * 58 + n * 21 - (lines.length > 1 ? 8 : 0), `${n === 0 ? "• " : "  "}${t}`, { size: 17, free: true })); }); });
+    return finish(p, { scale: "model", note: "A side-by-side comparison. The app has checked its layout, not its facts.", facts: { layout, columns: colsIn.map((c) => ({ title: c.title, points: c.points })) } });
+  }
+  const nodes = list(spec.nodes).map((n, i) => ({ id: String(n?.id || `n${i + 1}`), label: String(n?.label || "").trim(), note: String(n?.note || "").trim() }));
+  need(nodes.length >= 2 && nodes.length <= 9, "Give between 2 and 9 nodes, each with an id and a short label."); need(nodes.every((n) => n.label && n.label.length <= 26), "Every node needs a label of 26 characters or fewer."); need(nodes.every((n) => n.note.length <= 44), "Keep each node's note to 44 characters or fewer.");
+  need(new Set(nodes.map((n) => n.id)).size === nodes.length, "Two nodes have the same id."); need(new Set(nodes.map((n) => n.label.toLowerCase())).size === nodes.length, "Two nodes have the same label.");
+  const byId = Object.fromEntries(nodes.map((n, i) => [n.id, { ...n, i }])), links = list(spec.links).map((l) => ({ from: String(l?.from), to: String(l?.to), label: String(l?.label || "").trim().slice(0, 24) }));
+  links.forEach((l) => { need(byId[l.from] && byId[l.to], `A link goes ${byId[l.from] ? "to" : "from"} "${byId[l.from] ? l.to : l.from}", which is not one of the nodes.`); });
+  need(new Set(links.map((l) => `${l.from}>${l.to}`)).size === links.length, "The same link is given twice.");
+  need(["sequence", "cycle", "hierarchy"].includes(layout), 'layout must be "sequence" (steps in order, with optional loops back), "cycle", "hierarchy" or "comparison".');
+  // a node's note is written inside its box, under the name, so no arrow can ever cross it
+  const noted = nodes.some((n) => n.note), bw = Math.max(150, ...nodes.map((n) => Math.max(n.label.length * 11, n.note.length * 7.4) + 30)), bh = noted ? 66 : 50, box = (x, y, n, fill) => { p.line(rrect(x - bw / 2, y - bh / 2, bw, bh, 10), { close: true, fill, op: 0.95, w: 2.5 }); p.text(x, y + (n.note ? -3 : 7), n.label, { anchor: "middle", bold: true, size: 19, free: true }); if (n.note) p.text(x, y + 19, n.note, { anchor: "middle", size: 14, c: "#4a4860", free: true }); };
+  if (layout === "sequence") {
+    links.forEach((l) => need(l.from !== l.to || true, ""));
+    const linked = new Set(links.flatMap((l) => [l.from, l.to])); need(!links.length || nodes.every((n) => linked.has(n.id)), `"${nodes.find((n) => !linked.has(n.id))?.label}" is not linked to anything. Link every node or leave links out to join them in order.`);
+    const all = links.length ? links : nodes.slice(1).map((n, i) => ({ from: nodes[i].id, to: n.id, label: "" })), per = nodes.length > 5 ? Math.ceil(nodes.length / 2) : nodes.length, gx = bw + 86, gy = 190;
+    const pos = nodes.map((n, i) => { const r = Math.floor(i / per), c = i % per; return [(r % 2 ? per - 1 - c : c) * gx, r * gy]; });
+    let above = 0, below = 0;
+    for (const l of all) {
+      const a = pos[byId[l.from].i], b = pos[byId[l.to].i], step = byId[l.to].i - byId[l.from].i;
+      if (l.from === l.to) { const y = a[1] - bh / 2; p.line([[a[0] - 26, y], [a[0] - 34, y - 34], [a[0] + 34, y - 34], [a[0] + 26, y - 5]], { w: 2.5, c: "#6a3fb0", arrowEnd: true }); if (l.label) p.text(a[0], y - 42, l.label, { anchor: "middle", size: 15, c: "#6a3fb0", bold: true }); continue; }
+      if (step === 1 && a[1] === b[1]) { const d = Math.sign(b[0] - a[0]); p.arrow(a[0] + d * (bw / 2 + 4), a[1], b[0] - d * (bw / 2 + 5), b[1], { w: 3, c: "#d9781f" }); if (l.label) p.text((a[0] + b[0]) / 2, a[1] - 10, l.label, { anchor: "middle", size: 15, c: "#a8590f", bold: true }); continue; }
+      if (step === 1) { p.arrow(a[0], a[1] + bh / 2 + 4, b[0], b[1] - bh / 2 - 5, { w: 3, c: "#d9781f" }); if (l.label) p.text(a[0] + 12, (a[1] + b[1]) / 2 + 5, l.label, { size: 15, c: "#a8590f", bold: true }); continue; }
+      // a loop back, or a jump ahead: an arc under (back) or over (ahead) the row, each on its own level
+      const back = step < 0, lvl = back ? ++below : ++above, off = (bh / 2 + 34 + lvl * 26) * (back ? 1 : -1), y0 = a[1] + (back ? bh / 2 : -bh / 2), y1 = b[1] + (back ? bh / 2 : -bh / 2), ym = (back ? Math.max(a[1], b[1]) : Math.min(a[1], b[1])) + off, xa = a[0] + (back ? -18 : 18), xb = b[0] + (back ? 18 : -18);
+      p.line([[xa, y0 + (back ? 3 : -3)], [xa, ym], [xb, ym], [xb, y1 + (back ? 6 : -6)]], { w: 2.5, c: "#6a3fb0", dash: back ? "8 6" : undefined, arrowEnd: true }); if (l.label) p.text((xa + xb) / 2, ym + (back ? 20 : -8), l.label, { anchor: "middle", size: 15, c: "#6a3fb0", bold: true });
+    }
+    nodes.forEach((n, i) => box(pos[i][0], pos[i][1], n, "#fde3cf"));
+    return finish(p, { scale: "model", note: "Solid arrows show the order; dashed arrows loop back. The app has checked that every link joins two real boxes, not whether the science is right.", facts: { layout, order: nodes.map((n) => n.label), links: all.map((l) => `${byId[l.from].label} → ${byId[l.to].label}${l.label ? ` (${l.label})` : ""}`) } });
+  }
+  if (layout === "cycle") {
+    need(nodes.length >= 3, "A cycle needs at least 3 stages."); need(!links.length || (links.length === nodes.length && nodes.every((n, i) => links.some((l) => l.from === n.id && l.to === nodes[(i + 1) % nodes.length].id))), "In a cycle each stage leads to the next and the last leads back to the first: list the nodes in order and leave links out, or give exactly that ring.");
+    const R = Math.max(190, ((nodes.length * (bw + 30)) / (2 * Math.PI)) * 1.2), pos = nodes.map((_, i) => p.P(0, 0, R, 90 - (i * 360) / nodes.length));
+    const clear = (q) => pos.every((c) => Math.abs(q[0] - c[0]) > bw / 2 + 12 || Math.abs(q[1] - c[1]) > bh / 2 + 12); // the arc runs only between the boxes
+    nodes.forEach((n, i) => { const a = 90 - (i * 360) / nodes.length, step = 360 / nodes.length; const pts = []; for (let t = 0; t <= 60; t++) { const q = p.P(0, 0, R, a - (step * t) / 60); if (clear(q)) pts.push(q); } need(pts.length >= 4, "The cycle's boxes are too wide to leave room for arrows: shorten the labels."); p.line(pts, { w: 3, c: "#d9781f", arrowEnd: true }); const l = links.find((q) => q.from === n.id); if (l?.label) { const [x, y] = p.P(0, 0, R + 22, a - step / 2); p.text(x, y + 5, l.label, { anchor: "middle", size: 15, c: "#a8590f", bold: true }); } });
+    nodes.forEach((n, i) => box(pos[i][0], pos[i][1], n, "#cfe9c0"));
+    return finish(p, { scale: "model", note: "A cycle: follow the arrows clockwise from the top and you come back to the start. The app has checked the ring is complete, not whether the science is right.", facts: { layout, order: nodes.map((n) => n.label), returns_to: nodes[0].label } });
+  }
+  // hierarchy: one thing at the top, each other thing under exactly one parent
+  need(links.length === nodes.length - 1, `A hierarchy of ${nodes.length} boxes needs exactly ${nodes.length - 1} links, each from a parent to one of its children.`);
+  const parent = {}; links.forEach((l) => { need(!parent[l.to], `"${byId[l.to].label}" has two parents. In a hierarchy each box sits under one.`); parent[l.to] = l.from; });
+  const roots = nodes.filter((n) => !parent[n.id]); need(roots.length === 1, "A hierarchy needs exactly one box at the top.");
+  const depth = (id, seen = new Set()) => { need(!seen.has(id), "The links go round in a loop: a hierarchy can't."); seen.add(id); return parent[id] ? 1 + depth(parent[id], seen) : 0; };
+  const kids = (id) => nodes.filter((n) => parent[n.id] === id), leaves = (id) => { const k = kids(id); return k.length ? k.reduce((t, c) => t + leaves(c.id), 0) : 1; };
+  need(Math.max(...nodes.map((n) => depth(n.id))) <= 3 && leaves(roots[0].id) <= 6, "Keep a hierarchy to 4 levels and 6 boxes along the bottom so it can be read.");
+  const pos = {}, place = (id, x0) => { const k = kids(id), w = leaves(id) * (bw + 24); pos[id] = [x0 + w / 2, depth(id) * 124]; let x = x0; for (const c of k) { place(c.id, x); x += leaves(c.id) * (bw + 24); } };
+  place(roots[0].id, 0);
+  links.forEach((l) => { const a = pos[l.from], b = pos[l.to], my = (a[1] + b[1]) / 2; p.line([[a[0], a[1] + bh / 2], [a[0], my], [b[0], my], [b[0], b[1] - bh / 2 - 2]], { w: 2.5, c: "#6b6880" }); if (l.label) p.text(b[0] + 8, my + 18, l.label, { size: 14, c: "#4a4860" }); });
+  nodes.forEach((n) => box(pos[n.id][0], pos[n.id][1], n, depth(n.id) === 0 ? "#ffd866" : depth(n.id) === 1 ? "#c9d8f0" : "#fde3cf"));
+  return finish(p, { scale: "model", note: "The box at the top divides into the ones below it. The app has checked the tree is complete, not whether the science is right.", facts: { layout, top: roots[0].label, tree: nodes.filter((n) => kids(n.id).length).map((n) => `${n.label}: ${kids(n.id).map((c) => c.label).join(", ")}`) } });
+}
+for (const [name, subject, fn] of [["function_graph", "mathematics", functionGraph], ["superposition", "physics", superposition], ["diffraction", "physics", diffraction], ["concept_map", "any", conceptMap]]) diagrams._add(name, subject, fn);
+})();

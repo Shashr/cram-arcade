@@ -524,6 +524,36 @@ test("nervous and endocrine systems, and the basic level for younger grades", ()
   ok(arrows(good("free_body", { surface: "incline", incline_deg: 30, forces: [{ type: "gravity", magnitude: 49 }, { type: "normal" }], show_components: true, level: "basic" }), "red").filter((a) => a.dash).length === 0, "basic free-body diagrams never split gravity into parts");
 });
 
+section("Atlas 2.0");
+test("function graphs are plotted from the formula: amplitude, period, intercepts and shifts are the real ones", () => {
+  const d = good("function_graph", { functions: [{ expression: "3sin(2x)" }] }), c = d.facts.curves[0];
+  ok(c.highest_in_view === 3 && c.lowest_in_view === -3 && c.x_intercepts.join() === "−2π,−3π/2,−π,−π/2,0,π/2,π,3π/2,2π" && d.scale === "scale", JSON.stringify(c));
+  const curve = d.items.filter((i) => i.t === "line" && i.c === "blue" && i.pts.length > 50)[0].pts, frame = d.items.find((i) => i.t === "line" && i.close && i.bg).pts, W = frame[1][0] - frame[0][0];
+  const crests = curve.filter((q, k) => k > 0 && k < curve.length - 1 && q[1] < curve[k - 1][1] && q[1] <= curve[k + 1][1]);
+  ok(crests.length === 4 && close((crests[1][0] - crests[0][0]) / W, Math.PI / (4 * Math.PI), 0.01), `period π on a 4π-wide axis: ${crests.length} crests`);
+  const two = good("function_graph", { functions: [{ expression: "sin(x)" }, { expression: "cos(x)" }] }), [s1, c1] = ["blue", "red"].map((col) => two.items.find((i) => i.t === "line" && i.c === col && i.pts.length > 50).pts);
+  const top = (pts) => pts.reduce((m, q) => (q[1] < m[1] - 1e-9 ? q : m)), W2 = two.items.find((i) => i.t === "line" && i.close && i.bg).pts[1][0];
+  const lag = (((top(s1)[0] - top(c1)[0]) % (W2 / 2)) + W2 / 2) % (W2 / 2); // a period is half the 4π-wide axis
+  ok(close(lag / W2, 1 / 8, 0.02), `sine's crest must sit a quarter period (π/2) to the right of cosine's, got ${(lag / W2).toFixed(3)} of the axis`);
+  ok(hasText(two, "y = sin(x)") && hasText(two, "y = cos(x)") && two.facts.curves[1].y_intercept === 1 && !two.facts.curves[1].identical_to, "two separate labelled curves");
+  const same = good("function_graph", { functions: [{ expression: "sin(x)" }, { expression: "cos(x - pi/2)" }] });
+  ok(same.facts.curves[1].identical_to === "y = sin(x)" && same.items.find((i) => i.t === "line" && i.c === "red" && i.pts.length > 50).dash, "identical curves are drawn one dashed over the other, never offset");
+  const par = good("function_graph", { functions: [{ expression: "x^2 - 4" }], x_min: -4, x_max: 4 }).facts.curves[0];
+  ok(par.x_intercepts.join() === "-2,2" && par.y_intercept === -4 && par.lowest_in_view === -4, JSON.stringify(par));
+  ok(/breaks/.test(good("function_graph", { functions: [{ expression: "tan(x)" }] }).facts.curves[0].breaks), "tan x has asymptotes, drawn as breaks");
+  bad("function_graph", { functions: [{ expression: "sin(x" }] }, /could not be read/);
+});
+test("concept maps: every link must join real boxes, cycles must close, hierarchies must be trees", () => {
+  const cyc = good("concept_map", { layout: "cycle", nodes: [{ label: "Evaporation" }, { label: "Condensation" }, { label: "Precipitation" }, { label: "Collection" }] });
+  ok(cyc.facts.returns_to === "Evaporation" && cyc.items.filter((i) => i.t === "line" && i.arrowEnd).length === 4 && cyc.scale === "model", JSON.stringify(cyc.facts));
+  const tree = good("concept_map", { layout: "hierarchy", nodes: [{ id: "m", label: "Matter" }, { id: "p", label: "Pure substances" }, { id: "x", label: "Mixtures" }], links: [{ from: "m", to: "p" }, { from: "m", to: "x" }] }), y = (s) => tree.items.find((i) => i.s === s).y;
+  ok(y("Matter") < y("Mixtures") && y("Mixtures") === y("Pure substances"), "parents sit above their children");
+  bad("concept_map", { layout: "hierarchy", nodes: [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }], links: [{ from: "a", to: "b" }, { from: "c", to: "b" }] }, /two parents/);
+  bad("concept_map", { layout: "cycle", nodes: [{ id: "a", label: "A" }, { id: "b", label: "B" }, { id: "c", label: "C" }], links: [{ from: "a", to: "b" }] }, /cycle/);
+  bad("concept_map", { layout: "sequence", nodes: [{ id: "a", label: "A" }, { id: "b", label: "A" }] }, /same label/);
+  good("concept_map", { layout: "comparison", columns: [{ title: "Mitosis", points: ["One division"] }, { title: "Meiosis", points: ["Two divisions"] }] });
+});
+
 section("Every diagram");
 const SAMPLES = {
   triangle: { sides: [3, 4, 5] }, unit_circle: { angles: [0, 45, 120, 210, 300] }, vectors: { vectors: [{ magnitude: 5, direction_deg: 20 }, { magnitude: 3, direction_deg: 200 }] },
@@ -536,10 +566,12 @@ const SAMPLES = {
   orbitals: { element: "Fe" }, periodic_table: { highlight: "halogens" }, titration: { acid_concentration: 0.1, acid_volume_ml: 25, base_concentration: 0.1, ka: 1.8e-5 }, meiosis: {}, body_system: { system: "digestive" }, energy_process: { process: "photosynthesis" },
   histogram: { data: [52, 55, 58, 61, 61, 64, 66, 67, 70, 71, 73, 75, 78, 82, 88, 91] }, scatter_plot: { points: [{ x: 1, y: 2 }, { x: 2, y: 4.1 }, { x: 3, y: 5.9 }, { x: 4, y: 8.2 }] }, circle_theorem: { theorem: "cyclic_quadrilateral" },
   diffraction_grating: { wavelength_nm: 633, lines_per_mm: 600 }, thin_film: { n_film: 1.33, wavelength_nm: 560, thickness_nm: 105.26 }, skeletal: { carbons: 3, groups: [{ carbon: 2, group: "OH" }] },
+  function_graph: { functions: [{ expression: "sin(x)" }, { expression: "cos(x)" }] }, superposition: { amplitude_a: 2, amplitude_b: 2, phase_difference_deg: 90 }, diffraction: { wavelength: "long" },
+  concept_map: { layout: "cycle", nodes: [{ label: "Evaporation" }, { label: "Condensation" }, { label: "Precipitation" }, { label: "Collection" }] },
 };
 test("there is a sample for every kind of diagram, in all four subjects", () => {
-  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 41, `kinds: ${D.kinds().join(", ")}`);
-  ok(["mathematics", "physics", "chemistry", "biology"].every((s) => D.kinds().some((k) => D.subjectOf(k) === s)), "a subject has no diagrams");
+  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 45, `kinds: ${D.kinds().join(", ")}`);
+  ok(["mathematics", "physics", "chemistry", "biology", "any"].every((s) => D.kinds().some((k) => D.subjectOf(k) === s)), "a subject has no diagrams");
 });
 test("nothing is cut off, no free label sits on another, and each says how true to scale it is", () => {
   for (const [kind, spec] of Object.entries(SAMPLES)) {
