@@ -1032,33 +1032,38 @@ await step("the tutor's board: exact graphs from formulas, colour pictures, and 
   const drawn = await p.evaluate(() => ({ text: document.getElementById("tutor-board").textContent, curves: document.querySelectorAll("#tutor-board g[clip-path] path").length }));
   check(drawn.text.includes("x = 2") && drawn.text.includes("Neuron") && drawn.curves === 2, `board: ${JSON.stringify(drawn).slice(0, 200)}`);
   // Courses
-  await p.evaluate(() => { document.getElementById("courses").open = true; });
+  // One bar per course, all closed to begin with; opening one shows that course and no other.
+  const bars = await p.$$eval("#courses-bars .course-bar", (n) => n.map((x) => [x.dataset.course, x.getAttribute("aria-expanded"), x.textContent]));
+  check(bars.length === 3 && bars.every((b) => b[1] === "false") && /Advanced Functions.*MHF4U.*8 chapters/.test(bars[0][2]) && /Calculus and Vectors.*MCV4U.*8 chapters/.test(bars[1][2]) && /Physics.*SPH4U.*12 chapters/.test(bars[2][2]) && (await p.isHidden("#courses-panel")), `course bars: ${JSON.stringify(bars)}`);
+  await p.click('.course-bar[data-course="mhf4u"]');
   const chapters = await p.$$eval("#courses-chapters .course-ch", (n) => n.map((x) => x.textContent));
   check(chapters.length === 8 && chapters[2].includes("Rational Functions"), `chapters: ${chapters}`);
+  const only = await p.evaluate(() => ({ open: [...document.querySelectorAll('.course-bar[aria-expanded="true"]')].map((b) => b.dataset.course), panel: document.getElementById("courses-panel").textContent, after: document.getElementById("courses-panel").previousElementSibling?.dataset.course }));
+  check(only.open.join() === "mhf4u" && only.after === "mhf4u" && !/Calculus|Physics|Kinematics|Derivatives/.test(only.panel), `opening Advanced Functions should show only Advanced Functions: ${JSON.stringify(only).slice(0, 300)}`);
   await p.click("#courses-chapters .course-ch >> nth=2");
   await p.click('.course-sec[data-section="3.2"]');
   const asked = await p.evaluate(() => ({ ask: document.getElementById("tutor-input")?.value || document.querySelector("#tutor-composer textarea, #tutor-composer input").value, title: document.getElementById("tutor-pending-title").textContent, material: window.tutor.state.pending?.material || "" }));
   check(asked.ask.includes("3.2") && asked.title.includes("MHF4U 3.2") && asked.material.includes("Ontario") && asked.material.includes("asymptotes"), `course request: ${JSON.stringify(asked).slice(0, 260)}`);
   await p.click("#tutor-pending-x");
-  // Three courses: each keeps its own open chapter, and every section's request names the right course.
-  const picks = await p.$$eval("#courses-pick .course-pick", (n) => n.map((x) => [x.dataset.course, x.getAttribute("aria-selected"), x.textContent]));
-  check(picks.length === 3 && picks[0][1] === "true" && /Calculus and Vectors.*MCV4U.*8 chapters/.test(picks[1][2]) && /Physics.*SPH4U.*12 chapters/.test(picks[2][2]), `courses: ${JSON.stringify(picks)}`);
-  await p.click('.course-pick[data-course="mcv4u"]');
-  check((await p.textContent("#courses-name")) === "Calculus and Vectors (MCV4U)" && (await p.$$eval("#courses-chapters .course-ch", (n) => n.length)) === 8 && (await p.isHidden("#courses-sections")), "Calculus and Vectors should open with its 8 chapters and none selected");
+  // Each course keeps its own open chapter, and every section's request names the right course.
+  await p.click('.course-bar[data-course="mcv4u"]');
+  check((await p.$$eval('.course-bar[aria-expanded="true"]', (n) => n.map((b) => b.dataset.course).join())) === "mcv4u" && (await p.$$eval("#courses-chapters .course-ch", (n) => n.length)) === 8 && (await p.isHidden("#courses-sections")) && !/Rational Functions|Kinematics/.test(await p.textContent("#courses-panel")), "Calculus and Vectors should open alone with its 8 chapters and none selected");
   await p.click("#courses-chapters .course-ch >> nth=6");
   await p.click('.course-sec[data-section="7.1"]');
   const vec = await p.evaluate(() => ({ title: document.getElementById("tutor-pending-title").textContent, material: window.tutor.state.pending?.material || "" }));
   check(vec.title.includes("MCV4U 7.1") && /square brackets/.test(vec.material) && /kind "vectors"/.test(vec.material) && /Chapter 7: Cartesian Vectors/.test(vec.material), `calculus request: ${JSON.stringify(vec).slice(0, 300)}`);
   await p.click("#tutor-pending-x");
-  await p.click('.course-pick[data-course="sph4u"]');
+  await p.click('.course-bar[data-course="sph4u"]');
   check((await p.$$eval("#courses-chapters .course-ch", (n) => n.length)) === 12, "Physics should have 12 chapters");
   await p.click("#courses-chapters .course-ch >> nth=4");
   await p.click('.course-sec[data-section="5.4"]');
   const phys = await p.evaluate(() => ({ title: document.getElementById("tutor-pending-title").textContent, material: window.tutor.state.pending?.material || "" }));
   check(phys.title.includes("SPH4U 5.4") && /Unit: Energy and Momentum/.test(phys.material) && /kind "collision"/.test(phys.material) && /units and directions/.test(phys.material), `physics request: ${JSON.stringify(phys).slice(0, 300)}`);
   await p.click("#tutor-pending-x");
-  await p.click('.course-pick[data-course="mhf4u"]');
+  await p.click('.course-bar[data-course="mhf4u"]');
   check((await p.getAttribute('#courses-chapters .course-ch >> nth=2', "aria-selected")) === "true", "going back to Advanced Functions should find chapter 3 still open");
+  await p.click('.course-bar[data-course="mhf4u"]');
+  check((await p.isHidden("#courses-panel")) && (await p.$$eval('.course-bar[aria-expanded="true"]', (n) => n.length)) === 0, "clicking the open course again should close it");
   // every outline is complete and well formed, and every diagram it points to exists
   const shape = await p.evaluate(() => COURSES.map((c) => ({ id: c.id, chapters: c.chapters.length, sections: c.chapters.reduce((t, ch) => t + ch.sections.length, 0), ok: c.chapters.every((ch, i) => ch.n === i + 1 && ch.sections.every((s, k) => s[0] === `${ch.n}.${k + 1}` && s[1].length > 3 && s[2].length > 30 && s[3].length > 15 && (!s[4] || window.diagrams.kinds().includes(s[4])))) })));
   check(JSON.stringify(shape) === JSON.stringify([{ id: "mhf4u", chapters: 8, sections: 42, ok: true }, { id: "mcv4u", chapters: 8, sections: 43, ok: true }, { id: "sph4u", chapters: 12, sections: 72, ok: true }]), `course outlines: ${JSON.stringify(shape)}`);

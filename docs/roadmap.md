@@ -263,6 +263,6 @@ What was wrong, what caused it, and what changed. Tested with `tests/atlas.mjs` 
 | --- | --- | --- |
 | Calculus and Vectors (MCV4U) | Done | 8 chapters, 43 sections, numbered as in the McGraw-Hill Ryerson book. |
 | Physics (SPH4U) | Done | 12 chapters, 72 sections in 5 units, numbered as in Nelson Physics 12, including the application, issue and journal sections so homework numbers line up. |
-| Course picker | Done | Learn by chapter now switches between the three courses; each remembers its own open chapter. |
+| One bar per course | Done | Each course has its own bar; opening one shows only that course, and each remembers its own open chapter. |
 | What is stored | Done | Only chapter and section order from each book's table of contents. Every goal and common mistake is written in our own words; no textbook text, questions or figures are stored or shown. Where the app has a checked diagram for a section, the tutor is pointed to it. |
 | Not done | Open | The outlines have not been checked against a teacher's course plan; schools sometimes skip or reorder sections. |

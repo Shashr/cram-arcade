@@ -248,8 +248,7 @@ const COURSES = [
 
 /* ----- The picker on Learn ----- */
 const COURSE_KEY = "cram-course"; // the open chapter, remembered per course
-const COURSE_PICK = "cram-course-id";
-function currentCourse() { return COURSES.find((c) => c.id === safeGet(COURSE_PICK)) || COURSES[0]; }
+let courseOpen = ""; // which course's bar is open; every course is closed when the page loads
 function openChapter(course) { try { return Number(JSON.parse(safeGet(COURSE_KEY) || "{}")[course.id]) || 0; } catch { return 0; } }
 function setChapter(course, n) { let all = {}; try { all = JSON.parse(safeGet(COURSE_KEY) || "{}") || {}; } catch { all = {}; } if (typeof all !== "object") all = {}; all[course.id] = n; safeSet(COURSE_KEY, JSON.stringify(all)); }
 function courseRequest(course, ch, sec) {
@@ -267,27 +266,48 @@ function courseRequest(course, ch, sec) {
     material: `Course: Ontario ${course.grade} ${course.name} (${course.code}). Chapter ${ch.n}: ${ch.title}.\nSections:\n${ch.sections.map((s) => `${s[0]} ${s[1]}: ${s[2]}`).join("\n")}\nGive a short map of the chapter and how the sections connect, then ask which section to start with.`,
   };
 }
+// One bar per course. Opening a bar shows that course's chapters and nothing else;
+// opening another closes it, and clicking the open one closes it again.
+function coursePanel() {
+  let panel = $("courses-panel");
+  if (panel) return panel;
+  panel = el("div", "courses-panel");
+  panel.id = "courses-panel";
+  const note = el("p", "courses-note"); note.id = "courses-note";
+  const tabs = el("div", "courses-chapters"); tabs.id = "courses-chapters"; tabs.setAttribute("role", "tablist");
+  const list = el("div", "courses-sections"); list.id = "courses-sections"; list.hidden = true;
+  panel.append(note, tabs, list);
+  return panel;
+}
 function renderCourses() {
-  const box = $("courses");
-  if (!box) return;
-  const course = currentCourse();
-  const open = openChapter(course);
-  $("courses-name").textContent = `${course.name} (${course.code})`;
-  $("courses-note").textContent = course.note;
-  $("courses-pick").replaceChildren(...COURSES.map((c) => {
-    const b = el("button", "course-pick");
+  const bars = $("courses-bars");
+  if (!bars) return;
+  const course = COURSES.find((c) => c.id === courseOpen) || null;
+  const focused = bars.contains(document.activeElement) ? document.activeElement.dataset.course : "";
+  const panel = coursePanel();
+  panel.hidden = !course;
+  bars.replaceChildren();
+  for (const c of COURSES) {
+    const b = el("button", "course-bar");
     b.type = "button";
     b.dataset.course = c.id;
-    b.setAttribute("role", "tab");
-    b.setAttribute("aria-selected", String(c === course));
-    b.append(el("strong", "", c.name), el("span", "", `${c.code} · ${c.chapters.length} chapters`));
-    b.addEventListener("click", () => { safeSet(COURSE_PICK, c.id); renderCourses(); });
-    return b;
-  }));
-  // On a phone the courses are one scrolling row: keep the chosen one in view without moving the page.
-  const row = $("courses-pick"), on = row.querySelector('[aria-selected="true"]');
-  if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 18);
+    b.setAttribute("aria-expanded", String(c === course));
+    b.setAttribute("aria-controls", "courses-panel");
+    const text = el("span", "course-bar-t");
+    text.append(el("strong", "", c.name), el("span", "", `${c.code} · ${c.grade} · ${c.chapters.length} chapters`));
+    b.append(text);
+    b.addEventListener("click", () => { courseOpen = c === course ? "" : c.id; renderCourses(); });
+    bars.append(b);
+    if (c === course) bars.append(panel); // straight after its own bar, so on a phone it opens underneath it
+  }
+  if (!course) bars.append(panel);
+  if (focused) bars.querySelector(`.course-bar[data-course="${focused}"]`)?.focus({ preventScroll: true });
+  if (!course) return;
+  const open = openChapter(course);
+  panel.setAttribute("aria-label", `${course.name} chapters`);
+  $("courses-note").textContent = course.note;
   const tabs = $("courses-chapters");
+  tabs.setAttribute("aria-label", `${course.name} chapters`);
   tabs.replaceChildren(...course.chapters.map((ch) => {
     const b = el("button", "course-ch");
     b.type = "button";
