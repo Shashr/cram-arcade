@@ -514,43 +514,85 @@ const seconds = (iso) => {
   const m = /^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/.exec(String(iso || ""));
   return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0;
 };
+// How well a video matches the search: each important word of the search counts fully when it is
+// in the title and half when it is only in the description (word endings ignored: "reactions" ~ "reaction").
+const stem = (w) => w.replace(/(ies|es|s|ing|ed|al|ation)$/, "").slice(0, 7);
+function relevance(search, title, description = "") {
+  const words = [...new Set(keyWords(search).map(stem))];
+  if (!words.length) return { score: 1, inTitle: 1 };
+  const tWords = new Set(keyWords(title).map(stem)), dWords = new Set(keyWords(description).map(stem));
+  let score = 0, inTitle = 0;
+  for (const w of words) {
+    if (tWords.has(w)) { score += 1; inTitle++; } else if (dWords.has(w)) score += 0.5;
+  }
+  return { score: score / words.length, inTitle };
+}
+// A video must be about the search, not just near it: at least one important word in the title and
+// half the words matched overall. Otherwise the next channel is tried. The best match is returned with
+// up to MORE other videos that also pass (from the same search, so they cost nothing extra).
+const MORE = 2;
+const RELEVANT = 0.5;
 async function findVideo(chId, search) {
   const q = search.toLowerCase().replace(/\s+/g, " ").trim();
-  const key = `yt:v:${chId}:${q}`;
+  const key = `yt:v3:${chId}:${q}`;
   const saved = await db.get(key);
   if (saved) return JSON.parse(saved);
-  const found = await ytGet("search", { part: "snippet", type: "video", channelId: chId, q, maxResults: 5, safeSearch: "strict", relevanceLanguage: "en" }, 100);
+  // 10 results cost the same 100 units as 5, and give the relevance check more to choose from.
+  const found = await ytGet("search", { part: "snippet", type: "video", channelId: chId, q, maxResults: 10, safeSearch: "strict", relevanceLanguage: "en" }, 100);
   const ids = (found.items || []).map((it) => it.id?.videoId).filter(Boolean);
   let video = null;
   if (ids.length) {
     const info = await ytGet("videos", { part: "snippet,contentDetails", id: ids.join(",") }, 1);
     const byId = new Map((info.items || []).map((v) => [v.id, v]));
-    const list = ids.map((id) => byId.get(id)).filter((v) => v && v.snippet?.channelId === chId).map((v) => ({ v, secs: seconds(v.contentDetails?.duration) }));
-    // Not Shorts; a focused lesson (3–40 minutes) if there is one, in YouTube's order of relevance.
-    const ok = list.filter((x) => x.secs >= 120);
-    const pick = ok.find((x) => x.secs >= 180 && x.secs <= 2400) || ok[0];
-    if (pick) {
-      const sn = pick.v.snippet;
-      video = { id: pick.v.id, title: sn.title, channel: sn.channelTitle, minutes: Math.max(1, Math.round(pick.secs / 60)), thumb: sn.thumbnails?.medium?.url || sn.thumbnails?.default?.url || "" };
-    }
+    const list = ids.map((id, rank) => ({ v: byId.get(id), rank }))
+      .filter((x) => x.v && x.v.snippet?.channelId === chId)
+      .map((x) => ({ ...x, secs: seconds(x.v.contentDetails?.duration), ...relevance(q, x.v.snippet?.title || "", x.v.snippet?.description || "") }))
+      // Not Shorts, and actually about the topic.
+      .filter((x) => x.secs >= 120 && x.inTitle > 0 && x.score >= RELEVANT);
+    // Best match first; a focused lesson (3–40 minutes) wins a tie; then YouTube's own order.
+    const focused = (x) => (x.secs >= 180 && x.secs <= 2400 ? 1 : 0);
+    list.sort((a, b) => b.score - a.score || focused(b) - focused(a) || a.rank - b.rank);
+    const card = (x) => {
+      const sn = x.v.snippet;
+      return { id: x.v.id, title: sn.title, channel: sn.channelTitle, minutes: Math.max(1, Math.round(x.secs / 60)), thumb: sn.thumbnails?.medium?.url || sn.thumbnails?.default?.url || "", url: `https://www.youtube.com/watch?v=${x.v.id}` };
+    };
+    if (list.length) video = { ...card(list[0]), more: list.slice(1, 1 + MORE).map(card) };
   }
   await db.set(key, JSON.stringify(video));
-  await db.expire(key, 30 * 86400);
+  // A good find is kept for 30 days; "nothing good here" only for a day, so new uploads get a chance.
+  await db.expire(key, (video ? 30 : 1) * 86400);
   return video;
+}
+
+// Each video appears once: an extra is dropped if it is already a main pick or listed elsewhere.
+function withoutRepeats(videos) {
+  const seen = new Set(videos.map((v) => v.id));
+  return videos.map((v) => ({ ...v, more: (v.more || []).filter((m) => !seen.has(m.id) && seen.add(m.id)).slice(0, MORE) }));
 }
 
 // ---------- Videos without the AI: pick channels by subject, from simple word rules ----------
 // Used by the Videos tab, so it keeps working when tutor time (or Gemini) has run out.
 const SUBJECTS = [
+  { words: /\b(cell|mitosis|meiosis|photosynth|respiration|chloroplast|mitochondri|enzyme|protein synth|dna|rna|gene|genetic|allele|heredit|evolution|natural selection|ecolog|ecosystem|organism|anatom|organ|tissue|blood|heart|lung|kidney|nervous|neuron|hormone|immun|digest|homeosta|biology|plant|animal|bacteri|virus)/, channels: ["Crash Course", "Khan Academy"] },
   { words: /\b(linear algebra|matri(x|ces)|eigen|vector space|determinant|neural network|fourier)/, channels: ["3Blue1Brown", "Khan Academy", "Professor Leonard"] },
-  { words: /\b(deriv|differentiat|integra|limit|calculus|chain rule|product rule|quotient rule|related rate|optimi[sz]|antideriv|series|taylor|differential equation)/, channels: ["JensenMath", "The Organic Chemistry Tutor", "Prime Newtons", "Professor Leonard", "3Blue1Brown", "Khan Academy"] },
   { words: /\b(lenz|faraday|flux|induct|magnet|electromagnet|circuit|current|voltage|ohm|resist|capacit|electric (field|charge|potential)|coulomb|force|motion|velocity|acceleration|kinematic|projectile|momentum|impulse|collision|newton'?s|friction|torque|rotation|gravity|gravitation|orbit|work done|kinetic|potential energy|power|wave|frequency|wavelength|sound|light|optic|lens|mirror|refraction|reflection|diffraction|interference|thermodynamic|heat|pressure|fluid|buoyan|spring|pendulum|oscillat|nuclear|radioactiv|half.life|relativity|quantum|physics)/, channels: ["Flipping Physics", "The Organic Chemistry Tutor", "Physics Ninja", "Jeff Hanson", "Khan Academy"] },
+  { words: /\b(deriv|differentiat|integra|limit|calculus|chain rule|product rule|quotient rule|related rate|optimi[sz]|antideriv|series|taylor|differential equation)/, channels: ["JensenMath", "The Organic Chemistry Tutor", "Prime Newtons", "Professor Leonard", "3Blue1Brown", "Khan Academy"] },
   { words: /\b(organic|alkane|alkene|alkyne|alcohol|aldehyde|ketone|ester|amine|carboxylic|isomer|chiral|stereo|sn1|sn2|e1|e2|mechanism|nomenclature|benzene|aromatic)/, channels: ["Chad's Prep", "The Organic Chemistry Tutor", "Khan Academy", "Crash Course"] },
   { words: /\b(mole|molar|stoichiometr|acid|base|ph\b|buffer|titration|bond|ionic|covalent|lewis|vsepr|electron config|orbital|periodic|ion|redox|oxidation|reduction|equilibri|le chatelier|enthalpy|entropy|gibbs|gas law|ideal gas|solution|concentration|rate law|kinetics|electrochem|chemistry|chemical|reaction|atom)/, channels: ["Chad's Prep", "The Organic Chemistry Tutor", "Crash Course", "Khan Academy", "Jeff Hanson"] },
   { words: /\b(algebra|equation|quadratic|polynomial|factor|expand|fraction|ratio|percent|exponent|logarithm|log\b|function|graph|slope|gradient|linear|inequalit|simultaneous|system of|sequence|surd|radical|trig|sine|cosine|tangent|unit circle|pythagor|geometry|angle|triangle|circle|area|volume|probability|statistic|mean|median|standard deviation|distribution|hypothesis|regression|vector|complex number|proof|induction|math)/, channels: ["Khan Academy", "1st Class Maths", "JensenMath", "The Organic Chemistry Tutor", "Prime Newtons", "Jeff Hanson"] },
 ];
 const DEFAULT_CHANNELS = ["Crash Course", "Khan Academy"]; // biology, history, economics, English and anything else
-export const channelsFor = (topic) => (SUBJECTS.find((x) => x.words.test(topic.toLowerCase()))?.channels || DEFAULT_CHANNELS).slice(0, 3);
+// The subject with the most matching words wins ("photosynthesis light reactions" is biology, not
+// physics because of "light"); a tie goes to the subject listed first.
+export const channelsFor = (topic) => {
+  const t = topic.toLowerCase();
+  let best = null, most = 0;
+  for (const s of SUBJECTS) {
+    const hits = (t.match(new RegExp(s.words.source, "g")) || []).length;
+    if (hits > most) { best = s; most = hits; }
+  }
+  return (best?.channels || DEFAULT_CHANNELS).slice(0, 3);
+};
 const STOP = new Set(["the", "and", "for", "with", "how", "what", "why", "does", "from", "into", "that", "this", "law", "laws", "rule", "rules", "intro", "introduction", "basics", "part"]);
 const keyWords = (t) => t.toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\s+/).map((w) => w.replace(/'s$/, "")).filter((w) => w.length >= 3 && !STOP.has(w));
 // A video "covers" another topic if its title has every important word of that topic.
@@ -837,7 +879,7 @@ export default async function handler(req, res) {
           const id = await channelId(name);
           const v = id && (await findVideo(id, p.search));
           if (!v) continue;
-          if (!videos.some((x) => x.id === v.id)) videos.push({ ...v, covers: p.covers, url: `https://www.youtube.com/watch?v=${v.id}` });
+          if (!videos.some((x) => x.id === v.id)) videos.push({ ...v, covers: p.covers });
           break;
         } catch (err) {
           if (err instanceof QuotaError) { limited = true; break; }
@@ -847,7 +889,7 @@ export default async function handler(req, res) {
       if (limited) break;
     }
     if (!videos.length) return res.status(limited ? 429 : 404).json({ error: limited ? "Video search is resting until tomorrow. Your tutor can still explain it." : "Couldn't find a good video in those channels." });
-    return res.status(200).json({ videos });
+    return res.status(200).json({ videos: withoutRepeats(videos) });
   }
   // ---- The Videos tab: topics in, the fewest videos that cover them out (no AI, so it always works) ----
   if (b.action === "find") {
@@ -881,12 +923,12 @@ export default async function handler(req, res) {
       const covers = [topic, ...remaining.filter((t) => titleCovers(v.title, t))];
       for (const t of covers.slice(1)) remaining.splice(remaining.indexOf(t), 1);
       const same = groups.find((g) => g.id === v.id);
-      if (same) same.covers.push(...covers);
-      else groups.push({ ...v, covers, url: `https://www.youtube.com/watch?v=${v.id}` });
+      if (same) { same.covers.push(...covers); same.more.push(...v.more); }
+      else groups.push({ ...v, more: [...v.more], covers });
     }
     if (limited) missing.push(...remaining);
     return res.status(groups.length ? 200 : limited ? 429 : 404).json({
-      videos: groups,
+      videos: withoutRepeats(groups),
       missing,
       ...(groups.length ? {} : { error: limited ? "Video search is resting until tomorrow." : "Couldn't find videos for those. Try wording them differently." }),
     });

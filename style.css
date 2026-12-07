@@ -3834,7 +3834,15 @@ html[data-motion="reduce"] :is(.boss-sprite.idle svg, .boss-sprite.idle .b-arm, 
 .t-video-text { display: grid; gap: 3px; min-width: 0; }
 .t-video-text b { font-size: 0.92rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .t-video-text small { font-size: 0.78rem; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 640px) { .t-videos { margin-left: 0; } .t-video { grid-template-columns: 88px minmax(0, 1fr); } .t-video img { width: 88px; } }
+/* Other good videos on the same topic: quieter rows tucked under the main pick */
+.t-video-group { display: grid; gap: 4px; }
+.t-video-more { display: grid; gap: 2px; margin-left: 18px; padding-left: 10px; border-left: 2px solid var(--edge); }
+.t-video-more-label { margin: 2px 0 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.t-video-more .t-video { grid-template-columns: 72px minmax(0, 1fr); padding: 4px; background: transparent; }
+.t-video-more .t-video:hover { background: var(--panel-2); }
+.t-video-more .t-video img { width: 72px; border-radius: 4px; }
+.t-video-more .t-video-text b { font-size: 0.85rem; font-weight: 600; }
+@media (max-width: 640px) { .t-videos { margin-left: 0; } .t-video { grid-template-columns: 88px minmax(0, 1fr); } .t-video img { width: 88px; } .t-video-more { margin-left: 8px; } .t-video-more .t-video { grid-template-columns: 64px minmax(0, 1fr); } .t-video-more .t-video img { width: 64px; } }
 
 /* The whiteboard */
 .tutor-stage { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 8px; }

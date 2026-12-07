@@ -224,8 +224,11 @@ await step("AI tutor: a live session talks, writes on the whiteboard, checks und
   await t.click(".t-pick .t-pick-chip >> nth=1");
   await t.click('.t-pick button:has-text("These ones")');
   await t.waitForSelector(".t-video", { timeout: 8000 });
-  const vids = await t.$$eval(".t-video", (a) => a.map((x) => ({ href: x.href, text: x.textContent })));
+  const vids = await t.$$eval(".t-video:not(.t-video-more *)", (a) => a.map((x) => ({ href: x.href, text: x.textContent })));
   check(vids.length === 1 && /youtube\.com\/watch\?v=UCkhanacademy-lesson$/.test(vids[0].href) && /Khan Academy · 8 min/.test(vids[0].text), `wrong video: ${JSON.stringify(vids)}`);
+  // Other videos that are also about the topic come under it (the Short is never one of them).
+  const extra = await t.$$eval(".t-video-more .t-video", (a) => a.map((x) => x.href));
+  check(extra.length === 1 && /UCkhanacademy-lecture$/.test(extra[0]), `wrong extra videos: ${JSON.stringify(extra)}`);
   const searched = stack.gemini.youtube.slice(ytBefore).filter((c) => c.type === "video").map((c) => c.channelId);
   check(searched.length && searched.every((c) => c === "UCkhanacademy"), `searched outside the allowed channels: ${searched}`);
   await t.waitForFunction(() => /video in the chat/.test($("tutor-chat").textContent), null, { timeout: 8000 });
@@ -266,14 +269,14 @@ await step("AI tutor: a live session talks, writes on the whiteboard, checks und
   await q.fill("#tutor-vtopics", "Lenz's law and Faraday's law\nFaraday's law\nThe French Revolution");
   await q.click("#tutor-vgo");
   await q.waitForSelector("#tutor-vresults .t-video", { timeout: 8000 });
-  const found = await q.$$eval("#tutor-vresults .t-video", (a) => a.map((x) => ({ href: x.href, text: x.textContent })));
+  const found = await q.$$eval("#tutor-vresults .t-video:not(.t-video-more *)", (a) => a.map((x) => ({ href: x.href, text: x.textContent })));
   check(found.length === 2 && /UCflippingphysics-lesson$/.test(found[0].href) && /For: Lenz's law and Faraday's law, Faraday's law/.test(found[0].text) && /UCcrashcourse-lesson$/.test(found[1].href), `wrong videos: ${JSON.stringify(found)}`);
   check(/2 videos cover it/.test(await q.textContent("#tutor-vresults")), "the result doesn't say how many videos");
   const still = await q.evaluate(() => fetch(`/api/tutor?device=${DEVICE_ID}`).then((r) => r.json()));
   check(still.tutor.used === 0, "finding videos shouldn't use tutor time");
   await q.reload(); await q.waitForTimeout(500);
   await q.evaluate(() => { goPage("learn"); document.getElementById("tutor-tab-videos").click(); });
-  check((await q.$$("#tutor-vresults .t-video")).length === 2, "the last video results should stay after a reload");
+  check((await q.$$("#tutor-vresults .t-video:not(.t-video-more *)")).length === 2 && (await q.$$("#tutor-vresults .t-video-more .t-video")).length > 0, "the last video results should stay after a reload");
   await q.close();
   // Everything still fits on a phone: the board becomes a scrolling notebook.
   await t.setViewportSize({ width: 390, height: 844 });

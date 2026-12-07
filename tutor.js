@@ -1344,6 +1344,17 @@ function videoRow(v, forLabel) {
   a.append(text);
   return a;
 }
+// The best video, then the other good ones on the same topic as smaller rows under it.
+function videoGroup(v, forLabel) {
+  const main = videoRow(v, forLabel);
+  if (!v.more?.length) return main;
+  const group = make("div", "t-video-group");
+  const more = make("div", "t-video-more");
+  more.append(make("p", "t-video-more-label", "Also good"));
+  for (const m of v.more) more.append(videoRow(m));
+  group.append(main, more);
+  return group;
+}
 async function showVideos(args) {
   const picks = (Array.isArray(args.videos) ? args.videos : []).slice(0, 3);
   const holder = make("div", "t-videos");
@@ -1356,9 +1367,9 @@ async function showVideos(args) {
   try {
     const { videos } = await tutorApi({ action: "videos", videos: picks });
     wait.remove();
-    for (const v of videos) holder.append(videoRow(v));
+    for (const v of videos) holder.append(videoGroup(v));
     scrollChat();
-    tellTutor(`[app: Shown in the chat: ${videos.map((v) => `"${safe(v.title)}" by ${safe(v.channel)} (${v.minutes} min), covering ${safe((v.covers || []).join(", ") || "the topic")}`).join("; ")}.]`);
+    tellTutor(`[app: Shown in the chat: ${videos.map((v) => `"${safe(v.title)}" by ${safe(v.channel)} (${v.minutes} min), covering ${safe((v.covers || []).join(", ") || "the topic")}${v.more?.length ? `, with ${v.more.length} more on the same topic` : ""}`).join("; ")}.]`);
   } catch (err) {
     holder.remove();
     addNote(err.message, true);
@@ -2734,7 +2745,7 @@ function renderVideoTab() {
   if (!videoFind?.videos) return;
   const n = videoFind.videos.length;
   out.append(make("p", "t-check-label", n === 1 ? "One video covers it" : `${n} videos cover it`));
-  for (const v of videoFind.videos) out.append(videoRow(v, true));
+  for (const v of videoFind.videos) out.append(videoGroup(v, true));
   if (videoFind.missing?.length) out.append(make("p", "t-note", `No video found for ${videoFind.missing.join(", ")}. Try wording it differently.`));
 }
 function openVideos(topics = []) {
