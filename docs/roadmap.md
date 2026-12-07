@@ -256,3 +256,13 @@ What was wrong, what caused it, and what changed. Tested with `tests/atlas.mjs` 
 | Unexpected topics improvised badly | Only freehand sketch available | `concept_map`: sequence (with loops back), cycle, hierarchy or comparison. The app checks the structure (every link joins real boxes, cycles close, trees are trees) and labels the result as a model; it cannot check the facts, and says so on the diagram | Done; factual accuracy still rests on the tutor and the student's notes |
 | "Couldn't reach the tutor" | A single failed request was final | Requests retry once after a dropped connection, a timeout or a 502–504. A voice failure leaves the lesson running in writing. A tool that throws no longer breaks the turn | Done |
 | Not done | | Word-level voice timing; working computed by the app for more than vectors, circuits and collisions (others use the tutor's steps, structure-checked); a live voice lesson has not been run against these changes | Open |
+
+## Three courses to learn by chapter
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Calculus and Vectors (MCV4U) | Done | 8 chapters, 43 sections, numbered as in the McGraw-Hill Ryerson book. |
+| Physics (SPH4U) | Done | 12 chapters, 72 sections in 5 units, numbered as in Nelson Physics 12, including the application, issue and journal sections so homework numbers line up. |
+| Course picker | Done | Learn by chapter now switches between the three courses; each remembers its own open chapter. |
+| What is stored | Done | Only chapter and section order from each book's table of contents. Every goal and common mistake is written in our own words; no textbook text, questions or figures are stored or shown. Where the app has a checked diagram for a section, the tutor is pointed to it. |
+| Not done | Open | The outlines have not been checked against a teacher's course plan; schools sometimes skip or reorder sections. |

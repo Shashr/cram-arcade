@@ -6,8 +6,12 @@
    What's here is an outline in our own words: chapter and section topics, what a student
    should be able to do by the end of each (from Ontario's curriculum expectations for the
    course), and the mistakes worth watching for. No textbook text is stored or shown; the
-   tutor teaches every topic itself. Chapter numbers match the McGraw-Hill Ryerson
-   "Advanced Functions 12" book most Ontario schools use, so they line up with homework. */
+   tutor teaches every topic itself. Chapter and section numbers match the books most Ontario
+   schools use (McGraw-Hill Ryerson "Advanced Functions 12" and "Calculus and Vectors 12",
+   Nelson "Physics 12"), so they line up with homework.
+
+   A section is [number, topic, what the student should be able to do, the mistake to watch
+   for, and optionally the checked diagram that suits it]. */
 const COURSES = [
   {
     id: "mhf4u", code: "MHF4U", name: "Advanced Functions", grade: "Grade 12", subject: "Math",
@@ -73,17 +77,188 @@ const COURSES = [
       ] },
     ],
   },
+  {
+    id: "mcv4u", code: "MCV4U", name: "Calculus and Vectors", grade: "Grade 12", subject: "Math",
+    note: "Ontario Grade 12, university preparation. Chapters follow the McGraw-Hill Ryerson textbook order.",
+    chapters: [
+      { n: 1, title: "Rates of Change", sections: [
+        ["1.1", "Rates of change and the slope of a curve", "Tell average from instantaneous rate of change; find an average rate as a secant slope and estimate an instantaneous one from a graph or table, with units.", "Calling a secant slope over a wide interval 'instantaneous'.", "function_graph"],
+        ["1.2", "Rates of change using equations", "Use the difference quotient [f(a + h) - f(a)]/h with smaller and smaller h to estimate the slope of the tangent at a point.", "Expanding f(a + h) wrongly, for example writing (a + h)^2 as a^2 + h^2."],
+        ["1.3", "Limits", "Say what a limit is, find one from a graph, a table or by algebra, and use left-hand and right-hand limits to decide whether a limit exists.", "Assuming the limit must equal the function's value at that point."],
+        ["1.4", "Limits and continuity", "Evaluate limits by substituting, factoring or rationalising; classify a break as a hole, a jump or an asymptote; state the three conditions for continuity.", "Stopping at 0/0 and calling the limit undefined instead of simplifying first.", "function_graph"],
+        ["1.5", "Introduction to derivatives", "Find a derivative from first principles, f'(x) = lim h→0 [f(x + h) - f(x)]/h, use both f'(x) and dy/dx notation, and spot where a function has no derivative.", "Dropping 'lim' partway through, or cancelling h before factoring it out."],
+      ] },
+      { n: 2, title: "Derivatives", sections: [
+        ["2.1", "Derivative of a polynomial function", "Apply the constant, power, constant-multiple, sum and difference rules, including negative and fractional exponents, and find a tangent's equation.", "Differentiating a constant to itself instead of zero; mishandling x^-n or roots."],
+        ["2.2", "The product rule", "Differentiate a product with (fg)' = f'g + fg', and decide when expanding first is quicker.", "Multiplying the two derivatives together."],
+        ["2.3", "Velocity, acceleration and second derivatives", "Treat velocity as the derivative of position and acceleration as the derivative of velocity; say when an object is speeding up, slowing down or turning round.", "Confusing a negative velocity with slowing down: it slows only when v and a have opposite signs."],
+        ["2.4", "The chain rule", "Differentiate a composite function as outer derivative times inner derivative, in both Leibniz and function notation, and combine it with the power rule.", "Forgetting to multiply by the derivative of the inside."],
+        ["2.5", "Derivatives of quotients", "Use the quotient rule, or rewrite a quotient as a product with a negative exponent and use the product and chain rules.", "Getting the order of the numerator wrong: it is f'g - fg', not the reverse."],
+        ["2.6", "Rate of change problems", "Use derivatives in context: marginal cost, revenue and profit, linear density, rates in science; give units and say what the number means.", "Giving a derivative's value with no units or interpretation."],
+      ] },
+      { n: 3, title: "Curve Sketching", sections: [
+        ["3.1", "Increasing and decreasing functions", "Use the sign of f'(x) on each interval to say where a function rises and falls.", "Testing the sign of f instead of f'.", "function_graph"],
+        ["3.2", "Maxima and minima", "Find critical numbers, classify local maxima and minima with the first derivative test, and find absolute extremes on a closed interval by checking endpoints too.", "Forgetting the endpoints, or assuming every critical number is a turning point."],
+        ["3.3", "Concavity and the second derivative test", "Use f''(x) for concave up and concave down, locate points of inflection, and classify critical points with the second derivative test.", "Calling every point where f'' = 0 an inflection point without checking that concavity changes.", "function_graph"],
+        ["3.4", "Simple rational functions", "Find vertical asymptotes and the behaviour on each side of them, and use derivatives to find where a rational function rises, falls and bends.", "Treating an asymptote as a critical point of the function."],
+        ["3.5", "Putting it all together", "Sketch a curve from a full analysis: domain, intercepts, symmetry, asymptotes, intervals of increase and decrease, extremes, concavity and inflection points.", "Plotting a few points and joining them instead of using the analysis."],
+        ["3.6", "Optimization problems", "Turn a word problem into one function of one variable using a constraint, state the domain, and find the best value with derivatives, checking it really is a maximum or minimum.", "Optimising the wrong quantity, or not checking the endpoints of the domain."],
+      ] },
+      { n: 4, title: "Derivatives of Sinusoidal Functions", sections: [
+        ["4.1", "Instantaneous rates of change of sinusoidal functions", "See from the slopes of y = sin x that its rate of change is itself a wave, and predict where the slope is zero, greatest and least.", "Working in degrees: these results need radians.", "function_graph"],
+        ["4.2", "Derivatives of the sine and cosine functions", "Use d/dx sin x = cos x and d/dx cos x = -sin x, with constant multiples and sums.", "Losing the negative sign in the derivative of cosine."],
+        ["4.3", "Differentiation rules for sinusoidal functions", "Combine the power, product and chain rules with sine and cosine, for example sin(3x), cos^2 x and x·sin x.", "Reading sin^2 x as sin(x^2), or leaving out the inner derivative."],
+        ["4.4", "Applications of sinusoidal functions and their derivatives", "Model periodic motion such as a mass on a spring or AC voltage, and find velocity, acceleration and greatest values from the derivatives.", "Forgetting that the coefficient of t comes out front each time you differentiate."],
+      ] },
+      { n: 5, title: "Exponential and Logarithmic Functions", sections: [
+        ["5.1", "Rates of change and the number e", "Show that the rate of change of b^x is proportional to b^x, and that e is the base for which the constant is exactly 1.", "Using the power rule on b^x as if the exponent were a constant.", "function_graph"],
+        ["5.2", "The natural logarithm", "Use ln as the inverse of e^x, move between exponential and logarithmic form, and solve equations with e and ln.", "Treating ln(a + b) as ln a + ln b."],
+        ["5.3", "Derivatives of exponential functions", "Use d/dx e^x = e^x and d/dx b^x = b^x·ln b.", "Writing the derivative of e^x as x·e^(x-1)."],
+        ["5.4", "Differentiation rules for exponential functions", "Combine exponentials with the product, quotient and chain rules, for example x^2·e^x and e^(-2x), and find extremes of such functions.", "Leaving out the derivative of the exponent in e^(g(x))."],
+        ["5.5", "Making connections: exponential models", "Model growth, decay and damped oscillation, and use derivatives to find rates and turning points in context.", "Mixing up the amount with its rate of change when answering."],
+      ] },
+      { n: 6, title: "Geometric Vectors", sections: [
+        ["6.1", "Introduction to vectors", "Tell a vector from a scalar, describe direction with true and quadrant bearings, and recognise equal, opposite and parallel vectors.", "Mixing up a true bearing (clockwise from north) with an angle from the x-axis."],
+        ["6.2", "Addition and subtraction of vectors", "Add vectors tip to tail or with a parallelogram, subtract by adding the opposite, and use the properties of vector addition.", "Joining vectors tail to tail and calling the gap the sum.", "vectors"],
+        ["6.3", "Multiplying a vector by a scalar", "Scale a vector, recognise collinear vectors, and use the distributive and associative properties.", "Forgetting that a negative scalar reverses the direction."],
+        ["6.4", "Applications of vector addition", "Find resultants and equilibrants for forces and velocities with the sine and cosine laws, for example a plane in wind or a boat in a current.", "Using the wrong angle between the vectors in the cosine law.", "vectors"],
+        ["6.5", "Resolution of vectors into rectangular components", "Split a vector into horizontal and vertical components with sine and cosine, and rebuild a vector from its components.", "Swapping sine and cosine for the angle given.", "vectors"],
+      ] },
+      { n: 7, title: "Cartesian Vectors", sections: [
+        ["7.1", "Cartesian vectors", "Write vectors as [x, y] and with unit vectors i and j, add, subtract and scale them by components, and find magnitude and the vector between two points.", "Subtracting the points in the wrong order for the vector from A to B.", "vectors"],
+        ["7.2", "Dot product", "Calculate a dot product from components or from |a||b|cos θ, use its properties, and test for perpendicular vectors.", "Writing the dot product as a vector: it is a number."],
+        ["7.3", "Applications of the dot product", "Find the angle between two vectors, the projection of one on another, and the work done by a force.", "Projecting onto the wrong vector."],
+        ["7.4", "Vectors in three-space", "Plot points and vectors in three dimensions, and extend components, magnitude and the dot product to [x, y, z].", "Leaving the z-component out of the magnitude.", "vectors"],
+        ["7.5", "The cross product and its properties", "Calculate a cross product, give its direction with the right-hand rule, and know that its magnitude is |a||b|sin θ, the area of the parallelogram.", "Assuming a × b equals b × a: reversing the order reverses the direction."],
+        ["7.6", "Applications of the dot product and cross product", "Find torque, areas of parallelograms and triangles, the volume of a parallelepiped with the triple scalar product, and projections.", "Using the dot product where a perpendicular vector, and so the cross product, is needed."],
+      ] },
+      { n: 8, title: "Lines and Planes", sections: [
+        ["8.1", "Equations of lines in two-space and three-space", "Write a line in vector, parametric, symmetric and scalar form, move between them, and tell whether a point is on a line.", "Using a point where the direction vector belongs, or the reverse."],
+        ["8.2", "Equations of planes", "Write a plane in vector, parametric and scalar form, and move between them.", "Forgetting that a plane needs two direction vectors that are not parallel."],
+        ["8.3", "Properties of planes", "Use a normal vector to write the scalar equation, find a normal with a cross product, and decide whether planes are parallel, perpendicular or neither.", "Mixing up a plane's normal with a direction vector lying in it."],
+        ["8.4", "Intersections of lines in two-space and three-space", "Decide whether two lines meet at a point, are parallel, coincide or are skew, and find the point where they meet.", "Calling non-parallel lines in three-space intersecting without checking all three equations."],
+        ["8.5", "Intersections of lines and planes", "Find where a line meets a plane by substituting its parametric equations, recognise no solution or infinitely many, and find the distance from a point to a plane.", "Reading 0 = 0 as 'no solution': it means the line lies in the plane."],
+        ["8.6", "Intersections of planes", "Solve two or three planes by elimination, and describe the result: a point, a line, a plane or nothing.", "Assuming three planes always meet at one point."],
+      ] },
+    ],
+  },
+  {
+    id: "sph4u", code: "SPH4U", name: "Physics", grade: "Grade 12", subject: "Physics",
+    note: "Ontario Grade 12, university preparation. Chapters follow the Nelson Physics 12 textbook order.",
+    chapters: [
+      { n: 1, title: "Kinematics", unit: "Dynamics", sections: [
+        ["1.1", "Motion and motion graphs", "Tell position, displacement and distance apart, and velocity from speed; read position-time, velocity-time and acceleration-time graphs, using slope and area.", "Reading the height of a position-time graph as speed instead of its slope."],
+        ["1.2", "Equations of motion", "Pick and use the five constant-acceleration equations, including free fall, with a sign convention you state first.", "Changing which direction is positive partway through a problem."],
+        ["1.3", "Displacement in two dimensions", "Add displacements with a scale diagram, with the sine and cosine laws, and by components.", "Adding magnitudes when the vectors point in different directions.", "vectors"],
+        ["1.4", "Velocity and acceleration in two dimensions", "Find average velocity and acceleration as vectors, including the change in velocity when only the direction changes.", "Subtracting speeds to get a change in velocity instead of subtracting vectors.", "vectors"],
+        ["1.5", "Projectile motion", "Treat horizontal and vertical motion separately, linked only by time; find time of flight, range and maximum height for level and angled launches.", "Putting acceleration into the horizontal motion, or thinking the velocity is zero at the top.", "projectile"],
+        ["1.6", "Relative motion", "Use relative-velocity subscripts to combine velocities, for a boat crossing a river or a plane in wind.", "Adding velocities in a chain whose inner subscripts don't match.", "vectors"],
+      ] },
+      { n: 2, title: "Dynamics", unit: "Dynamics", sections: [
+        ["2.1", "Forces and free-body diagrams", "Name the forces on one object (gravity, normal, tension, friction, applied), draw its free-body diagram and find the net force by components.", "Drawing forces the object exerts on other things, or adding a 'force of motion'.", "free_body"],
+        ["2.2", "Newton's laws of motion", "State and apply the three laws: inertia, net force equals mass times acceleration, and action-reaction pairs acting on different objects.", "Thinking action and reaction forces cancel because they are equal and opposite."],
+        ["2.3", "Applying Newton's laws of motion", "Solve problems with connected objects, pulleys, inclines and equilibrium by drawing a diagram for each object and choosing axes that suit it.", "Using the full weight mg instead of its component along or across an incline.", "free_body"],
+        ["2.4", "Forces of friction", "Tell static from kinetic friction, use the coefficients with the normal force, and solve problems on level ground and inclines.", "Assuming the normal force always equals mg.", "free_body"],
+        ["2.5", "Application: linear actuators", "Explain how a linear actuator turns energy into straight-line force and motion, and weigh up where they are used.", "Describing the device without linking it to the forces involved."],
+        ["2.6", "Physics journal: the physics of downhill skiing", "Analyse the forces on a skier (gravity, normal force, friction, air resistance) and how technique and equipment change them.", "Leaving air resistance out when the speed is high."],
+      ] },
+      { n: 3, title: "Uniform Circular Motion", unit: "Dynamics", sections: [
+        ["3.1", "Inertial and non-inertial frames of reference", "Tell an inertial frame from an accelerating one, and explain the fictitious forces felt in an accelerating frame.", "Treating a fictitious force as a real push from some object."],
+        ["3.2", "Centripetal acceleration", "Explain why constant speed in a circle is still acceleration towards the centre, and use a = v²/r and a = 4π²r/T².", "Saying there is no acceleration because the speed is constant."],
+        ["3.3", "Centripetal force", "Identify which real force or forces supply the net force towards the centre (tension, friction, gravity, normal force) for level and banked curves and vertical circles.", "Adding 'centripetal force' to the free-body diagram as an extra force.", "free_body"],
+        ["3.4", "Rotating frames of reference", "Explain centrifugal and Coriolis effects as seen from a rotating frame, and artificial gravity in a rotating station.", "Calling centrifugal force a real outward force in the inertial frame."],
+        ["3.5", "Physics journal: the physics of roller coasters", "Apply circular motion and energy to loops and hills: the least speed at the top, and why loops are not circles.", "Forgetting that at the top of a loop gravity and the normal force both point to the centre."],
+        ["3.6", "Issue: improvements in athletic technology", "Use dynamics to judge how equipment changes performance, and argue a position on fairness with evidence.", "Giving an opinion with no physics behind it."],
+      ] },
+      { n: 4, title: "Work and Energy", unit: "Energy and Momentum", sections: [
+        ["4.1", "Work done by a constant force", "Calculate work as F·Δd·cos θ, and recognise positive, negative and zero work.", "Counting work for a force at right angles to the motion."],
+        ["4.2", "Kinetic energy and the work-energy theorem", "Use Ek = ½mv² and the fact that net work equals the change in kinetic energy.", "Forgetting to square the speed, so doubling v is read as doubling the energy."],
+        ["4.3", "Gravitational potential energy", "Use Eg = mgh relative to a chosen reference level, and link work done against gravity to the change in Eg.", "Changing the reference level partway through."],
+        ["4.4", "Issue: gravitational potential energy and hydroelectricity", "Trace the energy changes in a hydroelectric station and weigh its benefits and costs.", "Ignoring efficiency: not all the potential energy becomes electrical energy."],
+        ["4.5", "The law of conservation of energy", "Apply conservation of mechanical energy, include thermal energy lost to friction, and calculate power and efficiency.", "Using conservation of mechanical energy when friction is doing work."],
+        ["4.6", "Elastic potential energy and simple harmonic motion", "Use Hooke's law F = kx and Ee = ½kx², and describe simple harmonic motion and the period of a mass on a spring.", "Measuring x from the wrong place: it is the stretch from the natural length."],
+        ["4.7", "Springs and conservation of energy", "Solve problems where energy moves between kinetic, gravitational and elastic forms, including vertical springs and damping.", "Leaving out one form of energy at the start or the end."],
+      ] },
+      { n: 5, title: "Momentum and Collisions", unit: "Energy and Momentum", sections: [
+        ["5.1", "Momentum and impulse", "Use p = mv and impulse FΔt = Δp, including the area under a force-time graph, and explain why a longer stopping time means a smaller force.", "Ignoring direction: a ball bouncing back has a change in momentum bigger than mv."],
+        ["5.2", "Conservation of momentum in one dimension", "Apply conservation of momentum to collisions and explosions on a line, with a clear sign convention.", "Dropping the negative sign for an object moving the other way.", "collision"],
+        ["5.3", "Collisions", "Classify collisions as elastic, inelastic or perfectly inelastic by what happens to kinetic energy, while momentum is conserved in all of them.", "Thinking momentum is lost in an inelastic collision.", "collision"],
+        ["5.4", "Head-on elastic collisions", "Use conservation of both momentum and kinetic energy to find the final velocities, and know the special cases for equal and very unequal masses.", "Using the elastic-collision formulas for a collision that is not elastic.", "collision"],
+        ["5.5", "Collisions in two dimensions: glancing collisions", "Conserve momentum separately in the x and y directions to solve collisions at an angle.", "Adding momenta as numbers instead of by components.", "vectors"],
+        ["5.6", "Application: staying safe at every speed", "Explain crumple zones, seat belts, airbags and helmets with impulse and momentum.", "Saying safety devices reduce the change in momentum: they lengthen the time."],
+        ["5.7", "Physics journal: momentum and the neutrino", "Explain how missing momentum and energy in beta decay led to the prediction of the neutrino.", "Treating conservation laws as optional when the numbers don't seem to balance."],
+      ] },
+      { n: 6, title: "Gravitational Fields", unit: "Gravitational, Electric and Magnetic Fields", sections: [
+        ["6.1", "Newtonian gravitation", "Use F = Gm₁m₂/r² and the field strength g = GM/r², and see how each changes with distance and mass.", "Measuring r from the surface instead of from the centre."],
+        ["6.2", "Orbits", "Set gravity equal to the centripetal force to get orbital speed and period, and use gravitational potential energy -GMm/r, escape speed and binding energy.", "Using mgh for large changes in height, where g is not constant."],
+        ["6.3", "Application: satellites", "Compare low, medium and geostationary orbits and what each is used for.", "Thinking a satellite stays up because there is no gravity there."],
+        ["6.4", "Physics journal: general relativity", "Describe gravity as curved space-time, and name evidence for it such as light bending and gravitational time effects.", "Presenting general relativity as replacing Newton's law everywhere: Newton still works well for weak fields."],
+      ] },
+      { n: 7, title: "Electric Fields", unit: "Gravitational, Electric and Magnetic Fields", sections: [
+        ["7.1", "Properties of electric charge", "Explain charging by friction, contact and induction, conservation of charge, and conductors and insulators.", "Saying positive charges move through a solid conductor: electrons do."],
+        ["7.2", "Coulomb's law", "Use F = kq₁q₂/r², compare it with gravity, and add the forces from several charges as vectors.", "Adding forces from several charges as plain numbers.", "vectors"],
+        ["7.3", "Electric fields", "Define field strength as force per unit charge, use ε = kq/r² for a point charge, and draw field lines for point charges and parallel plates.", "Drawing field lines that cross, or pointing them towards a positive charge.", "electric_field"],
+        ["7.4", "Potential difference and electric potential", "Define electric potential energy and potential difference, use ΔV = ΔE/q, and ε = ΔV/Δd between parallel plates.", "Confusing potential (per unit charge) with potential energy."],
+        ["7.5", "Electric potential and electric potential energy due to point charges", "Use E = kq₁q₂/r and V = kq/r with signs, and solve problems with conservation of energy.", "Dropping the signs of the charges: they matter for energy and potential."],
+        ["7.6", "The Millikan oil drop experiment", "Explain how balancing a charged drop between plates showed charge comes in multiples of e, and find the charge on a balanced drop.", "Expecting the drop's charge to be any value rather than a whole number of e."],
+      ] },
+      { n: 8, title: "Magnetic Fields", unit: "Gravitational, Electric and Magnetic Fields", sections: [
+        ["8.1", "Magnets and electromagnets", "Describe magnetic fields round magnets, straight wires, loops and solenoids, and use the right-hand rules for their direction.", "Using the left hand, or mixing up which rule applies.", "wire_field"],
+        ["8.2", "Magnetic force on moving charges", "Use F = qvB sin θ and the right-hand rule for the direction, reversed for a negative charge.", "Giving a force to a charge moving along the field, where it is zero.", "magnetic_force"],
+        ["8.3", "Magnetic force on a current-carrying conductor", "Use F = BIL sin θ and explain how this force drives a motor.", "Using electron flow with a rule written for conventional current."],
+        ["8.4", "Motion of charged particles in magnetic fields", "Explain why a charge moves in a circle in a uniform field, and use r = mv/(qB).", "Thinking the magnetic force changes the particle's speed: it only changes its direction.", "magnetic_force"],
+        ["8.5", "Applications of electric and magnetic fields", "Explain a velocity selector, a mass spectrometer and field-based technologies such as MRI.", "Forgetting that in a velocity selector the electric and magnetic forces must balance."],
+        ["8.6", "Application: particle accelerators", "Describe how linear accelerators, cyclotrons and synchrotrons use electric fields to speed particles up and magnetic fields to steer them.", "Saying the magnetic field speeds the particles up."],
+      ] },
+      { n: 9, title: "Waves and Light", unit: "The Wave Nature of Light", sections: [
+        ["9.1", "Properties of waves and light", "Use the universal wave equation v = fλ, and describe reflection and the wave model's terms: amplitude, period, phase.", "Thinking frequency changes when a wave enters a new medium: the speed and wavelength do.", "wave"],
+        ["9.2", "Refraction and total internal reflection", "Use the index of refraction, Snell's law, the critical angle and dispersion, and explain fibre optics.", "Measuring angles from the surface instead of from the normal.", "ray"],
+        ["9.3", "Diffraction and interference of water waves", "Describe how diffraction depends on wavelength and gap width, and explain two-source interference with nodal lines and path difference.", "Mixing up constructive (whole wavelengths) and destructive (half wavelengths) path differences.", "diffraction"],
+        ["9.4", "Light: wave or particle?", "Compare how the wave and particle models explain reflection, refraction and diffraction, and what evidence favoured each.", "Claiming one model explains everything."],
+        ["9.5", "Interference of light waves: Young's double-slit experiment", "Explain the double-slit pattern and use Δx = Lλ/d and d sin θ = nλ to find wavelength or fringe spacing.", "Mixing units: wavelength in nanometres, slit separation in millimetres, screen distance in metres.", "interference"],
+        ["9.6", "Issue: should governments restrict network access?", "Describe how fibre-optic networks carry information and argue a position on access with evidence.", "Arguing without separating the science from the policy."],
+      ] },
+      { n: 10, title: "Applications of the Wave Nature of Light", unit: "The Wave Nature of Light", sections: [
+        ["10.1", "Interference in thin films", "Explain the colours of soap films and coatings using path difference inside the film and the phase flip on reflection from a higher index.", "Forgetting the phase flip, or using the wavelength in air instead of in the film.", "thin_film"],
+        ["10.2", "Single-slit diffraction", "Describe the wide central maximum and use w sin θ = nλ for the dark fringes.", "Using the double-slit bright-fringe formula for single-slit dark fringes.", "diffraction"],
+        ["10.3", "The diffraction grating", "Use d sin θ = mλ for a grating, find d from lines per metre, and explain why gratings give sharp, widely spaced maxima.", "Using the number of lines per metre as d instead of its reciprocal.", "diffraction_grating"],
+        ["10.4", "Electromagnetic radiation", "Describe an electromagnetic wave as changing electric and magnetic fields at right angles, use c = fλ, and order the spectrum.", "Thinking electromagnetic waves need a medium."],
+        ["10.5", "Polarization of light", "Explain polarization by filters, reflection and scattering, and why it shows light is a transverse wave.", "Saying a polarizing filter changes the light's colour or wavelength."],
+        ["10.6", "Application: electromagnetic waves", "Link each part of the spectrum to a technology and to its risks and benefits.", "Treating all radiation as equally dangerous regardless of frequency."],
+        ["10.7", "Physics journal: light nanotechnology and counterfeit prevention", "Explain how tiny structures that diffract and interfere with light make security features on banknotes.", "Describing the effect as pigment colour rather than interference."],
+        ["10.8", "Issue: global positioning systems", "Explain how GPS finds position from signal travel times, and weigh its uses against privacy.", "Forgetting that timing errors of a billionth of a second matter at the speed of light."],
+      ] },
+      { n: 11, title: "Relativity", unit: "Revolutions in Modern Physics", sections: [
+        ["11.1", "The special theory of relativity", "State the two postulates: the laws of physics are the same in all inertial frames, and the speed of light is the same for all observers.", "Adding velocities to the speed of light as if it were a ball."],
+        ["11.2", "Time dilation", "Use Δt = Δt₀/√(1 - v²/c²) and identify the proper time as the one measured where both events happen in the same place.", "Putting the proper time on the wrong side of the equation."],
+        ["11.3", "Length contraction, simultaneity and relativistic momentum", "Use L = L₀√(1 - v²/c²) along the direction of motion, explain why simultaneity is relative, and use p = mv/√(1 - v²/c²).", "Contracting lengths at right angles to the motion."],
+        ["11.4", "Mass-energy equivalence", "Use E = mc² for rest energy and the relativistic total and kinetic energy, and link mass change to energy released.", "Using ½mv² for kinetic energy at speeds close to c."],
+      ] },
+      { n: 12, title: "Quantum Mechanics", unit: "Revolutions in Modern Physics", sections: [
+        ["12.1", "Introducing quantum theory", "Explain how blackbody radiation led Planck to energy in packets, E = hf.", "Thinking energy can take any value at the atomic scale."],
+        ["12.2", "Photons and the quantum theory of light", "Explain the photoelectric effect with photons: threshold frequency, work function and Ek = hf - W, and photon momentum p = h/λ.", "Saying brighter light gives each electron more energy: it gives more electrons."],
+        ["12.3", "Wave properties of classical particles", "Use the de Broglie wavelength λ = h/(mv), and describe electron diffraction and the uncertainty principle.", "Expecting to notice the wavelength of everyday objects: it is far too small."],
+        ["12.4", "Application: medical diagnostic tools", "Explain how PET and MRI rely on quantum effects, and weigh their benefits and limits.", "Mixing up which scan uses radioactive tracers (PET) and which uses magnetic fields (MRI)."],
+        ["12.5", "Physics journal: quantum information theory", "Describe superposition and qubits, and why a quantum computer could solve some problems faster.", "Saying a qubit is just a bit that is both 0 and 1 with nothing more to it."],
+        ["12.6", "The Standard Model of elementary particles", "Sort particles into quarks, leptons and force carriers, describe the four fundamental forces, and say what the Higgs boson does.", "Calling protons and neutrons elementary: they are made of quarks."],
+      ] },
+    ],
+  },
 ];
 
 /* ----- The picker on Learn ----- */
-const COURSE_KEY = "cram-course";
+const COURSE_KEY = "cram-course"; // the open chapter, remembered per course
+const COURSE_PICK = "cram-course-id";
+function currentCourse() { return COURSES.find((c) => c.id === safeGet(COURSE_PICK)) || COURSES[0]; }
+function openChapter(course) { try { return Number(JSON.parse(safeGet(COURSE_KEY) || "{}")[course.id]) || 0; } catch { return 0; } }
+function setChapter(course, n) { let all = {}; try { all = JSON.parse(safeGet(COURSE_KEY) || "{}") || {}; } catch { all = {}; } if (typeof all !== "object") all = {}; all[course.id] = n; safeSet(COURSE_KEY, JSON.stringify(all)); }
 function courseRequest(course, ch, sec) {
   // What the tutor is asked, and the outline it gets as background (our own wording).
   if (sec) {
     return {
       ask: `Teach me ${course.name} ${sec[0]}: ${sec[1]}.`,
       title: `${course.code} ${sec[0]} ${sec[1]}`,
-      material: `Course: Ontario ${course.grade} ${course.name} (${course.code}). Chapter ${ch.n}: ${ch.title}. Section ${sec[0]}: ${sec[1]}.\nBy the end the student should be able to: ${sec[2]}\nCommon mistake to address: ${sec[3]}\nTeach it the way an Ontario ${course.code} class would: use the course's notation and vocabulary, start from what earlier sections covered, work one example fully, then check understanding. Plot every function with its formula.`,
+      material: `Course: Ontario ${course.grade} ${course.name} (${course.code}). ${ch.unit ? `Unit: ${ch.unit}. ` : ""}Chapter ${ch.n}: ${ch.title}. Section ${sec[0]}: ${sec[1]}.\nBy the end the student should be able to: ${sec[2]}\nCommon mistake to address: ${sec[3]}${sec[4] ? `\nThe app can draw this exactly: use draw_diagram with kind "${sec[4]}".` : ""}\nTeach it the way an Ontario ${course.code} class would: use the course's notation and vocabulary, start from what earlier sections covered, work one example fully with every step, then check understanding. ${course.subject === "Physics" ? "Give units and directions with every quantity, and draw a diagram before calculating." : "Plot every function with its formula."}${course.id === "mcv4u" ? " Write Cartesian vectors in square brackets, [x, y] or [x, y, z]." : ""}`,
     };
   }
   return {
@@ -95,10 +270,23 @@ function courseRequest(course, ch, sec) {
 function renderCourses() {
   const box = $("courses");
   if (!box) return;
-  const course = COURSES[0];
-  const open = Number(safeGet(COURSE_KEY)) || 0;
+  const course = currentCourse();
+  const open = openChapter(course);
   $("courses-name").textContent = `${course.name} (${course.code})`;
   $("courses-note").textContent = course.note;
+  $("courses-pick").replaceChildren(...COURSES.map((c) => {
+    const b = el("button", "course-pick");
+    b.type = "button";
+    b.dataset.course = c.id;
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-selected", String(c === course));
+    b.append(el("strong", "", c.name), el("span", "", `${c.code} · ${c.chapters.length} chapters`));
+    b.addEventListener("click", () => { safeSet(COURSE_PICK, c.id); renderCourses(); });
+    return b;
+  }));
+  // On a phone the courses are one scrolling row: keep the chosen one in view without moving the page.
+  const row = $("courses-pick"), on = row.querySelector('[aria-selected="true"]');
+  if (on && row.scrollWidth > row.clientWidth) row.scrollLeft = Math.max(0, on.offsetLeft - row.offsetLeft - 18);
   const tabs = $("courses-chapters");
   tabs.replaceChildren(...course.chapters.map((ch) => {
     const b = el("button", "course-ch");
@@ -106,7 +294,8 @@ function renderCourses() {
     b.setAttribute("role", "tab");
     b.setAttribute("aria-selected", String(ch.n === open));
     b.append(el("span", "course-ch-n", String(ch.n)), el("span", "course-ch-t", ch.title));
-    b.addEventListener("click", () => { safeSet(COURSE_KEY, ch.n === open ? "0" : String(ch.n)); renderCourses(); });
+    if (ch.unit) b.title = `Unit: ${ch.unit}`;
+    b.addEventListener("click", () => { setChapter(course, ch.n === open ? 0 : ch.n); renderCourses(); });
     return b;
   }));
   const list = $("courses-sections");
