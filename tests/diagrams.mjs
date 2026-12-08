@@ -556,6 +556,8 @@ test("concept maps: every link must join real boxes, cycles must close, hierarch
 
 section("Every diagram");
 const SAMPLES = {
+  sign_chart: { expression: "(x + 2)(x - 1)(x - 3)", relation: ">= 0" }, motion_graphs: { initial_velocity: 0, segments: [{ duration: 4, acceleration: 2 }, { duration: 2, acceleration: -4 }] }, circular_motion: { radius: 2, speed: 4, mass: 0.5 },
+  energy_bars: { mass: 2, states: [{ label: "Top", height: 5, speed: 0 }, { label: "Bottom", height: 0, speed: 9.899 }] }, orbit: { body: "earth", altitude_m: 400000 }, space3d: { lines: [{ point: [1, 2, 0], direction: [1, 1, 1] }], planes: [{ normal: [1, 1, 1], d: 6 }] }, energy_levels: { transitions: [{ from: 3, to: 2 }] },
   triangle: { sides: [3, 4, 5] }, unit_circle: { angles: [0, 45, 120, 210, 300] }, vectors: { vectors: [{ magnitude: 5, direction_deg: 20 }, { magnitude: 3, direction_deg: 200 }] },
   free_body: { surface: "hanging", forces: [{ type: "gravity", magnitude: 20 }, { type: "tension", magnitude: 20 }], equilibrium: true }, projectile: { speed: 12, angle_deg: 0, height: 5 }, circuit: { voltage: 9, layout: "B1=3 + (R1=6 | (R2=2 + R3=4)) + R4=1" },
   wire_field: { current: "left" }, magnetic_force: { velocity: "up", field: "left", charge: "+" }, ray: { optic: "concave_mirror", focal_length: 8, object_distance: 5 }, wave: { wave: "longitudinal", wavelength: 2 },
@@ -570,7 +572,7 @@ const SAMPLES = {
   concept_map: { layout: "cycle", nodes: [{ label: "Evaporation" }, { label: "Condensation" }, { label: "Precipitation" }, { label: "Collection" }] },
 };
 test("there is a sample for every kind of diagram, in all four subjects", () => {
-  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 45, `kinds: ${D.kinds().join(", ")}`);
+  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 52, `kinds: ${D.kinds().join(", ")}`);
   ok(["mathematics", "physics", "chemistry", "biology", "any"].every((s) => D.kinds().some((k) => D.subjectOf(k) === s)), "a subject has no diagrams");
 });
 test("nothing is cut off, no free label sits on another, and each says how true to scale it is", () => {

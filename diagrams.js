@@ -101,7 +101,37 @@ function placeLabels(p, texts) {
   return hard;
 }
 // The last two stages: check the drawing, then hand it over.
+// ----- practice mode: what the student has to find is not shown -----
+// spec.hide names computed facts to leave off (a kind that knows how leaves off the geometry too);
+// spec.hide_values lists answer numbers. Any label that would show one of them reads "?" instead.
+// Numbers the question itself gives are never masked.
+let HIDE = null;
+const numsOf = (v, out = []) => { if (typeof v === "number" && Number.isFinite(v)) out.push(v); else if (typeof v === "string") (v.replace(/−/g, "-").match(/(?<![A-Za-z_\d.])-?\d+(\.\d+)?/g) || []).forEach((m) => out.push(Number(m))); else if (Array.isArray(v)) v.forEach((x) => numsOf(x, out)); else if (v && typeof v === "object") Object.values(v).forEach((x) => numsOf(x, out)); return out; };
+function startHide(spec) {
+  const keys = list(spec?.hide).map((k) => String(k)), values = list(spec?.hide_values).map(Number).filter(Number.isFinite);
+  if (!keys.length && !values.length) return null;
+  const given = []; for (const [k, v] of Object.entries(spec || {})) if (!/^(hide|hide_values|title|size|level|kind)$/.test(k) && !k.startsWith("_")) numsOf(v, given);
+  return { keys: new Set(keys), values, given, masked: [] };
+}
+const hidden = (key) => Boolean(HIDE && HIDE.keys.has(key));
+const practising = () => Boolean(HIDE); // a practice question: values the diagram works out for itself are left off
+function conceal(p, facts, note) {
+  const H = HIDE, secrets = [...H.values];
+  for (const k of H.keys) numsOf(facts?.[k], secrets);
+  if (!secrets.length) return note;
+  const NUM = /(?<![A-Za-z_\d.])[-−]?\d+(?:\.\d+)?/g, val = (m) => Number(m.replace("−", "-")), places = (m) => (m.split(".")[1] || "").length;
+  const isSecret = (m) => { const v = val(m), d = places(m); return secrets.some((x) => Math.abs(v - x) <= Math.max(Math.abs(x) * 0.006, d > 0 ? 0.5 * 10 ** -d : 0.005) + 1e-9); };
+  const isGiven = (m) => H.given.some((g) => Math.abs(g - val(m)) < 1e-9);
+  const mask = (text) => {
+    const found = text.match(NUM) || [];
+    if (!found.some((m) => isSecret(m) && !isGiven(m))) return text; // nothing here but what the question gave
+    return text.replace(/(?<![A-Za-z_\d.])[-−]?\d+(?:\.\d+)?(\s?(°|%))?/g, (m) => { const n = m.match(NUM)[0]; if (!isSecret(n)) return m; H.masked.push(n); return "?"; });
+  };
+  for (const t of p.items) if (t.t === "text" && !t.tick && !t.given) t.s = mask(t.s);
+  return mask(note);
+}
 function finish(p, { scale = "schematic", facts = {}, note = "" } = {}) {
+  if (HIDE) note = conceal(p, facts, note);
   const texts = p.items.filter((i) => i.t === "text" && i.s.trim());
   const ink = placeLabels(p, texts);
   // Labels must not sit on top of each other: nudge the later one down, a few times at most.
@@ -293,7 +323,7 @@ function cartesianVectors(spec) {
   need(["add", "subtract", "show"].includes(op), 'operation must be "add", "subtract" or "show".');
   if (vs.length === 1) op = "show";
   need(op !== "subtract" || vs.length === 2, "Subtraction is drawn for exactly two vectors: the first minus the second.");
-  const para = op === "add" && word(spec.method) === "parallelogram";
+  const para = op === "add" && word(spec.method) === "parallelogram", hideR = hidden("resultant");
   need(!para || (vs.length === 2 && dim === 2), "The parallelogram method is drawn for exactly two vectors in two dimensions.");
   need(op === "show" || vs.every((v) => !v.from), 'Vectors being added or subtracted start from the origin and are joined tip to tail: leave out "from".');
   const add = (a, b) => a.map((x, i) => x + b[i]), neg = (a) => a.map((x) => -x), zero = Array(dim).fill(0);
@@ -330,8 +360,8 @@ function cartesianVectors(spec) {
   const tick = (v) => minus(v, 6);
   if (dim === 2) {
     const every = (hi[0] - lo[0]) / step > 12 || (hi[1] - lo[1]) / step > 12 ? 2 : 1;
-    for (let n = 0, x = lo[0]; x <= hi[0] + 1e-9; x = lo[0] + ++n * step) { p.line([S([x, lo[1]]), S([x, hi[1]])], { w: 1, c: "#dcd9e8", bg: true }); if (Math.abs(x) > 1e-9 && Math.round(x / step) % every === 0) p.text(S([x, 0])[0], S([x, Math.max(lo[1], Math.min(hi[1], 0))])[1] + 18, tick(x), { size: 14, c: "#6b6880", anchor: "middle", free: true, quiet: true }); }
-    for (let n = 0, y = lo[1]; y <= hi[1] + 1e-9; y = lo[1] + ++n * step) { p.line([S([lo[0], y]), S([hi[0], y])], { w: 1, c: "#dcd9e8", bg: true }); if (Math.abs(y) > 1e-9 && Math.round(y / step) % every === 0) p.text(S([Math.max(lo[0], Math.min(hi[0], 0)), y])[0] - 8, S([0, y])[1] + 5, tick(y), { size: 14, c: "#6b6880", anchor: "end", free: true, quiet: true }); }
+    for (let n = 0, x = lo[0]; x <= hi[0] + 1e-9; x = lo[0] + ++n * step) { p.line([S([x, lo[1]]), S([x, hi[1]])], { w: 1, c: "#dcd9e8", bg: true }); if (Math.abs(x) > 1e-9 && Math.round(x / step) % every === 0) p.text(S([x, 0])[0], S([x, Math.max(lo[1], Math.min(hi[1], 0))])[1] + 18, tick(x), { size: 14, c: "#6b6880", anchor: "middle", free: true, quiet: true, tick: true }); }
+    for (let n = 0, y = lo[1]; y <= hi[1] + 1e-9; y = lo[1] + ++n * step) { p.line([S([lo[0], y]), S([hi[0], y])], { w: 1, c: "#dcd9e8", bg: true }); if (Math.abs(y) > 1e-9 && Math.round(y / step) % every === 0) p.text(S([Math.max(lo[0], Math.min(hi[0], 0)), y])[0] - 8, S([0, y])[1] + 5, tick(y), { size: 14, c: "#6b6880", anchor: "end", free: true, quiet: true, tick: true }); }
     const ax = Math.max(lo[0], Math.min(hi[0], 0)), ay = Math.max(lo[1], Math.min(hi[1], 0));
     p.arrow(...S([lo[0], ay]), ...S([hi[0], ay]), { w: 1.8, c: "#4a4860", head: 9 }); p.arrow(...S([ax, lo[1]]), ...S([ax, hi[1]]), { w: 1.8, c: "#4a4860", head: 9 });
     p.text(S([hi[0], ay])[0] + 10, S([hi[0], ay])[1] + 6, "x", { size: 19, free: true }); p.text(S([ax, hi[1]])[0], S([ax, hi[1]])[1] - 10, "y", { size: 19, anchor: "middle", free: true });
@@ -341,11 +371,11 @@ function cartesianVectors(spec) {
       const e = S(end), b = S(end.map((v) => -v * 0.35));
       p.line([b, [0, 0]], { w: 1.4, c: "#9a98ab", dash: "5 6" }); p.arrow(0, 0, e[0], e[1], { w: 1.8, c: "#4a4860", head: 9 });
       p.text(e[0] + (name === "x" ? -14 : name === "y" ? 12 : 0), e[1] + (name === "x" ? 16 : name === "y" ? 6 : -10), name, { size: 19, anchor: "middle", free: true });
-      for (let v = step; v < far - 1e-9; v += step) { const q = S(end.map((u) => (u ? v : 0))); p.circle(q[0], q[1], 2, { fill: "#4a4860", op: 1, w: 0 }); p.text(q[0] + (name === "z" ? -10 : name === "x" ? -10 : 0), q[1] + (name === "y" ? 20 : name === "x" ? -4 : 5), tick(v), { size: 13, c: "#6b6880", anchor: name === "y" ? "middle" : "end", free: true, quiet: true }); }
+      for (let v = step; v < far - 1e-9; v += step) { const q = S(end.map((u) => (u ? v : 0))); p.circle(q[0], q[1], 2, { fill: "#4a4860", op: 1, w: 0 }); p.text(q[0] + (name === "z" ? -10 : name === "x" ? -10 : 0), q[1] + (name === "y" ? 20 : name === "x" ? -4 : 5), tick(v), { size: 13, c: "#6b6880", anchor: name === "y" ? "middle" : "end", free: true, quiet: true, tick: true }); }
     }
     // Where a tip sits in space: straight down to the floor (the xy-plane), then across to the two axes.
     const drop = (q, c) => { const f = [q[0], q[1], 0]; p.line([S(q), S(f)], { w: 1.4, c, dash: "5 5" }); p.line([S([q[0], 0, 0]), S(f), S([0, q[1], 0])], { w: 1.4, c, dash: "5 5" }); };
-    (op === "show" ? arrows.map((a) => [a.tip, a.col]) : [[total, "red"]]).forEach(([q, c]) => drop(q, c));
+    (op === "show" ? arrows.map((a) => [a.tip, a.col]) : hideR ? [] : [[total, "red"]]).forEach(([q, c]) => drop(q, c));
   }
   const drawn = pts.map(S), G = [drawn.reduce((t, q) => t + q[0], 0) / drawn.length, drawn.reduce((t, q) => t + q[1], 0) / drawn.length];
   // A vector's name and components go beside the middle of its arrow, on the side away from the rest of the drawing.
@@ -366,15 +396,16 @@ function cartesianVectors(spec) {
     p.text(at[0] + u[0] * 12, at[1] + u[1] * 12 + (u[1] > 0.35 ? 16 : u[1] < -0.35 ? -4 : 6), point(q), { size: 17, c, bold: true, anchor: u[0] > 0.3 ? "start" : u[0] < -0.3 ? "end" : "middle", of: at, group: "point" });
   };
   arrows.forEach((a) => { const t = S(a.tail), e = S(a.tip); p.arrow(t[0], t[1], e[0], e[1], { c: a.col, w: 4 }); });
-  if (para) { const [a, b] = arrows; p.line([S(a.tip), S(total)], { c: b.col, w: 2.2, dash: "8 6" }); p.line([S(b.tip), S(total)], { c: a.col, w: 2.2, dash: "8 6" }); }
-  if (total && !zeroSum) { const e = S(total); p.arrow(0, 0, e[0], e[1], { c: "red", w: 5 }); }
-  if (para) mark(total, S(total), "red");
+  if (para && !hideR) { const [a, b] = arrows; p.line([S(a.tip), S(total)], { c: b.col, w: 2.2, dash: "8 6" }); p.line([S(b.tip), S(total)], { c: a.col, w: 2.2, dash: "8 6" }); }
+  if (total && !zeroSum && !hideR) { const e = S(total); p.arrow(0, 0, e[0], e[1], { c: "red", w: 5 }); }
+  if (para && !hideR) mark(total, S(total), "red");
+  if (total && hideR) p.text(G[0], S(lo.map((v, i) => (i === 1 ? lo[1] : 0)))[1] + 46, `${totalName} = ?`, { c: "red", bold: true, anchor: "middle", size: 21, given: true });
   arrows.forEach((a) => name(S(a.tail), S(a.tip), `${a.name} = ${bracket(a.c)}`, { c: a.col, size: 19, bold: true, loose: dim === 3 }));
-  if (total && !zeroSum) name([0, 0], S(total), `${totalName} = ${bracket(total)}`, { c: "red", size: 20, bold: true, loose: para || dim === 3 }, arrows.length > 1 && !para ? -1 : 1);
-  if (zeroSum) p.text(G[0], S(lo.map((v, i) => (i === 1 ? lo[1] : 0)))[1] + 46, `${totalName} = ${bracket(total)}: the chain ends back where it started.`, { c: "red", bold: true, anchor: "middle", size: 19 });
+  if (total && !zeroSum && !hideR) name([0, 0], S(total), `${totalName} = ${bracket(total)}`, { c: "red", size: 20, bold: true, loose: para || dim === 3 }, arrows.length > 1 && !para ? -1 : 1);
+  if (zeroSum && !hideR) p.text(G[0], S(lo.map((v, i) => (i === 1 ? lo[1] : 0)))[1] + 46, `${totalName} = ${bracket(total)}: the chain ends back where it started.`, { c: "red", bold: true, anchor: "middle", size: 19 });
   // Tails first, then tips, so a shared point is marked once.
   arrows.forEach((a) => { const t = S(a.tail), e = S(a.tip); if (a.tail.some((v) => Math.abs(v) > 1e-9)) mark(a.tail, [t[0] - e[0], t[1] - e[1]], "#2b2a3a"); });
-  arrows.forEach((a) => { const t = S(a.tail), e = S(a.tip); mark(a.tip, [e[0] - t[0], e[1] - t[1]], total && a.tip.every((v, i) => Math.abs(v - total[i]) < 1e-9) ? "red" : a.col); });
+  arrows.forEach((a) => { const t = S(a.tail), e = S(a.tip); if (hideR && total && a.tip.every((v, i) => Math.abs(v - total[i]) < 1e-9)) return; mark(a.tip, [e[0] - t[0], e[1] - t[1]], total && a.tip.every((v, i) => Math.abs(v - total[i]) < 1e-9) ? "red" : a.col); });
   p.dot(0, 0, { c: "#2b2a3a", rx: 4.5, ry: 4.5 }); p.text(-10, 20, "O", { size: 17, anchor: "end", bold: true });
   const note = [dim === 3 ? "x comes towards you, y goes right, z goes up. Dashed lines show where a tip sits above the xy-plane." : "", para ? "Both vectors start at the origin; the resultant is the diagonal of the parallelogram." : op !== "show" ? "Each vector starts at the tip of the one before. The resultant runs from the first tail to the last tip." : "", "Square brackets are vectors; round brackets are points."].filter(Boolean).join(" ");
   return finish(p, { scale: dim === 2 ? "scale" : "schematic", facts, note });
@@ -418,7 +449,8 @@ function vectors(spec) {
   if (vs.length > 1) {
     facts.resultant = { magnitude: Number(fmt(mag, 3)), direction_deg: Number(fmt(dir, 1)), x: Number(fmt(x, 3)), y: Number(fmt(y, 3)) };
     const e = S([x, y]);
-    if (mag > span * 0.01) { p.arrow(0, 0, e[0], e[1], { c: "red", w: 5 }); beside([0, 0], e, `R = ${fmt(mag)}${unit} at ${fmt(dir, 1)}°`, { c: "red", size: 21, bold: true }, -1); }
+    if (hidden("resultant")) p.text(0, span * k + 60, "R = ?", { c: "red", anchor: "middle", bold: true, given: true });
+    else if (mag > span * 0.01) { p.arrow(0, 0, e[0], e[1], { c: "red", w: 5 }); beside([0, 0], e, `R = ${fmt(mag)}${unit} at ${fmt(dir, 1)}°`, { c: "red", size: 21, bold: true }, -1); }
     else p.text(0, span * k + 60, "The vectors add to zero.", { c: "red", anchor: "middle", bold: true });
   }
   return finish(p, { scale: "scale", facts, note: vs.length > 1 ? "Vectors are added tip to tail; R is the resultant." : "" });
@@ -564,7 +596,7 @@ function circuit(spec) {
       else p.line([[x0, y], ...[0, 1, 2, 3, 4, 5].map((z) => [x0 + 6 + z * 11.6, y + (z % 2 ? 13 : -13)]), [x1, y]], { w: 3 });
       p.text(x + 65, y - 28, `${n.name} ${fmt(n.R)} Ω`, { anchor: "middle", size: 19, bold: true });
       const got = parts.find((q) => q.name === n.name);
-      if (got) p.text(x + 65, y + 38, `${fmt(got.current_A, 2)} A, ${fmt(got.voltage_V, 2)} V`, { anchor: "middle", size: 17, c: "blue" });
+      if (got && !practising()) p.text(x + 65, y + 38, `${fmt(got.current_A, 2)} A, ${fmt(got.voltage_V, 2)} V`, { anchor: "middle", size: 17, c: "blue" });
     } else if (n.k === "s") { let cx = x; for (const c of n.kids) { draw(c, cx, y); cx += c.w; } }
     else {
       let cy = y - n.h / 2;
@@ -580,7 +612,7 @@ function circuit(spec) {
   p.line([[left, by - 14], [left, top], [left + 70, top]], { w: 3 }); p.line([[left + 70 + tree.w, top], [right, top], [right, bottom], [left, bottom], [left, by + 14]], { w: 3 });
   p.line([[left - 22, by - 14], [left + 22, by - 14]], { w: 3.5 }); p.line([[left - 11, by + 14], [left + 11, by + 14]], { w: 6 }); // long line is +
   p.text(left - 30, by - 8, "+", { anchor: "end", size: 22, bold: true }); p.text(left - 30, by + 22, "−", { anchor: "end", size: 22, bold: true });
-  if (V > 0) { p.text(left - 30, by + 52, `${fmt(V)} V`, { anchor: "end", size: 19 }); p.arrow(left + 14, top - 16, left + 58, top - 16, { c: "red", w: 3 }); p.text(left + 12, top - 28, `I = ${fmt(V / Req, 2)} A`, { c: "red", size: 18 }); }
+  if (V > 0) { p.text(left - 30, by + 52, `${fmt(V)} V`, { anchor: "end", size: 19 }); p.arrow(left + 14, top - 16, left + 58, top - 16, { c: "red", w: 3 }); p.text(left + 12, top - 28, practising() ? "I = ?" : `I = ${fmt(V / Req, 2)} A`, { c: "red", size: 18, given: true }); }
   const facts = { total_resistance_ohm: Number(fmt(Req, 3)) };
   if (V > 0) Object.assign(facts, { total_current_A: Number(fmt(V / Req, 4)), components: parts });
   return finish(p, { scale: "schematic", facts, note: V > 0 ? "The red arrow is conventional current (from + round to −). Electrons move the other way." : "" });
@@ -651,7 +683,12 @@ function ray(spec) {
       const a = base + sign * (ang + 14), [x, y] = p.P(0, 0, 124, a); p.text(x, y + 6, s, { anchor: Math.cos(rad(a)) < 0 ? "end" : "start", c, size: 19, of, group: "angle" });
     };
     p.arc(0, 0, 60, 90, 90 + i, { c: "red", w: 2 }); wedge(90, 1, i, `i = ${fmt(i, 1)}°`, "red");
-    const reflect = (col, dash) => { const e = p.P(0, 0, L, 90 - i); p.arrow(0, 0, e[0], e[1], { c: col, w: 3.5, dash }); p.arc(0, 0, 60, 90 - i, 90, { c: col, w: 2 }); wedge(90, -1, i, `r = ${fmt(i, 1)}°`, col); };
+    // In practice the ray the student must find is left off: a dashed quarter-circle shows only where it could be.
+    const unknown = (from, to, s, col, at) => { p.arc(0, 0, 60, from, to, { c: col, w: 2, dash: "5 6" }); const [x, y] = p.P(0, 0, 118, at); p.text(x, y + 6, s, { anchor: "middle", c: col, size: 21, bold: true, given: true }); };
+    const reflect = (col, dash) => {
+      if (hidden("angle_of_reflection_deg")) { unknown(0, 90, "r = ?", col, 45); return; }
+      const e = p.P(0, 0, L, 90 - i); p.arrow(0, 0, e[0], e[1], { c: col, w: 3.5, dash }); p.arc(0, 0, 60, 90 - i, 90, { c: col, w: 2 }); wedge(90, -1, i, `r = ${fmt(i, 1)}°`, col);
+    };
     if (optic === "reflection") {
       for (let x = -260; x <= 260; x += 26) p.line([[x, 0], [x - 12, 14]], { w: 1.5, c: "#9a98ab" });
       reflect("blue");
@@ -663,7 +700,8 @@ function ray(spec) {
     p.line([[-270, 0], [270, 0], [270, 250], [-270, 250]], { close: true, w: 0, fill: "#bcd6f2", op: n2 > n1 ? 0.55 : 0.2 }); p.line([[-270, 0], [270, 0], [270, -250], [-270, -250]], { close: true, w: 0, fill: "#bcd6f2", op: n1 > n2 ? 0.55 : 0.2 });
     p.text(-262, -222, `n₁ = ${fmt(n1, 3)}`, { size: 19 }); p.text(-262, 236, `n₂ = ${fmt(n2, 3)}`, { size: 19 });
     const facts = { angle_of_incidence_deg: i, ...(crit !== null ? { critical_angle_deg: Number(fmt(crit, 2)) } : {}) };
-    if (sinR > 1) { reflect("blue"); p.text(18, 64, "Total internal reflection", { c: "blue", bold: true }); facts.result = `total internal reflection (the angle is past the critical angle of ${fmt(crit, 1)}°)`; }
+    if (hidden("angle_of_refraction_deg") || hidden("result")) { unknown(270, 360, "R = ?", "blue", 315); if (sinR <= 1) Object.assign(facts, { angle_of_refraction_deg: Number(fmt(deg(Math.asin(sinR)), 2)) }); else facts.result = "total internal reflection"; }
+    else if (sinR > 1) { reflect("blue"); p.text(18, 64, "Total internal reflection", { c: "blue", bold: true }); facts.result = `total internal reflection (the angle is past the critical angle of ${fmt(crit, 1)}°)`; }
     else {
       const r = deg(Math.asin(sinR)), e = p.P(0, 0, L, 270 + r);
       p.arrow(0, 0, e[0], e[1], { c: "blue", w: 3.5 }); p.arc(0, 0, 60, 270, 270 + r, { c: "blue", w: 2 }); wedge(270, 1, r, `R = ${fmt(r, 1)}°`, "blue");
@@ -747,14 +785,19 @@ const SUBJECT = { triangle: "mathematics", unit_circle: "mathematics", vectors: 
 function build(kind, spec) {
   const k = word(kind);
   if (!KINDS[k]) return { ok: false, unsupported: true, errors: [`There is no checked diagram for "${kind}" yet. Explain it in words, or use one of: ${Object.keys(KINDS).join(", ")}.`] };
-  try { const d = KINDS[k](spec && typeof spec === "object" ? spec : {}); return { ...d, kind: k, subject: SUBJECT[k] }; }
+  try {
+    HIDE = startHide(spec);
+    const d = KINDS[k](spec && typeof spec === "object" ? spec : {});
+    return { ...d, kind: k, subject: SUBJECT[k], ...(HIDE ? { concealed: { facts: [...HIDE.keys], labels: HIDE.masked.length } } : {}) };
+  }
   catch (e) {
     if (e instanceof Bad) return { ok: false, kind: k, errors: e.errors };
     console.error("[diagrams]", k, e); // a fault in the drawing code must never put a wrong picture up
     return { ok: false, kind: k, errors: ["This diagram could not be drawn reliably. Explain it in words instead."] };
   }
+  finally { HIDE = null; }
 }
-const api = { build, kinds: () => Object.keys(KINDS), subjectOf: (k) => SUBJECT[k], _add: (name, subject, fn) => { KINDS[name] = fn; SUBJECT[name] = subject; }, _kit: { pen, finish, fail, need, num, has, fmt, near, list, word, rad, deg, textBox, hit } };
+const api = { build, kinds: () => Object.keys(KINDS), subjectOf: (k) => SUBJECT[k], _add: (name, subject, fn) => { KINDS[name] = fn; SUBJECT[name] = subject; }, _kit: { pen, finish, fail, need, num, has, fmt, near, list, word, rad, deg, textBox, hit, hidden, practising } };
 (typeof window !== "undefined" ? window : globalThis).diagrams = api;
 })();
 
@@ -1521,12 +1564,12 @@ function periodicTable(spec) {
     const on = fam ? FAMILY[fam](Z, group, row) : els.includes(Z) || (grp !== null && group === grp) || (per !== null && period === per);
     if (on) lit.push(SYM[Z - 1]);
     p.line([[x, y], [x + cw, y], [x + cw, y + ch], [x, y + ch]], { close: true, w: 1.2, c: "#6b6880", fill: on ? "#ffd866" : NONMETAL.has(Z) ? "#cfe9c0" : METALLOID.has(Z) ? "#f6d6a8" : "#d6e2f5", op: on ? 1 : 0.75 });
-    p.text(x + cw / 2, y + 30, SYM[Z - 1], { anchor: "middle", size: 15, bold: true, free: true, quiet: true }); p.text(x + 3, y + 11, String(Z), { size: 8.5, c: "#4a4860", free: true, quiet: true });
+    p.text(x + cw / 2, y + 30, SYM[Z - 1], { anchor: "middle", size: 15, bold: true, free: true, quiet: true, tick: true }); p.text(x + 3, y + 11, String(Z), { size: 8.5, c: "#4a4860", free: true, quiet: true, tick: true });
   }
-  for (let g = 1; g <= 18; g++) p.text((g - 0.5) * cw, (g === 1 || g === 18 ? 0 : g === 2 || g >= 13 ? ch : 3 * ch) - 6, String(g), { anchor: "middle", size: 11, c: "#6b6880", free: true, quiet: true });
-  for (let r = 1; r <= (upTo === 118 ? 7 : 4); r++) p.text(-8, (r - 1) * ch + 26, String(r), { anchor: "end", size: 11, c: "#6b6880", free: true, quiet: true });
-  if (upTo === 118) p.text(2 * cw + cw / 2, 5 * ch + 25, "57–71", { anchor: "middle", size: 9, c: "#4a4860", free: true, quiet: true }); if (upTo === 118) p.text(2 * cw + cw / 2, 6 * ch + 25, "89–103", { anchor: "middle", size: 9, c: "#4a4860", free: true, quiet: true });
-  [["#d6e2f5", "metals"], ["#f6d6a8", "metalloids"], ["#cfe9c0", "non-metals"], ...(lit.length ? [["#ffd866", "highlighted"]] : [])].forEach(([c, name], i) => { const x = 2 * cw + i * 130, y = (upTo === 118 ? 10 : 4) * ch + 32; p.line([[x, y], [x + 16, y], [x + 16, y + 16], [x, y + 16]], { close: true, w: 1.2, fill: c, op: 1 }); p.text(x + 22, y + 14, name, { size: 14, c: "#4a4860", free: true, quiet: true }); });
+  for (let g = 1; g <= 18; g++) p.text((g - 0.5) * cw, (g === 1 || g === 18 ? 0 : g === 2 || g >= 13 ? ch : 3 * ch) - 6, String(g), { anchor: "middle", size: 11, c: "#6b6880", free: true, quiet: true, tick: true });
+  for (let r = 1; r <= (upTo === 118 ? 7 : 4); r++) p.text(-8, (r - 1) * ch + 26, String(r), { anchor: "end", size: 11, c: "#6b6880", free: true, quiet: true, tick: true });
+  if (upTo === 118) p.text(2 * cw + cw / 2, 5 * ch + 25, "57–71", { anchor: "middle", size: 9, c: "#4a4860", free: true, quiet: true, tick: true }); if (upTo === 118) p.text(2 * cw + cw / 2, 6 * ch + 25, "89–103", { anchor: "middle", size: 9, c: "#4a4860", free: true, quiet: true, tick: true });
+  [["#d6e2f5", "metals"], ["#f6d6a8", "metalloids"], ["#cfe9c0", "non-metals"], ...(lit.length ? [["#ffd866", "highlighted"]] : [])].forEach(([c, name], i) => { const x = 2 * cw + i * 130, y = (upTo === 118 ? 10 : 4) * ch + 32; p.line([[x, y], [x + 16, y], [x + 16, y + 16], [x, y + 16]], { close: true, w: 1.2, fill: c, op: 1 }); p.text(x + 22, y + 14, name, { size: 14, c: "#4a4860", free: true, quiet: true, tick: true }); });
   const facts = { rows: "periods 1 to 7 run across; groups 1 to 18 run down", highlighted: lit };
   if (els.length === 1 && !fam) { const Z = els[0], [row, g, rp] = placeOf(Z); Object.assign(facts, { element: SYM[Z - 1], atomic_number: Z, period: rp || row, group: rp ? "f-block (no group number)" : g, kind: NONMETAL.has(Z) ? "non-metal" : METALLOID.has(Z) ? "metalloid" : "metal", ...(!rp && (g <= 2 || g >= 13) ? { valence_electrons: Z === 2 ? 2 : g <= 2 ? g : g - 10 } : {}) }); }
   return finish(p, { scale: "schematic", note: "Group numbers are along the top, periods down the side. A few elements beside the staircase (such as polonium and astatine) are classed differently in different textbooks.", facts });
@@ -1541,8 +1584,8 @@ function titration(spec) {
   for (let i = 0; i <= 120; i++) vs.push((Vmax * i) / 120); for (let k = -30; k <= 30; k++) vs.push(Veq * (1 + (Math.sign(k) * 10 ** (-4 + Math.abs(k) / 10)) / 10));
   const curve = [...new Set(vs.filter((v) => v >= 0 && v <= Vmax))].sort((a, b) => a - b).map((v) => [X(v), Y(pH(v))]);
   p.line([[0, 0], [W, 0]], { w: 2.5 }); p.line([[0, 0], [0, -H]], { w: 2.5 });
-  for (let ph = 0; ph <= 14; ph += 2) { p.line([[-6, Y(ph)], [0, Y(ph)]], { w: 2 }); p.text(-12, Y(ph) + 5, String(ph), { anchor: "end", size: 15, c: "#6b6880", free: true, quiet: true }); if (ph) p.line([[0, Y(ph)], [W, Y(ph)]], { w: 1, c: "#dcd9e8", bg: true }); }
-  for (let i = 0; i <= 4; i++) { const v = (Vmax * i) / 4; p.line([[X(v), 0], [X(v), 6]], { w: 2 }); p.text(X(v), 24, fmt(v, 1), { anchor: "middle", size: 15, c: "#6b6880", free: true, quiet: true }); }
+  for (let ph = 0; ph <= 14; ph += 2) { p.line([[-6, Y(ph)], [0, Y(ph)]], { w: 2 }); p.text(-12, Y(ph) + 5, String(ph), { anchor: "end", size: 15, c: "#6b6880", free: true, quiet: true, tick: true }); if (ph) p.line([[0, Y(ph)], [W, Y(ph)]], { w: 1, c: "#dcd9e8", bg: true }); }
+  for (let i = 0; i <= 4; i++) { const v = (Vmax * i) / 4; p.line([[X(v), 0], [X(v), 6]], { w: 2 }); p.text(X(v), 24, fmt(v, 1), { anchor: "middle", size: 15, c: "#6b6880", free: true, quiet: true, tick: true }); }
   p.text(W / 2, 52, "Volume of base added (mL)", { anchor: "middle", size: 17 }); p.text(-14, -H - 14, "pH", { anchor: "end", size: 18, bold: true });
   p.line(curve, { w: 3.5, c: "blue" });
   const pe = pH(Veq); p.line([[X(Veq), 0], [X(Veq), Y(pe)]], { w: 1.6, dash: "6 6", c: "red" }); p.dot(X(Veq), Y(pe), { c: "red" });
@@ -1633,8 +1676,8 @@ const nice = (range, most) => { for (let e = -6; e < 9; e++) for (const m of [1,
 function axes(p, x0, x1, y0, y1, W, H, xl, yl) {
   const X = (v) => ((v - x0) / (x1 - x0)) * W, Y = (v) => -((v - y0) / (y1 - y0)) * H, sx = nice(x1 - x0, 8), sy = nice(y1 - y0, 7);
   p.line([[0, 0], [W, 0]], { w: 2.5 }); p.line([[0, 0], [0, -H]], { w: 2.5 });
-  for (let k = Math.ceil(x0 / sx - 1e-9); k * sx <= x1 + sx * 1e-6; k++) { const v = k * sx; p.line([[X(v), 0], [X(v), 6]], { w: 2 }); p.text(X(v), 24, minus(v, 6), { anchor: "middle", size: 15, c: "#6b6880", free: true, quiet: true }); }
-  for (let k = Math.ceil(y0 / sy - 1e-9); k * sy <= y1 + sy * 1e-6; k++) { const v = k * sy; p.line([[-6, Y(v)], [0, Y(v)]], { w: 2 }); p.text(-12, Y(v) + 5, minus(v, 6), { anchor: "end", size: 15, c: "#6b6880", free: true, quiet: true }); if (v > y0) p.line([[0, Y(v)], [W, Y(v)]], { w: 1, c: "#dcd9e8", bg: true }); }
+  for (let k = Math.ceil(x0 / sx - 1e-9); k * sx <= x1 + sx * 1e-6; k++) { const v = k * sx; p.line([[X(v), 0], [X(v), 6]], { w: 2 }); p.text(X(v), 24, minus(v, 6), { anchor: "middle", size: 15, c: "#6b6880", free: true, quiet: true, tick: true }); }
+  for (let k = Math.ceil(y0 / sy - 1e-9); k * sy <= y1 + sy * 1e-6; k++) { const v = k * sy; p.line([[-6, Y(v)], [0, Y(v)]], { w: 2 }); p.text(-12, Y(v) + 5, minus(v, 6), { anchor: "end", size: 15, c: "#6b6880", free: true, quiet: true, tick: true }); if (v > y0) p.line([[0, Y(v)], [W, Y(v)]], { w: 1, c: "#dcd9e8", bg: true }); }
   if (xl) p.text(W / 2, 52, String(xl).slice(0, 40), { anchor: "middle", size: 17, free: true }); if (yl) p.text(-8, -H - 16, String(yl).slice(0, 30), { size: 17, free: true });
   return { X, Y };
 }
@@ -1795,10 +1838,10 @@ function functionGraph(spec) {
   const W = 560, H = 320, X = (x) => ((x - x0) / (x1 - x0)) * W, Y = (y) => -((y - y0) / (y1 - y0)) * H, p = pen();
   const sy = nice(y1 - y0, 7), sx = usePi ? [Math.PI / 6, Math.PI / 4, Math.PI / 2, Math.PI, 2 * Math.PI].find((s) => (x1 - x0) / s <= 9) || 2 * Math.PI : nice(x1 - x0, 9);
   const ax = x0 <= 0 && x1 >= 0 ? X(0) : 0, ay = y0 <= 0 && y1 >= 0 ? Y(0) : 0;
-  for (let k = Math.ceil(x0 / sx - 1e-9); k * sx <= x1 + 1e-9; k++) { const v = k * sx; p.line([[X(v), 0], [X(v), -H]], { w: 1, c: "#dcd9e8", bg: true }); p.text(X(v), 24, usePi ? piStr(v) : minus(v, 6), { anchor: "middle", size: 15, c: "#6b6880", free: true, quiet: true }); }
-  for (let k = Math.ceil(y0 / sy - 1e-9); k * sy <= y1 + 1e-9; k++) { const v = k * sy; p.line([[0, Y(v)], [W, Y(v)]], { w: 1, c: "#dcd9e8", bg: true }); p.text(-10, Y(v) + 5, minus(v, 6), { anchor: "end", size: 15, c: "#6b6880", free: true, quiet: true }); }
+  for (let k = Math.ceil(x0 / sx - 1e-9); k * sx <= x1 + 1e-9; k++) { const v = k * sx; p.line([[X(v), 0], [X(v), -H]], { w: 1, c: "#dcd9e8", bg: true }); p.text(X(v), 24, usePi ? piStr(v) : minus(v, 6), { anchor: "middle", size: 15, c: "#6b6880", free: true, quiet: true, tick: true }); }
+  for (let k = Math.ceil(y0 / sy - 1e-9); k * sy <= y1 + 1e-9; k++) { const v = k * sy; p.line([[0, Y(v)], [W, Y(v)]], { w: 1, c: "#dcd9e8", bg: true }); p.text(-10, Y(v) + 5, minus(v, 6), { anchor: "end", size: 15, c: "#6b6880", free: true, quiet: true, tick: true }); }
   p.line([[0, 0], [W, 0], [W, -H], [0, -H]], { close: true, w: 1.2, c: "#9a98ab", bg: true });
-  p.arrow(0, ay, W + 16, ay, { w: 2, head: 10 }); p.arrow(ax, 0, ax, -H - 16, { w: 2, head: 10 }); p.text(W + 22, ay + 6, "x", { size: 18, free: true, quiet: true }); p.text(ax + 8, -H - 14, "y", { size: 18, free: true, quiet: true });
+  p.arrow(0, ay, W + 16, ay, { w: 2, head: 10 }); p.arrow(ax, 0, ax, -H - 16, { w: 2, head: 10 }); p.text(W + 22, ay + 6, "x", { size: 18, free: true, quiet: true, tick: true }); p.text(ax + 8, -H - 14, "y", { size: 18, free: true, quiet: true, tick: true });
   const facts = [];
   compiled.forEach((c, i) => {
     const twin = compiled.slice(0, i).find((o) => c.ys.every((y, k) => (!Number.isFinite(y) && !Number.isFinite(o.ys[k])) || Math.abs(y - o.ys[k]) < 1e-6 * Math.max(1, Math.abs(y))));
@@ -1815,7 +1858,75 @@ function functionGraph(spec) {
     const fin = c.ys.filter(Number.isFinite), show = (v) => (usePi ? piStr(v) : Number(fmt(v, 3))), hi = Math.max(...fin), lo = Math.min(...fin), breaks = c.ys.some((y, k) => k && Number.isFinite(y) && Number.isFinite(c.ys[k - 1]) && Math.abs(y - c.ys[k - 1]) > jump);
     facts.push({ function: c.label, ...(x0 <= 0 && x1 >= 0 && Number.isFinite(c.fn(0)) ? { y_intercept: Number(fmt(c.fn(0), 4)) } : {}), x_intercepts: uniq.map(show), highest_in_view: hi > y1 ? "rises beyond the top of the window" : Number(fmt(hi, 4)), lowest_in_view: lo < y0 ? "falls beyond the bottom of the window" : Number(fmt(lo, 4)), ...(breaks ? { breaks: "the curve has breaks (vertical asymptotes) where the function is undefined" } : {}), ...(twin ? { identical_to: twin.label } : {}) });
   });
-  return finish(p, { scale: "scale", note: `Each curve is plotted from its formula, point by point.${compiled.some((c, i) => facts[i].identical_to) ? " A dashed curve lies exactly on top of another: they are the same function." : ""}`, facts: { window: { x: [usePi ? piStr(x0) : x0, usePi ? piStr(x1) : x1], y: [Number(fmt(y0, 3)), Number(fmt(y1, 3))] }, curves: facts } });
+  // ----- calculus and curve analysis, worked out from the first function -----
+  const f = compiled[0].fn, more = {}, notes = [], hD = (x1 - x0) * 1e-5, h2 = (x1 - x0) * 1e-3, K = { free: true, quiet: true };
+  const d1 = (x) => (f(x + hD) - f(x - hD)) / (2 * hD), d2 = (x) => (f(x + h2) - 2 * f(x) + f(x - h2)) / (h2 * h2);
+  const val = (v, dp = 3) => Number(fmt(v, dp)), xy = (x, y) => `(${usePi ? piStr(x) : minus(val(x), 6)}, ${minus(val(y), 6)})`, inY = (y) => Number.isFinite(y) && y >= y0 && y <= y1;
+  const across = (x, y, m, o) => { const pts = [[x0, y + m * (x0 - x)], [x1, y + m * (x1 - x)]]; let [a, b] = pts; if (Math.abs(m) > 1e-12) { const clipTo = (q, other) => { const yy = Math.min(Math.max(q[1], y0), y1); return yy === q[1] ? q : [x + (yy - y) / m, yy]; }; a = clipTo(a, b); b = clipTo(b, a); } p.line([[X(a[0]), Y(a[1])], [X(b[0]), Y(b[1])]], o); };
+  if (has(spec.secant?.[0])) {
+    const [a, b] = list(spec.secant).map(num), fa = f(a), fb = f(b);
+    need(Number.isFinite(fa) && Number.isFinite(fb) && a !== b && a >= x0 && b <= x1, "secant needs two different x-values inside the window where the function is defined.");
+    const m = (fb - fa) / (b - a);
+    across(a, fa, m, { c: "orange", w: 2.5, dash: "10 6" }); [[a, fa], [b, fb]].forEach(([x, y]) => p.circle(X(x), Y(y), 5, { c: "orange", fill: "orange", w: 1, op: 1 }));
+    p.text(X(b) + 10, Y(fb) + 22, `secant: slope ${minus(val(m), 6)}`, { size: 17, c: "orange", bold: true, ...K });
+    more.secant = { from: [val(a, 4), val(fa, 4)], to: [val(b, 4), val(fb, 4)], average_rate_of_change: val(m, 4) }; notes.push("The secant's slope is the average rate of change between its two points.");
+  }
+  if (has(spec.tangent_at)) {
+    const a = num(spec.tangent_at), fa = f(a), m = d1(a);
+    need(Number.isFinite(fa) && Number.isFinite(m) && a >= x0 && a <= x1, "tangent_at must be an x-value inside the window where the function is defined and smooth.");
+    across(a, fa, m, { c: "red", w: 2.5 }); p.circle(X(a), Y(fa), 5.5, { c: "red", fill: "red", w: 1, op: 1 });
+    p.text(X(a) + 10, Y(fa) - 12, `tangent at ${xy(a, fa)}: slope ${minus(val(m), 6)}`, { size: 17, c: "red", bold: true, ...K });
+    more.tangent = { at_x: val(a, 4), point: [val(a, 4), val(fa, 4)], slope: val(m, 4), equation: `y = ${val(m, 4)}(x − ${val(a, 4)}) + ${val(fa, 4)}` }; notes.push("The tangent's slope is the instantaneous rate of change, f′, at that point.");
+  }
+  if (spec.show_derivative === true || spec.show_derivative === "true") {
+    const jump = (y1 - y0) * 0.75; let run = [];
+    const flush = () => { if (run.length > 1) p.line(run, { w: 3, c: "purple", dash: "9 7" }); run = []; };
+    xs.forEach((x) => { const y = d1(x); if (!inY(y) || (run.length && Math.abs(Y(y) - run[run.length - 1][1]) > (jump / (y1 - y0)) * H)) { flush(); return; } run.push([X(x), Y(y)]); });
+    flush();
+    p.text(W, -H - 12, "dashed: y = f′(x), the slope of f", { anchor: "end", size: 17, c: "purple", bold: true, ...K });
+    more.derivative = { drawn: "dashed purple curve", note: "Where f′ is zero, f has a horizontal tangent; where f′ is positive, f rises." }; notes.push("The dashed curve is the derivative: its height is the slope of the solid curve at the same x.");
+  }
+  if (spec.features === true || spec.features === "true" || has(spec.tangent_at) || spec.show_derivative === true) {
+    const smooth = (k) => Number.isFinite(compiled[0].ys[k]) && Number.isFinite(compiled[0].ys[k - 1]) && Math.abs(compiled[0].ys[k] - compiled[0].ys[k - 1]) < (y1 - y0) * 0.75;
+    const bis = (g, lo, hi) => { for (let t = 0; t < 60; t++) { const m = (lo + hi) / 2; if (g(lo) * g(m) <= 0) hi = m; else lo = m; } return (lo + hi) / 2; };
+    const turning = [], inflect = [], big = Math.max(...compiled[0].ys.filter(Number.isFinite).map(Math.abs), 1);
+    for (let k = 2; k < xs.length - 1; k++) {
+      if (!smooth(k) || !smooth(k - 1)) continue;
+      const a = d1(xs[k - 1]), b = d1(xs[k]);
+      // a sample can land exactly on the point (the slope there is exactly zero): then look one sample further on
+      const flips = (u0, u1, next) => Number.isFinite(u0) && Number.isFinite(u1) && (u0 * u1 < 0 || (Math.abs(u1) < 1e-9 && Number.isFinite(next) && u0 * next < 0));
+      if (flips(a, b, d1(xs[k + 1])) && turning.length < 8) { const c = Math.abs(b) < 1e-9 ? xs[k] : bis(d1, xs[k - 1], xs[k]), y = f(c); if (Number.isFinite(y)) turning.push({ x: c, y, kind: a > 0 ? "local maximum" : "local minimum" }); }
+      const u = d2(xs[k - 1]), w = d2(xs[k]);
+      if (flips(u, w, d2(xs[k + 1])) && Math.max(Math.abs(u), Math.abs(d2(xs[k + 1]))) > 1e-4 * big && inflect.length < 8) { const c = Math.abs(w) < 1e-9 ? xs[k] : bis(d2, xs[k - 1], xs[k]), y = f(c); if (Number.isFinite(y) && Math.abs(d2(c)) < 1e-2 * (1 + Math.abs(u) + Math.abs(w))) inflect.push({ x: c, y }); }
+    }
+    // Places where the function is undefined: a hole if both sides agree, a vertical asymptote if it runs off.
+    const holes = [], vas = [], cand = new Set();
+    for (let v = Math.ceil(x0 * 4) / 4; v <= x1 + 1e-9; v += 0.25) cand.add(Number(v.toFixed(6)));
+    if (trig) for (let v = Math.ceil(x0 / (Math.PI / 4)) * (Math.PI / 4); v <= x1 + 1e-9; v += Math.PI / 4) cand.add(v);
+    for (let k = 1; k < xs.length; k++) { const a = compiled[0].ys[k - 1], b = compiled[0].ys[k]; if (Number.isFinite(a) && Number.isFinite(b) && a * b < 0 && Math.abs(b - a) > (y1 - y0) * 0.75) cand.add(bis(f, xs[k - 1], xs[k])); }
+    for (const c of [...cand].sort((u, w) => u - w)) {
+      const at = f(c), e = (x1 - x0) * 1e-7, l = f(c - e), r = f(c + e);
+      if (Number.isFinite(at) && Math.abs(at) < 1e7 * big) continue;
+      if (Number.isFinite(l) && Number.isFinite(r) && Math.abs(l - r) < 1e-4 * (1 + Math.abs(l)) && Math.abs(l) < 1e6 * big) { if (!holes.some((q) => Math.abs(q.x - c) < 1e-6)) holes.push({ x: c, y: (l + r) / 2 }); }
+      else if ((!Number.isFinite(l) || Math.abs(l) > 1e3 * big) || (!Number.isFinite(r) || Math.abs(r) > 1e3 * big)) { if (!vas.some((q) => Math.abs(q - c) < 1e-6)) vas.push(c); }
+    }
+    const far = (sgn) => { const a = f(sgn * 1e6), b = f(sgn * 1e8); if (Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) < 1e-4 * (1 + Math.abs(a))) return { horizontal: Math.abs(b) < 1e-7 ? 0 : b }; const m = (f(sgn * 1e6) - f(sgn * 5e5)) / (sgn * 5e5), c0 = f(sgn * 1e6) - m * sgn * 1e6, chk = f(sgn * 1e7) - (m * sgn * 1e7 + c0); const isLine = [1.3, -2.7, 5.1].every((x) => { const y = f(x); return Number.isFinite(y) && Math.abs(y - (m * x + c0)) < 1e-6 * (1 + Math.abs(y)); }); return Number.isFinite(m) && Math.abs(m) > 1e-9 && Number.isFinite(chk) && Math.abs(chk) < 1e-3 * (1 + Math.abs(c0)) && !trig && !isLine ? { oblique: [m, c0] } : {}; };
+    const R = far(1), Lf = far(-1), ends = [];
+    const round = (v) => (Math.abs(v - Math.round(v * 1e4) / 1e4) < 1e-6 ? Math.round(v * 1e4) / 1e4 : v);
+    for (const [side, e] of [["x → ∞", R], ["x → −∞", Lf]]) { if (e.horizontal !== undefined) ends.push({ as: side, horizontal_asymptote: `y = ${val(round(e.horizontal), 4)}` }); else if (e.oblique) ends.push({ as: side, oblique_asymptote: `y = ${val(round(e.oblique[0]), 4) === 1 ? "" : val(round(e.oblique[0]), 4)}x ${round(e.oblique[1]) < 0 ? "−" : "+"} ${Math.abs(val(round(e.oblique[1]), 4))}` }); }
+    const hs = [...new Set([R, Lf].filter((e) => e.horizontal !== undefined).map((e) => val(round(e.horizontal), 4)))], ob = [R, Lf].find((e) => e.oblique);
+    if (spec.features === true || spec.features === "true") {
+      vas.forEach((c) => { p.line([[X(c), Y(y0)], [X(c), Y(y1)]], { dash: "8 7", w: 1.8, c: "#6b6880" }); p.text(X(c) + 6, Y(y1) + 16, `x = ${usePi ? piStr(c) : minus(val(c), 6)}`, { size: 15, c: "#6b6880", ...K }); });
+      hs.forEach((yv) => { if (inY(yv)) { p.line([[X(x0), Y(yv)], [X(x1), Y(yv)]], { dash: "8 7", w: 1.8, c: "#6b6880" }); p.text(X(x1) - 6, Y(yv) - 8, `y = ${minus(yv, 6)}`, { anchor: "end", size: 15, c: "#6b6880", ...K }); } });
+      if (ob) across(0, round(ob.oblique[1]), round(ob.oblique[0]), { dash: "8 7", w: 1.8, c: "#6b6880" });
+      holes.forEach((q) => { if (inY(q.y)) { p.circle(X(q.x), Y(q.y), 6, { c: "blue", w: 2.5, fill: "#fffdf7", op: 1 }); p.text(X(q.x) + 10, Y(q.y) - 10, `hole ${xy(q.x, q.y)}`, { size: 15, c: "blue", ...K }); } });
+      turning.forEach((q) => { if (inY(q.y)) { p.circle(X(q.x), Y(q.y), 5, { c: "blue", fill: "blue", w: 1, op: 1 }); p.text(X(q.x), Y(q.y) + (q.kind === "local maximum" ? -12 : 24), `${q.kind === "local maximum" ? "max" : "min"} ${xy(q.x, q.y)}`, { anchor: "middle", size: 15, c: "blue", bold: true, ...K }); } });
+      inflect.forEach((q) => { if (inY(q.y)) { p.circle(X(q.x), Y(q.y), 4.5, { c: "green", fill: "#fffdf7", w: 2.5, op: 1 }); const down = d1(q.x) < 0; p.text(X(q.x) + 10, Y(q.y) + (down ? -12 : 22), `inflection ${xy(q.x, q.y)}`, { size: 14, c: "green", ...K }); } });
+      notes.push("Dashed grey lines are asymptotes (the curve approaches them); an open circle is a hole (one missing point).");
+    }
+    more.analysis = { turning_points: turning.map((q) => ({ x: usePi ? piStr(q.x) : val(q.x, 4), y: val(q.y, 4), kind: q.kind })), inflection_points: inflect.map((q) => ({ x: usePi ? piStr(q.x) : val(q.x, 4), y: val(q.y, 4) })), vertical_asymptotes: vas.map((c) => (usePi ? piStr(c) : val(c, 4))), holes: holes.map((q) => ({ x: val(q.x, 4), y: val(q.y, 4) })), end_behaviour: ends, increasing_where: "f′ > 0", decreasing_where: "f′ < 0" };
+  }
+  return finish(p, { scale: "scale", note: `Each curve is plotted from its formula, point by point.${compiled.some((c, i) => facts[i].identical_to) ? " A dashed curve lies exactly on top of another: they are the same function." : ""}${notes.length ? ` ${notes.join(" ")}` : ""}`, facts: { window: { x: [usePi ? piStr(x0) : x0, usePi ? piStr(x1) : x1], y: [Number(fmt(y0, 3)), Number(fmt(y1, 3))] }, curves: facts, ...more } });
 }
 
 function superposition(spec) {
@@ -1916,4 +2027,256 @@ function conceptMap(spec) {
   return finish(p, { scale: "model", note: "The box at the top divides into the ones below it. The app has checked the tree is complete, not whether the science is right.", facts: { layout, top: roots[0].label, tree: nodes.filter((n) => kids(n.id).length).map((n) => `${n.label}: ${kids(n.id).map((c) => c.label).join(", ")}`) } });
 }
 for (const [name, subject, fn] of [["function_graph", "mathematics", functionGraph], ["superposition", "physics", superposition], ["diffraction", "physics", diffraction], ["concept_map", "any", conceptMap]]) diagrams._add(name, subject, fn);
+})();
+
+/* ---------- Grade 12 course kinds: sign charts, motion graphs, circular motion, energy bars, orbits, lines and planes in space, energy levels ---------- */
+(() => {
+const { pen, finish, fail, need, num, has, fmt, list, word, rad } = diagrams._kit;
+const L = { free: true, quiet: true }; // a label placed by hand, where this kind knows there is room
+const sci = (v, sig = 3) => { if (!Number.isFinite(v)) return "?"; if (v === 0) return "0"; const e = Math.floor(Math.log10(Math.abs(v))); if (e >= -2 && e < 5) return String(Number(v.toPrecision(sig))).replace("-", "−"); const m = Number((v / 10 ** e).toPrecision(sig)); return `${String(m).replace("-", "−")} × 10${String(e).replace("-", "⁻").replace(/\d/g, (d) => "⁰¹²³⁴⁵⁶⁷⁸⁹"[d])}`; };
+const sig = (v, n = 4) => Number(Number(v).toPrecision(n));
+const mns = (v, dp = 3) => fmt(v, dp).replace("-", "−");
+
+// A sign chart for f(x) on a number line, and the solution of an inequality read from it.
+function signChart(spec) {
+  const art = globalThis.tutorArt;
+  need(art?.compile, "The graphing engine isn't loaded. Explain in words.");
+  const expr = String(spec.expression || "").trim();
+  need(expr, 'Give the expression in x, e.g. "(x + 2)(x - 1)(x - 3)" or "(x - 1)/(x + 2)".');
+  let f; try { f = art.compile(expr); } catch (e) { fail(`"${expr}" could not be read as a function of x: ${String(e?.message || e).slice(0, 90)}`); }
+  const x0 = has(spec.x_min) ? num(spec.x_min) : -10, x1 = has(spec.x_max) ? num(spec.x_max) : 10;
+  need(x1 > x0, "x_max must be greater than x_min.");
+  const N = 4000, h = (x1 - x0) / N, xs = Array.from({ length: N }, (_, i) => x0 + (i + 0.5) * h), ys = xs.map((x) => f(x));
+  const fin = ys.filter(Number.isFinite).map(Math.abs).sort((a, b) => a - b);
+  need(fin.length > N / 2, `"${expr}" has no values over most of x = ${fmt(x0)} to ${fmt(x1)}. A sign chart needs a function defined on intervals.`);
+  const scale = 1 + fin[Math.floor(fin.length / 2)], crit = [];
+  const add = (x, type) => { const r = Math.abs(x - Math.round(x * 1e4) / 1e4) < 1e-7 ? Math.round(x * 1e4) / 1e4 : x; if (!crit.some((c) => Math.abs(c.x - r) < h * 2)) crit.push({ x: r, type }); };
+  const tern = (lo, hi, g) => { for (let i = 0; i < 80; i++) { const a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3; if (g(a) < g(b)) hi = b; else lo = a; } return (lo + hi) / 2; };
+  for (let k = 1; k < N; k++) {
+    const a = ys[k - 1], b = ys[k];
+    if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+    if (a * b < 0) { let lo = xs[k - 1], hi = xs[k]; for (let i = 0; i < 70; i++) { const m = (lo + hi) / 2, v = f(m); if (!Number.isFinite(v)) { lo = hi = m; break; } if (f(lo) * v <= 0) hi = m; else lo = m; } const c = (lo + hi) / 2, v = f(c); add(c, Number.isFinite(v) && Math.abs(v) < 1e-6 * scale ? "zero" : "undefined"); }
+    else if (k < N - 1 && Number.isFinite(ys[k + 1])) {
+      const A = Math.abs(a), B = Math.abs(b), C = Math.abs(ys[k + 1]);
+      if (B <= A && B <= C && B < 1e-3 * scale) { const c = tern(xs[k - 1], xs[k + 1], (x) => Math.abs(f(x))); if (Math.abs(f(c)) < 1e-9 * scale) add(c, "zero"); }
+      else if (B >= A && B >= C && B > 50 * scale) { const c = tern(xs[k - 1], xs[k + 1], (x) => -Math.abs(f(x))), v = f(c); if (!Number.isFinite(v) || Math.abs(v) > 1e8 * scale) add(c, "undefined"); }
+    }
+  }
+  crit.sort((a, b) => a.x - b.x);
+  need(crit.length <= 7, "This has too many sign changes in the window to show clearly. Narrow x_min and x_max.");
+  const sign = (a, b) => { const m = a === -Infinity ? (b === Infinity ? 0 : b - 1) : b === Infinity ? a + 1 : (a + b) / 2, v = f(m); need(Number.isFinite(v) && v !== 0, "The sign could not be worked out between two of the critical values."); return v > 0 ? 1 : -1; };
+  const edges = [-Infinity, ...crit.map((c) => c.x), Infinity], parts = edges.slice(1).map((b, i) => ({ a: edges[i], b, s: sign(edges[i], b) }));
+  const want = String(spec.relation || "").replace(/\s/g, "").replace("≥", ">=").replace("≤", "<=").replace(/^f\(x\)/, ""), rel = /^(>=|<=|>|<)0$/.test(want) ? want.slice(0, -1) : /positive/i.test(want) ? ">" : /negative/i.test(want) ? "<" : "";
+  const v = (x) => mns(x, 3), closed = rel.includes("=");
+  // The solution: the intervals with the right sign, joined across a zero when the zero itself is allowed.
+  let solution = "", pieces = [];
+  if (rel) {
+    const okSign = rel[0] === ">" ? 1 : -1, zeroAt = (x) => crit.some((c) => c.x === x && c.type === "zero"), runs = [];
+    parts.forEach((q) => { if (q.s !== okSign) return; const last = runs[runs.length - 1]; if (last && last.b === q.a && closed && zeroAt(q.a)) last.b = q.b; else runs.push({ a: q.a, b: q.b }); });
+    const single = closed ? crit.filter((c) => c.type === "zero" && !runs.some((r) => (r.a <= c.x && c.x <= r.b))).map((c) => c.x) : [];
+    pieces = [...runs.map((r) => ({ ...r, ca: closed && zeroAt(r.a), cb: closed && zeroAt(r.b) })), ...single.map((x) => ({ a: x, b: x, ca: true, cb: true }))].sort((p, q) => p.a - q.a);
+    solution = !pieces.length ? "no solution" : pieces.map((r) => (r.a === r.b ? `x = ${v(r.a)}` : r.a === -Infinity && r.b === Infinity ? "all real x" : r.a === -Infinity ? `x ${r.cb ? "≤" : "<"} ${v(r.b)}` : r.b === Infinity ? `x ${r.ca ? "≥" : ">"} ${v(r.a)}` : `${v(r.a)} ${r.ca ? "≤" : "<"} x ${r.cb ? "≤" : "<"} ${v(r.b)}`)).join("  or  ");
+  }
+  // Critical values are spaced evenly: a sign chart shows order and sign, not distance.
+  const p = pen(), W = 600, n = crit.length, X = (i) => ((i + 1) * W) / (n + 1), px = (x) => (x === -Infinity ? 0 : x === Infinity ? W : X(crit.findIndex((c) => c.x === x)));
+  p.text(0, -96, `f(x) = ${expr}${rel ? `     Solve f(x) ${rel.replace(">=", "≥").replace("<=", "≤")} 0` : ""}`, { size: 20, bold: true, ...L, given: true });
+  p.arrow(W / 2, 0, W + 22, 0, { w: 2.5, head: 10 }); p.arrow(W / 2, 0, -22, 0, { w: 2.5, head: 10 }); p.text(W + 30, 6, "x", { size: 18, ...L });
+  parts.forEach((q) => { const m = (px(q.a) + px(q.b)) / 2; p.text(m, -34, q.s > 0 ? "+" : "−", { anchor: "middle", size: 34, bold: true, c: q.s > 0 ? "green" : "red", ...L }); p.text(m, -64, q.s > 0 ? "positive" : "negative", { anchor: "middle", size: 15, c: "#6b6880", ...L }); });
+  pieces.forEach((r) => { if (r.a !== r.b) p.line([[px(r.a), 0], [px(r.b), 0]], { c: "blue", w: 7 }); });
+  crit.forEach((c, i) => {
+    const inSol = pieces.some((r) => (r.a === c.x && r.ca) || (r.b === c.x && r.cb) || (r.a < c.x && c.x < r.b));
+    if (c.type === "undefined") p.line([[X(i), -78], [X(i), 22]], { dash: "6 6", w: 1.8, c: "#6b6880" });
+    p.circle(X(i), 0, 7, { c: c.type === "undefined" ? "#6b6880" : "blue", w: 2.5, fill: rel && inSol && c.type === "zero" ? "blue" : "#fffdf7", op: 1 });
+    p.text(X(i), 34, v(c.x), { anchor: "middle", size: 19, bold: true, ...L }); p.text(X(i), 54, c.type === "zero" ? "f = 0" : "undefined", { anchor: "middle", size: 14, c: "#6b6880", ...L });
+  });
+  if (rel) p.text(0, 96, `Solution: ${solution}`, { size: 21, bold: true, c: "blue", ...L });
+  const name = (q) => (q.a === -Infinity && q.b === Infinity ? "all x" : q.a === -Infinity ? `x < ${v(q.b)}` : q.b === Infinity ? `x > ${v(q.a)}` : `${v(q.a)} < x < ${v(q.b)}`);
+  return finish(p, { scale: "schematic", note: `The critical values are in order but not spaced to scale.${rel ? " A filled dot is included in the solution; an open dot is not." : ""}`, facts: { zeros: crit.filter((c) => c.type === "zero").map((c) => Number(fmt(c.x, 4))), undefined_at: crit.filter((c) => c.type === "undefined").map((c) => Number(fmt(c.x, 4))), intervals: parts.map((q) => ({ interval: name(q), sign: q.s > 0 ? "positive" : "negative" })), ...(rel ? { solution } : {}) } });
+}
+
+// Position, velocity and acceleration against time for motion in a line, in stages of constant acceleration.
+function motionGraphs(spec) {
+  const segs = list(spec.segments).map((s) => ({ T: num(s?.duration), a: has(s?.acceleration) ? num(s.acceleration) : 0 }));
+  need(segs.length >= 1 && segs.length <= 5, "Give 1 to 5 segments, each with a duration (s) and an acceleration (m/s²; 0 for constant velocity).");
+  segs.forEach((s, i) => need(s.T > 0 && Number.isFinite(s.a), `Segment ${i + 1} needs a duration above 0 and a number for its acceleration.`));
+  const v0 = has(spec.initial_velocity) ? num(spec.initial_velocity) : 0, d0 = has(spec.initial_position) ? num(spec.initial_position) : 0;
+  need(Number.isFinite(v0) && Number.isFinite(d0), "initial_velocity and initial_position must be numbers.");
+  let t = 0, vv = v0, d = d0; const marks = [{ t: 0, v: v0, d: d0 }];
+  segs.forEach((s) => { s.t0 = t; s.v0 = vv; s.d0 = d; d += vv * s.T + 0.5 * s.a * s.T * s.T; vv += s.a * s.T; t += s.T; s.v1 = vv; s.d1 = d; marks.push({ t, v: vv, d }); });
+  const total = t, at = (tt) => { const s = segs.find((q) => tt <= q.t0 + q.T + 1e-12) || segs[segs.length - 1], u = tt - s.t0; return { d: s.d0 + s.v0 * u + 0.5 * s.a * u * u, v: s.v0 + s.a * u, a: s.a }; };
+  const show = list(spec.show).map(word), all = [["position", "d (m)", "d", "blue"], ["velocity", "v (m/s)", "v", "green"], ["acceleration", "a (m/s²)", "a", "red"]].filter(([k]) => !show.length || show.includes(k));
+  need(all.length, 'show can list "position", "velocity" and "acceleration".');
+  const p = pen(), W = 620, H = 104, gap = 62, X = (tt) => (tt / total) * W;
+  all.forEach(([name, axis, key, col], row) => {
+    const top = row * (H + gap), samples = Array.from({ length: 241 }, (_, i) => (total * i) / 240), vals = samples.map((tt) => at(tt)[key]);
+    let lo = Math.min(0, ...vals, ...(key === "a" ? segs.map((s) => s.a) : [])), hi = Math.max(0, ...vals, ...(key === "a" ? segs.map((s) => s.a) : []));
+    if (hi - lo < 1e-9) { hi += 1; lo -= key === "a" ? 1 : 0; }
+    const Y = (val) => top + H - ((val - lo) / (hi - lo)) * H;
+    p.line([[0, top], [0, top + H]], { w: 2 }); p.line([[0, Y(0)], [W + 14, Y(0)]], { w: 2 });
+    p.text(-10, top - 12, axis, { size: 17, bold: true, c: col, ...L }); p.text(W + 20, Y(0) + 6, "t (s)", { size: 15, c: "#6b6880", ...L });
+    marks.forEach((m, i) => { if (i) p.line([[X(m.t), top], [X(m.t), top + H]], { dash: "5 6", w: 1.2, c: "#b9b6c9", bg: true }); p.text(X(m.t), top + H + 20, mns(m.t, 2), { anchor: "middle", size: 14, c: "#6b6880", ...L, tick: true }); });
+    if (key === "a") segs.forEach((s) => { p.line([[X(s.t0), Y(s.a)], [X(s.t0 + s.T), Y(s.a)]], { c: col, w: 3.5 }); p.text((X(s.t0) + X(s.t0 + s.T)) / 2, Y(s.a) + (s.a >= 0 ? -9 : 20), `${mns(s.a, 2)}`, { anchor: "middle", size: 16, c: col, bold: true, ...L }); });
+    else {
+      p.line(samples.map((tt, i) => [X(tt), Y(vals[i])]), { c: col, w: 3.5 });
+      marks.forEach((m, i) => { const val = m[key]; p.circle(X(m.t), Y(val), 4, { c: col, fill: col, w: 1, op: 1 }); p.text(X(m.t) + (i === marks.length - 1 ? -8 : 8), Y(val) + (val >= (lo + hi) / 2 ? 20 : -10), mns(val, 2), { anchor: i === marks.length - 1 ? "end" : "start", size: 16, c: col, bold: true, ...L }); });
+    }
+  });
+  const disp = d - d0;
+  return finish(p, { scale: "scale", note: "The slope of the position graph is the velocity. The slope of the velocity graph is the acceleration, and the area under it is the displacement.", facts: { segments: segs.map((s) => ({ from_s: sig(s.t0), to_s: sig(s.t0 + s.T), acceleration: s.a, velocity_start: sig(s.v0), velocity_end: sig(s.v1), displacement: sig(s.d1 - s.d0) })), final_velocity: sig(vv), total_displacement: sig(disp), final_position: sig(d), total_time_s: sig(total), check: "The total displacement equals the area under the velocity-time graph (areas below the axis count as negative)." } });
+}
+
+// Uniform circular motion: velocity along the tangent, acceleration (and net force) towards the centre.
+function circularMotion(spec) {
+  const r = num(spec.radius); need(r > 0, "Give the radius in metres, above 0.");
+  let v = has(spec.speed) ? num(spec.speed) : NaN; const T0 = has(spec.period) ? num(spec.period) : has(spec.frequency) ? 1 / num(spec.frequency) : NaN;
+  if (!Number.isFinite(v)) { need(T0 > 0, "Give the speed (m/s), or the period (s), or the frequency (Hz)."); v = (2 * Math.PI * r) / T0; }
+  need(v > 0, "The speed must be above 0.");
+  if (has(spec.speed) && Number.isFinite(T0)) need(Math.abs((2 * Math.PI * r) / T0 - v) <= 0.01 * v, `That speed and period do not agree for this radius: v = 2πr/T = ${fmt((2 * Math.PI * r) / T0, 3)} m/s.`);
+  const T = (2 * Math.PI * r) / v, a = (v * v) / r, m = has(spec.mass) ? num(spec.mass) : NaN; if (has(spec.mass)) need(m > 0, "The mass must be above 0.");
+  const p = pen(), R = 150, ang = 35, [ox, oy] = p.P(0, 0, R, ang);
+  p.circle(0, 0, R, { w: 2, dash: "7 7", c: "#6b6880" }); p.circle(0, 0, 4, { fill: "#2b2a3a", w: 1, op: 1 }); p.text(-10, 22, "centre", { anchor: "end", size: 15, c: "#6b6880", ...L });
+  p.line([[0, 0], [ox, oy]], { w: 1.8, c: "#6b6880" }); p.text(ox / 2 + 6, oy / 2 + 24, `r = ${mns(r, 3)} m`, { size: 17, c: "#6b6880", ...L });
+  for (const g of [155, 275]) { const [gx, gy] = p.P(0, 0, R, g), [tx, ty] = p.P(gx, gy, 52, g + 90), [cx, cy] = p.P(gx, gy, 46, g + 180); p.circle(gx, gy, 6, { c: "#9a98ab", fill: "#dcd9e8", w: 1.5, op: 1 }); p.arrow(gx, gy, tx, ty, { c: "green", w: 2.2, op: 0.5 }); p.arrow(gx, gy, cx, cy, { c: "red", w: 2.2, op: 0.5 }); }
+  const [tx, ty] = p.P(ox, oy, 120, ang + 90), [cx, cy] = p.P(ox, oy, 84, ang + 180);
+  p.arrow(ox, oy, tx, ty, { c: "green", w: 4.5 }); p.arrow(ox, oy, cx, cy, { c: "red", w: 4.5 }); p.circle(ox, oy, 9, { c: "#2b2a3a", fill: "#2b2a3a", w: 1, op: 1 });
+  p.text(tx + 12, ty - 4, `v = ${mns(v, 3)} m/s`, { size: 19, c: "green", bold: true, ...L }); p.text(tx + 12, ty + 16, "along the tangent", { size: 15, c: "green", ...L });
+  let ly = R + 58; const row = (text, o) => { p.text(-R, ly, text, { size: 18, ...L, ...o }); ly += 26; };
+  row(`Acceleration a = v²/r = ${mns(a, 3)} m/s², towards the centre (red)`, { c: "red", bold: true });
+  if (Number.isFinite(m)) row(`Net force = ma = ${mns(m * a, 3)} N, towards the centre`, { c: "red" });
+  row(`Period T = 2πr/v = ${mns(T, 3)} s`, {});
+  return finish(p, { scale: "schematic", note: "The speed stays the same; the direction of the velocity keeps changing, which is why there is an acceleration. Centripetal force is the net force, not an extra force.", facts: { radius_m: r, speed_m_s: sig(v), period_s: sig(T), frequency_Hz: sig(1 / T), centripetal_acceleration_m_s2: sig(a), ...(Number.isFinite(m) ? { net_force_N: sig(m * a) } : {}), velocity_direction: "along the tangent", acceleration_direction: "towards the centre" } });
+}
+
+// Energy bar charts for an object at two or more moments. The app works the energies out and checks they add up.
+function energyBars(spec) {
+  const m = num(spec.mass), g = has(spec.g) ? num(spec.g) : 9.8, k = has(spec.spring_constant) ? num(spec.spring_constant) : 0;
+  need(m > 0, "Give the mass in kg, above 0."); need(g > 0 && k >= 0, "g must be above 0 and spring_constant cannot be negative.");
+  const st = list(spec.states).map((s, i) => ({ label: String(s?.label || `State ${i + 1}`).slice(0, 22), h: has(s?.height) ? num(s.height) : 0, v: has(s?.speed) ? num(s.speed) : 0, x: has(s?.compression) ? num(s.compression) : 0 }));
+  need(st.length >= 2 && st.length <= 4, "Give 2 to 4 states, each with a label and whichever of height (m), speed (m/s) and compression (m) apply.");
+  st.forEach((s) => { need([s.h, s.v, s.x].every(Number.isFinite), `State "${s.label}" has a value that is not a number.`); need(!s.x || k > 0, "A compression needs spring_constant (N/m)."); s.Ek = 0.5 * m * s.v * s.v; s.Eg = m * g * s.h; s.Ee = 0.5 * k * s.x * s.x; s.mech = s.Ek + s.Eg + s.Ee; });
+  const E0 = st[0].mech, tol = Math.max(Math.abs(E0) * 0.005, 1e-9);
+  st.forEach((s) => { need(s.mech <= E0 + tol, `Mechanical energy would rise from ${fmt(E0, 2)} J to ${fmt(s.mech, 2)} J at "${s.label}" with nothing doing work on the object. Check the speeds and heights.`); s.Eth = Math.abs(E0 - s.mech) <= tol ? 0 : E0 - s.mech; });
+  const kinds = [["Ek", "kinetic", "blue"], ["Eg", "gravitational", "green"], ["Ee", "elastic", "purple"], ["Eth", "thermal", "orange"]].filter(([key]) => st.some((s) => Math.abs(s[key]) > tol / 10));
+  need(kinds.length, "Every energy is zero: there is nothing to chart.");
+  const lo = Math.min(0, ...st.flatMap((s) => kinds.map(([key]) => s[key]))), hi = Math.max(E0, ...st.flatMap((s) => kinds.map(([key]) => s[key])), 1e-9);
+  const p = pen(), H = 230, bw = 40, groupW = kinds.length * (bw + 8) + 46, Y = (e) => -((e - lo) / (hi - lo)) * H, W = st.length * groupW;
+  p.line([[0, Y(0)], [W, Y(0)]], { w: 2 }); p.line([[0, 0], [0, -H - 14]], { w: 2 }); p.text(-8, -H - 22, "Energy (J)", { size: 16, bold: true, ...L });
+  st.forEach((s, i) => {
+    const gx = i * groupW + 26;
+    kinds.forEach(([key, , col], j) => { const x = gx + j * (bw + 8), e = s[key], y = Y(e); p.line([[x, Y(0)], [x + bw, Y(0)], [x + bw, y], [x, y]], { close: true, c: col, w: 2, fill: col, op: 0.75 }); p.text(x + bw / 2, (e >= 0 ? y - 8 : y + 18), mns(e, Math.abs(e) < 10 ? 2 : 1), { anchor: "middle", size: 15, c: col, bold: true, ...L }); p.text(x + bw / 2, Y(0) + 18, key === "Ek" ? "Eₖ" : key === "Eg" ? "Eg" : key === "Ee" ? "Eₑ" : "Eth", { anchor: "middle", size: 14, c: "#6b6880", ...L }); });
+    p.text(gx + (kinds.length * (bw + 8)) / 2 - 4, Y(0) + 42, s.label, { anchor: "middle", size: 17, bold: true, ...L }); p.text(gx + (kinds.length * (bw + 8)) / 2 - 4, Y(0) + 62, `total ${mns(s.mech + s.Eth, 1)} J`, { anchor: "middle", size: 15, c: "#6b6880", ...L });
+  });
+  p.line([[0, Y(E0)], [W, Y(E0)]], { dash: "7 6", w: 1.6, c: "#6b6880" });
+  const lost = st.some((s) => s.Eth > 0);
+  return finish(p, { scale: "scale", note: `Eₖ = ½mv², Eg = mgh${k ? ", Eₑ = ½kx²" : ""}. The dashed line is the total, which stays the same${lost ? "; energy that leaves the mechanical forms shows up as thermal energy" : ""}.`, facts: { states: st.map((s) => ({ label: s.label, kinetic_J: sig(s.Ek), gravitational_J: sig(s.Eg), ...(k ? { elastic_J: sig(s.Ee) } : {}), thermal_J: sig(s.Eth), total_J: sig(s.mech + s.Eth) })), total_energy_J: sig(E0), mechanical_energy_conserved: !lost } });
+}
+
+// A satellite in a circular orbit: field lines point at the planet, velocity is along the tangent, gravity points inward.
+const BODIES = { earth: [5.972e24, 6.371e6], moon: [7.342e22, 1.737e6], mars: [6.417e23, 3.39e6], jupiter: [1.898e27, 6.991e7], sun: [1.989e30, 6.957e8] };
+function orbit(spec) {
+  const G = 6.674e-11, body = word(spec.body), preset = BODIES[body];
+  const M = has(spec.central_mass_kg) ? num(spec.central_mass_kg) : preset ? preset[0] : NaN, Rp = has(spec.planet_radius_m) ? num(spec.planet_radius_m) : preset ? preset[1] : NaN;
+  need(M > 0, 'Give central_mass_kg, or body: "earth", "moon", "mars", "jupiter" or "sun".');
+  const r = has(spec.orbit_radius_m) ? num(spec.orbit_radius_m) : has(spec.altitude_m) && Rp > 0 ? Rp + num(spec.altitude_m) : NaN;
+  need(r > 0, "Give orbit_radius_m (from the centre of the planet), or altitude_m together with a body or planet_radius_m."); if (Rp > 0) need(r >= Rp, "That orbit is inside the planet: the orbit radius is measured from the centre.");
+  const g = (G * M) / (r * r), v = Math.sqrt((G * M) / r), T = (2 * Math.PI * r) / v, ms = has(spec.satellite_mass_kg) ? num(spec.satellite_mass_kg) : NaN;
+  const p = pen(), R = 170, pr = Rp > 0 ? Math.min(Math.max((Rp / r) * R, 20), R * 0.82) : 30, ang = 55, [sx, sy] = p.P(0, 0, R, ang);
+  for (let a = 0; a < 360; a += 45) { if (Math.abs(a - 45) < 1) continue; const [x1, y1] = p.P(0, 0, R + 58, a), [x2, y2] = p.P(0, 0, pr + 10, a); p.arrow(x1, y1, x2, y2, { c: "#7a8fd6", w: 1.8, head: 9 }); }
+  p.circle(0, 0, pr, { c: "#2b6cb0", w: 2.5, fill: "#bcd6f2", op: 1 }); p.text(0, 6, preset ? body.charAt(0).toUpperCase() + body.slice(1) : "M", { anchor: "middle", size: 16, bold: true, ...L });
+  p.circle(0, 0, R, { w: 2, dash: "7 7", c: "#6b6880" });
+  const [tx, ty] = p.P(sx, sy, 112, ang + 90), [fx, fy] = p.P(sx, sy, 78, ang + 180);
+  p.arrow(sx, sy, tx, ty, { c: "green", w: 4.5 }); p.arrow(sx, sy, fx, fy, { c: "red", w: 4.5 }); p.circle(sx, sy, 8, { c: "#2b2a3a", fill: "#2b2a3a", w: 1, op: 1 });
+  let ly = R + 96; const row = (text, o) => { p.text(-R - 58, ly, text, { size: 17, ...L, ...o }); ly += 25; };
+  row(`Orbit radius r = ${sci(r)} m, measured from the centre of the planet`, {});
+  row(`Field strength g = GM/r² = ${sci(g)} N/kg; field lines point towards the planet`, { c: "#3b54b4", bold: true });
+  row(`Orbital speed v = √(GM/r) = ${sci(v)} m/s, along the tangent (green)`, { c: "green", bold: true });
+  row(`${Number.isFinite(ms) ? `Gravity on the satellite = ${sci(ms * g)} N` : "Gravity on the satellite"}, towards the centre (red): the centripetal force`, { c: "red", bold: true });
+  row(`Period T = 2πr/v = ${sci(T)} s${T > 5400 ? ` (${mns(T / 3600, 2)} h)` : ` (${mns(T / 60, 1)} min)`}`, {});
+  return finish(p, { scale: "schematic", note: "Sizes and distances are not to scale. G = 6.674 × 10⁻¹¹ N·m²/kg².", facts: { central_mass_kg: M, orbit_radius_m: sig(r), field_strength_N_per_kg: sig(g), orbital_speed_m_s: sig(v), period_s: sig(T), period_hours: sig(T / 3600), ...(Number.isFinite(ms) ? { gravitational_force_N: sig(ms * g) } : {}), field_direction: "towards the planet", note: "The satellite is in free fall: gravity is the only force and it supplies the centripetal force." } });
+}
+
+// Lines and planes in three-space, with what the vectors say about how they meet.
+function space3d(spec) {
+  const V = (a) => list(a).map(num), ok3 = (a) => a.length === 3 && a.every(Number.isFinite);
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], sub = (a, b) => a.map((x, i) => x - b[i]), addv = (a, b, t = 1) => a.map((x, i) => x + t * b[i]), len = (a) => Math.hypot(...a), zero = (a) => len(a) < 1e-9;
+  const br = (a) => `[${a.map((x) => mns(Math.abs(x) < 5e-10 ? 0 : x, 2)).join(", ")}]`, pt = (a) => `(${a.map((x) => mns(Math.abs(x) < 5e-10 ? 0 : x, 2)).join(", ")})`;
+  const lines = list(spec.lines).map((l, i) => ({ name: String(l?.label || `L${i + 1}`).slice(0, 8), p: V(l?.point), d: V(l?.direction) })), planes = list(spec.planes).map((q, i) => ({ name: String(q?.label || `π${i + 1}`).slice(0, 8), n: V(q?.normal), D: num(q?.d) })), points = list(spec.points).map((q, i) => ({ name: String(q?.label || "PQRS"[i]).slice(0, 6), at: V(q?.at) }));
+  need(lines.length + planes.length >= 1, "Give at least one line (point and direction) or one plane (normal [A, B, C] and d, for Ax + By + Cz = d)."); need(lines.length <= 3 && planes.length <= 2 && points.length <= 4, "Show at most 3 lines, 2 planes and 4 points at once.");
+  lines.forEach((l) => { need(ok3(l.p) && ok3(l.d), `Line ${l.name} needs a point [x, y, z] and a direction [a, b, c].`); need(!zero(l.d), `Line ${l.name} has the zero vector as its direction, so it has no direction.`); });
+  planes.forEach((q) => { need(ok3(q.n) && Number.isFinite(q.D), `Plane ${q.name} needs a normal [A, B, C] and d, for Ax + By + Cz = d.`); need(!zero(q.n), `Plane ${q.name} has the zero vector as its normal.`); q.foot = q.n.map((x) => (x * q.D) / dot(q.n, q.n)); });
+  points.forEach((q) => need(ok3(q.at), `Point ${q.name} needs coordinates [x, y, z].`));
+  const rel = [], marks = [], extra = [], facts = {};
+  for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+    const a = lines[i], b = lines[j], c = cross(a.d, b.d), w = sub(b.p, a.p), pair = `${a.name} and ${b.name}`;
+    if (zero(c)) { rel.push(zero(cross(w, a.d)) ? `${pair} are the same line.` : `${pair} are parallel and distinct: their direction vectors are scalar multiples.`); continue; }
+    const t = dot(cross(w, b.d), c) / dot(c, c), gap = Math.abs(dot(w, c)) / len(c);
+    if (gap < 1e-7) { const P = addv(a.p, a.d, t); marks.push(P); rel.push(`${pair} intersect at ${pt(P)}.`); (facts.intersections = facts.intersections || []).push({ of: pair, point: P.map((x) => sig(x)) }); }
+    else { rel.push(`${pair} are skew: not parallel, and they never meet. Shortest distance ${mns(gap, 3)}.`); (facts.skew = facts.skew || []).push({ of: pair, distance: sig(gap) }); }
+  }
+  for (const l of lines) for (const q of planes) {
+    const nd = dot(q.n, l.d), pair = `${l.name} and ${q.name}`;
+    if (Math.abs(nd) < 1e-9) { rel.push(Math.abs(dot(q.n, l.p) - q.D) < 1e-7 ? `${l.name} lies in ${q.name}.` : `${l.name} is parallel to ${q.name} and never meets it: its direction is perpendicular to the normal.`); continue; }
+    const t = (q.D - dot(q.n, l.p)) / nd, P = addv(l.p, l.d, t), angle = (Math.asin(Math.min(1, Math.abs(nd) / (len(q.n) * len(l.d)))) * 180) / Math.PI;
+    marks.push(P); rel.push(`${pair} meet at ${pt(P)}, at ${mns(angle, 1)}° to the plane.`); (facts.intersections = facts.intersections || []).push({ of: pair, point: P.map((x) => sig(x)), angle_to_plane_deg: sig(angle, 3) });
+  }
+  if (planes.length === 2) {
+    const [a, b] = planes, c = cross(a.n, b.n), pair = `${a.name} and ${b.name}`;
+    if (zero(c)) rel.push(Math.abs(a.D * len(b.n) - b.D * len(a.n) * Math.sign(dot(a.n, b.n))) < 1e-7 * (1 + Math.abs(a.D)) ? `${pair} are the same plane.` : `${pair} are parallel: their normals are scalar multiples, so they never meet.`);
+    else { const P = addv(cross(b.n, c).map((x) => (x * a.D) / dot(c, c)), cross(c, a.n).map((x) => (x * b.D) / dot(c, c))), angle = (Math.acos(Math.min(1, Math.abs(dot(a.n, b.n)) / (len(a.n) * len(b.n)))) * 180) / Math.PI; const gcd = (x, y) => (Math.abs(y) < 1e-9 ? Math.abs(x) : gcd(y, x % y)), whole = c.every((x) => Math.abs(x - Math.round(x)) < 1e-9), dv = whole ? c.map((x) => Math.round(x) / (c.map(Math.round).reduce(gcd) || 1)) : c; extra.push({ p: P, d: dv }); rel.push(`${pair} meet in a line with direction ${br(dv)} (the cross product of the normals), through ${pt(P)}. Angle between the planes: ${mns(angle, 1)}°.`); facts.line_of_intersection = { direction: dv.map((x) => sig(x)), point: P.map((x) => sig(x)), angle_between_planes_deg: sig(angle, 3) }; }
+  }
+  for (const q of points) for (const pl of planes) { const dist = Math.abs(dot(pl.n, q.at) - pl.D) / len(pl.n); rel.push(dist < 1e-9 ? `${q.name} is on ${pl.name}.` : `Distance from ${q.name} to ${pl.name}: ${mns(dist, 3)}.`); (facts.distances = facts.distances || []).push({ from: q.name, to: pl.name, distance: sig(dist) }); }
+  // The box that holds everything worth seeing.
+  const keyPts = [...lines.flatMap((l) => [l.p, addv(l.p, l.d)]), ...planes.map((q) => q.foot), ...points.map((q) => q.at), ...marks, ...extra.map((e) => e.p)];
+  const B = Math.max(3, Math.ceil(Math.max(...keyPts.flat().map(Math.abs)) * 1.25)), k = 150 / B, p = pen();
+  const S = (q) => [(q[1] - 0.5 * q[0]) * k, -(q[2] - 0.4 * q[0]) * k], inBox = (q) => q.every((x) => Math.abs(x) <= B + 1e-9);
+  const clip = (P, d) => { let lo = -Infinity, hi = Infinity; for (let i = 0; i < 3; i++) { if (Math.abs(d[i]) < 1e-12) { if (Math.abs(P[i]) > B) return null; continue; } const t1 = (-B - P[i]) / d[i], t2 = (B - P[i]) / d[i]; lo = Math.max(lo, Math.min(t1, t2)); hi = Math.min(hi, Math.max(t1, t2)); } return lo < hi ? [addv(P, d, lo), addv(P, d, hi)] : null; };
+  // Planes first (they sit behind): the piece of each plane inside the box.
+  const pcols = ["#7fb4e6", "#9bd3a0"];
+  planes.forEach((q, i) => {
+    const corners = []; const E = [-B, B];
+    for (const a of E) for (const b of E) { for (let ax = 0; ax < 3; ax++) { const P0 = [0, 0, 0], d = [0, 0, 0]; d[ax] = 1; P0[(ax + 1) % 3] = a; P0[(ax + 2) % 3] = b; if (Math.abs(q.n[ax]) < 1e-12) continue; const t = (q.D - dot(q.n, P0)) / q.n[ax]; if (Math.abs(t) <= B + 1e-9) { const c = [...P0]; c[ax] = t; corners.push(c); } } }
+    need(corners.length >= 3, `Plane ${q.name} is too far from the origin to show with the other things. Check d.`);
+    const cen = corners[0].map((_, j) => corners.reduce((s, c) => s + c[j], 0) / corners.length), u = sub(corners[0], cen), w = cross(q.n, u);
+    corners.sort((c1, c2) => Math.atan2(dot(sub(c1, cen), w), dot(sub(c1, cen), u)) - Math.atan2(dot(sub(c2, cen), w), dot(sub(c2, cen), u)));
+    p.line(corners.map(S), { close: true, c: pcols[i], w: 1.8, fill: pcols[i], op: 0.3 });
+    const nu = q.n.map((x) => x / len(q.n)), tip = addv(q.foot, nu, B * 0.42), f = S(q.foot), e = S(tip); p.arrow(f[0], f[1], e[0], e[1], { c: i ? "#2f7d3a" : "#2b6cb0", w: 3 });
+    p.text(e[0] + 8, e[1] - 6, `n = ${br(q.n)}`, { size: 16, c: i ? "#2f7d3a" : "#2b6cb0", bold: true, ...L, given: true });
+    const lab = S(corners.reduce((best, c) => (S(c)[1] < S(best)[1] ? c : best))); p.text(lab[0] + 6, lab[1] - 8, `${q.name}: ${q.n.map((x, j) => (Math.abs(x) < 1e-12 ? "" : `${x < 0 ? "−" : j && q.n.slice(0, j).some((y) => Math.abs(y) > 1e-12) ? "+" : ""}${Math.abs(x) === 1 ? "" : mns(Math.abs(x), 2)}${"xyz"[j]}`)).filter(Boolean).join(" ")} = ${mns(q.D, 2)}`, { size: 16, c: i ? "#2f7d3a" : "#2b6cb0", bold: true, ...L, given: true });
+  });
+  // Axes through the origin.
+  [[[1, 0, 0], "x"], [[0, 1, 0], "y"], [[0, 0, 1], "z"]].forEach(([d, n]) => { const a = S(d.map((x) => -x * B)), b = S(d.map((x) => x * B * 1.12)); p.line([a, S([0, 0, 0])], { w: 1.4, c: "#9a98ab", dash: "5 5" }); p.arrow(0, 0, b[0], b[1], { w: 1.8, c: "#6b6880", head: 9 }); p.text(b[0] + (n === "x" ? -14 : 8), b[1] + (n === "z" ? -4 : 14), n, { size: 17, c: "#6b6880", bold: true, ...L }); });
+  p.text(S([0, B, 0])[0], S([0, B, 0])[1] + 20, mns(B), { anchor: "middle", size: 13, c: "#6b6880", ...L, tick: true });
+  const lcols = ["blue", "purple", "orange"];
+  lines.forEach((l, i) => { const seg = clip(l.p, l.d); need(seg, `Line ${l.name} does not pass near the origin, so it cannot be shown with the rest.`); const [a, b] = seg.map(S); p.line([a, b], { c: lcols[i], w: 3 }); const P0 = S(l.p), tip = S(addv(l.p, l.d)); if (inBox(addv(l.p, l.d))) p.arrow(P0[0], P0[1], tip[0], tip[1], { c: lcols[i], w: 5 }); p.circle(P0[0], P0[1], 5, { c: lcols[i], fill: lcols[i], w: 1, op: 1 }); p.text(b[0] + 8, b[1] + (i % 2 ? 16 : -6), `${l.name}: ${pt(l.p)} + t${br(l.d)}`, { size: 16, c: lcols[i], bold: true, ...L, given: true }); });
+  extra.forEach((e) => { const seg = clip(e.p, e.d); if (seg) { const [a, b] = seg.map(S); p.line([a, b], { c: "red", w: 4 }); p.text(a[0] + 8, a[1] + 18, `where they meet: direction ${br(e.d)}`, { size: 16, c: "red", bold: true, ...L }); } });
+  points.forEach((q) => { const s = S(q.at); p.circle(s[0], s[1], 5.5, { c: "#2b2a3a", fill: "#2b2a3a", w: 1, op: 1 }); p.text(s[0] + 9, s[1] - 8, `${q.name}${pt(q.at)}`, { size: 16, bold: true, ...L, given: true }); });
+  marks.forEach((P) => { const s = S(P); p.circle(s[0], s[1], 7, { c: "red", fill: "red", w: 1, op: 1 }); p.text(s[0] + 11, s[1] + 20, pt(P), { size: 17, c: "red", bold: true, ...L }); });
+  facts.relationships = rel;
+  facts.lines = lines.map((l) => ({ name: l.name, point: l.p, direction: l.d })); facts.planes = planes.map((q) => ({ name: q.name, normal: q.n, d: q.D }));
+  const wrapped = rel.slice(0, 4).flatMap((r) => { const out = []; for (const w of r.split(" ")) { if (out.length && (out[out.length - 1] + " " + w).length <= 56) out[out.length - 1] += " " + w; else out.push(w); } return out; });
+  wrapped.forEach((r, i) => p.text(-B * k * 1.5, B * k * 1.45 + 34 + i * 24, r, { size: 18, ...L }));
+  return finish(p, { scale: "schematic", note: "x comes towards you, y goes right, z goes up. A thick arrow on a line is its direction vector; an arrow off a plane is its normal.", facts });
+}
+
+// Energy levels of an atom and the photons for jumps between them.
+function energyLevels(spec) {
+  const custom = list(spec.levels_eV).map(num);
+  const lv = custom.length ? custom.slice().sort((a, b) => a - b).map((E, i) => ({ n: i + 1, E })) : Array.from({ length: 6 }, (_, i) => ({ n: i + 1, E: -13.6 / ((i + 1) * (i + 1)) }));
+  if (custom.length) need(custom.length >= 2 && custom.length <= 7 && custom.every(Number.isFinite), "Give 2 to 7 level energies in eV (negative for bound levels).");
+  const tr = list(spec.transitions).map((t) => ({ from: num(t?.from), to: num(t?.to) }));
+  need(tr.length <= 4, "Show at most 4 transitions at once.");
+  tr.forEach((t) => { need(lv.some((l) => l.n === t.from) && lv.some((l) => l.n === t.to) && t.from !== t.to, `A transition needs two different levels between n = 1 and n = ${lv.length}.`); });
+  const p = pen(), W = 330, gap = 46, Y = (n) => -(n - 1) * gap, band = (nm) => (nm < 380 ? "ultraviolet" : nm <= 750 ? "visible" : "infrared");
+  lv.forEach((l) => { p.line([[0, Y(l.n)], [W, Y(l.n)]], { w: 2.5 }); p.text(-12, Y(l.n) + 6, `n = ${l.n}`, { anchor: "end", size: 17, bold: true, ...L, given: true }); p.text(W + 12, Y(l.n) + 6, `${mns(l.E, 2)} eV`, { size: 17, ...L, given: true }); });
+  if (!custom.length) { const yTop = Y(lv.length) - gap; p.line([[0, yTop], [W, yTop]], { w: 1.8, dash: "6 6", c: "#6b6880" }); p.text(-12, yTop + 6, "n = ∞", { anchor: "end", size: 16, c: "#6b6880", ...L, given: true }); p.text(W + 12, yTop + 6, "0 eV (ionised)", { size: 16, c: "#6b6880", ...L, given: true }); }
+  const out = tr.map((t, i) => {
+    const Ea = lv.find((l) => l.n === t.from).E, Eb = lv.find((l) => l.n === t.to).E, dE = Math.abs(Ea - Eb), nm = 1239.84 / dE, emit = Ea > Eb, x = 40 + (i * (W - 80)) / Math.max(tr.length - 1, 1) * (tr.length > 1 ? 1 : 0.5) + (tr.length === 1 ? (W - 80) / 2 : 0), col = emit ? "red" : "blue";
+    p.arrow(x, Y(t.from), x, Y(t.to) + (emit ? -3 : 3), { c: col, w: 3.5 });
+    p.text(-50, 52 + i * 27, `n = ${t.from} → ${t.to}: ${emit ? "emits" : "absorbs"} a photon of ${mns(dE, 3)} eV, λ = hc/E = ${mns(nm, nm < 1000 ? 1 : 0)} nm (${band(nm)})`, { size: 17, c: col, bold: true, ...L });
+    return { from: t.from, to: t.to, photon_energy_eV: sig(dE), wavelength_nm: sig(nm), frequency_Hz: sig((dE * 1.602177e-19) / 6.62607e-34), type: emit ? "emission" : "absorption", region: band(nm) };
+  });
+  return finish(p, { scale: "schematic", note: `${custom.length ? "" : "Hydrogen: Eₙ = −13.6 eV ÷ n². "}The levels are evenly spaced here for reading; the real gaps shrink quickly towards the top. Only these energies are allowed, so only these photon energies appear.`, facts: { levels: lv.map((l) => ({ n: l.n, energy_eV: sig(l.E) })), transitions: out } });
+}
+
+for (const [name, subject, fn] of [["sign_chart", "mathematics", signChart], ["motion_graphs", "physics", motionGraphs], ["circular_motion", "physics", circularMotion], ["energy_bars", "physics", energyBars], ["orbit", "physics", orbit], ["space3d", "mathematics", space3d], ["energy_levels", "physics", energyLevels]]) diagrams._add(name, subject, fn);
 })();

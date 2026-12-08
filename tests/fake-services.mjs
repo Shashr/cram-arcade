@@ -172,6 +172,11 @@ export function startFakeGemini(port) {
           units: [{ title: "How light changes the rate", objectives: ["Say why more light speeds it up"], topics: ["Light"], question_numbers: [1] }, { title: "Working out rates", objectives: ["Multiply a rate by a time"], topics: ["Rates"], question_numbers: [2, 3] }],
           questions: [1, 2, 3].map((n) => ({ ...fakeQuestion(n === 1 ? "Light" : "Rates", n), source_number: n, answer_source: n === 1 ? "provided" : "worked_out" })),
         };
+      } else if (schema.diagram_json) {
+        // The rescue: the one diagram or question the live tutor promised and did not make.
+        out = /give a practice question/.test(prompt)
+          ? { topic: "Refraction", question: "Light goes from air (n = 1.00) into glass (n = 1.50) at 40.0° to the normal. Find the angle of refraction.", given: ["n₁ = 1.00", "n₂ = 1.50", "i = 40.0°"], find: "the angle of refraction", formula: "n₁ sin i = n₂ sin R", steps: [{ title: "Substitute", work: "1.00 × sin 40.0° = 1.50 × sin R" }, { title: "Solve for R", work: "sin R = 0.4285, so R = 25.4°" }], answer: "R = 25.4°", answer_values: [25.4], hints: ["Use Snell's law.", "Put in both indices and the angle of incidence."], check: "It bends towards the normal.", diagram_json: JSON.stringify({ kind: "ray", optic: "refraction", incident_deg: 40, n1: 1, n2: 1.5 }) }
+          : { title: "Refraction into water", diagram_json: JSON.stringify({ kind: "ray", optic: "refraction", incident_deg: 30, n1: 1, n2: 1.33 }) };
       } else if (schema.correct) {
         const answer = (prompt.split("<student_answer>")[1] || "").split("</student_answer>")[0];
         const key = (prompt.split("<answer_key>")[1] || "").split("</answer_key>")[0];

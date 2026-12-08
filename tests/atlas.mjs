@@ -44,7 +44,8 @@ await test("1. vector addition: the chat, the calculation and the diagram all sa
   await published(p);
   const seen = await p.evaluate(() => ({ chat: document.querySelector(".t-problem .pq-prompt").textContent, board: [...document.querySelectorAll("#tutor-board .board-checked text")].map((t) => t.textContent), note: [...document.querySelectorAll("#tutor-board text")].map((t) => t.textContent).join(" "), working: !document.querySelector(".pq-working").hidden }));
   ok(seen.chat.includes("[2, 5]") && seen.chat.includes("[4, -1]"), "the question in the chat is wrong");
-  ok(["a = [2, 5]", "b = [4, −1]", "a + b = [6, 4]", "(2, 5)", "(6, 4)"].every((s) => seen.board.includes(s)), `the board shows ${seen.board.filter((s) => /[\[(]/.test(s))}`);
+  // practice: both vectors are drawn from the question's values, and the sum is left for the student to find
+  ok(["a = [2, 5]", "b = [4, −1]", "(2, 5)", "(4, −1)"].every((s) => seen.board.includes(s)) && !seen.board.some((s) => /6, 4/.test(s)), `the board shows ${seen.board.filter((s) => /[\[(]/.test(s))}`);
   ok(seen.note.includes("Add a = [2, 5] and b = [4, -1]") && !seen.working, "the question should be on the board, and the working held back");
 });
 
@@ -56,6 +57,8 @@ await test("3. a practice question with a visual: an answer can be submitted and
   ok(/^Correct/.test(after.verdict) && /CORRECT/.test(after.told), "a right answer should be marked right and the tutor told");
   ok(["Given: a = [2, 5];  b = [4, −1]", "Find: a + b", "Step 1: x-components: 2 + 4 = 6", "Step 2: y-components: 5 + (−1) = 4", "Final answer: [6, 4]"].every((s) => after.working.includes(s)) && after.working.some((s) => s.startsWith("Rule:")) && after.working.some((s) => s.startsWith("Check:")), `working shown: ${after.working.join(" | ")}`);
   await p.waitForFunction(() => [...document.querySelectorAll("#tutor-board text")].some((t) => t.textContent.includes("Final answer: [6, 4]")), null, { timeout: 15000 });
+  // once answered, the solved diagram takes the place of the question's: tip to tail, with the resultant
+  await p.waitForFunction(() => { window.tutor.board.skip(); return [...document.querySelectorAll("#tutor-board .board-checked text")].some((t) => t.textContent === "a + b = [6, 4]") && [...document.querySelectorAll("#tutor-board .board-checked text")].some((t) => t.textContent === "(6, 4)"); }, null, { timeout: 15000, polling: 150 });
   // a wrong answer is marked wrong, by the app, from the same numbers
   await call(p, "pose_problem", { topic: "Vectors", question: "Find u − v for u = [7, 1] and v = [3, 4].", diagram_json: JSON.stringify({ kind: "vectors", operation: "subtract", vectors: [{ label: "u", components: [7, 1] }, { label: "v", components: [3, 4] }] }) });
   await p.fill(".t-problem:last-of-type input", "[10, 5]"); await p.click(".t-problem:last-of-type button[type=submit]");
@@ -76,7 +79,9 @@ await test("2 (and Part 2). a question and a diagram that disagree are never sho
   ok(after.cards === before.cards && after.figs === before.figs, "something was shown for a refused problem");
   const good = await call(p, "pose_problem", { topic: "Algebra", question: "Solve 2x + 3 = 11.", answer: "x = 4", given: ["2x + 3 = 11"], find: "x", formula: "Do the same thing to both sides.", steps: [{ title: "Subtract 3 from both sides", work: "2x = 8" }, { title: "Divide both sides by 2", work: "x = 4" }], check: "2(4) + 3 = 11" });
   ok(good.published && (await p.evaluate(() => document.querySelectorAll(".t-problem.retired").length)) === 0, "a problem the student already answered is not retired");
-  const next = await call(p, "pose_problem", { topic: "Algebra", question: "Solve 3x − 1 = 8.", answer: "x = 3", steps: ["3x = 9", "x = 3"] });
+  const kept = await call(p, "pose_problem", { topic: "Algebra", question: "Solve 3x − 1 = 8.", answer: "x = 3", steps: ["3x = 9", "x = 3"] });
+  ok(kept.published === false && kept.stage === "exercise in progress" && (await p.evaluate(() => document.querySelectorAll(".t-problem.retired").length)) === 0, "an unanswered problem must not be replaced unless the student asks for another");
+  const next = await call(p, "pose_problem", { topic: "Algebra", question: "Solve 3x − 1 = 8.", answer: "x = 3", steps: ["3x = 9", "x = 3"], replace_current: true });
   ok(next.published && (await p.evaluate(() => document.querySelectorAll(".t-problem.retired").length === 1 && document.querySelector(".t-problem.retired form").hidden)), "an unanswered problem should be retired when a new one replaces it");
 });
 
@@ -113,12 +118,14 @@ await test("10. drawing instructions read aloud never reach the chat, and the tu
 });
 
 await test("Part 1. a promise with no action is caught: one firm reminder, then an honest note, never silence", async () => {
-  await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "Give me a practice question with a visual example."); T.emit("tutor-text", "I'm preparing a practice question for you. "); T.emit("turn-complete"); });
+  // (the app's own rescue is switched off here; tests/practice.mjs covers it making the question itself)
+  await p.evaluate(() => { window.tutor.state.rescues = 4; T.sent.length = 0; T.emit("student-text", "Give me a practice question with a visual example."); T.emit("tutor-text", "I'm preparing a practice question for you. "); T.emit("turn-complete"); });
   let told = await p.evaluate(() => T.sent.slice());
   ok(told.length === 1 && /Give me a practice question/.test(told[0]) && /Call pose_problem now/.test(told[0]) && /Do not apologise/.test(told[0]), `first time: ${told}`);
   await p.evaluate(() => { T.emit("tutor-text", "Sorry about that, it should be there now. "); T.emit("turn-complete"); });
   const note = await p.evaluate(() => ({ sent: T.sent.length, note: [...document.querySelectorAll(".t-note.err")].at(-1)?.textContent || "" }));
   ok(note.sent === 1 && /didn't, so nothing was added/.test(note.note), `second time the student is told plainly: ${JSON.stringify(note)}`);
+  await p.evaluate(() => { window.tutor.state.rescues = 0; });
   // when the tool is called, nothing is flagged
   await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "Give me a practice question."); T.emit("tool-calls", [{ id: "x", name: "pose_problem", args: { topic: "Algebra", question: "Solve x + 2 = 9.", answer: "x = 7", steps: ["x = 9 − 2", "x = 7"] } }]); T.emit("tutor-text", "Here's a practice question for you. "); T.emit("turn-complete"); });
   ok(await p.evaluate(() => T.sent.length === 0), "a kept promise must not be nagged");
@@ -128,7 +135,7 @@ await test("Part 1. a promise with no action is caught: one firm reminder, then 
 
 await test("12. 'the diagram does not match the question': the tutor sees what is really on the board and replaces it in place", async () => {
   const figsBefore = await p.evaluate(() => document.querySelectorAll("#tutor-board .board-checked").length);
-  const posed = await call(p, "pose_problem", { topic: "Adding vectors", question: "Add a = [2, 5] and b = [4, -1].", diagram_json: JSON.stringify(vectors) });
+  const posed = await call(p, "pose_problem", { topic: "Adding vectors", question: "Add a = [2, 5] and b = [4, -1].", diagram_json: JSON.stringify(vectors), replace_current: true });
   await p.evaluate(() => T.emit("turn-complete"));
   await p.waitForFunction(() => [...window.tutor.figures.values()].at(-1).state === "published", null, { timeout: 15000 });
   await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "The diagram does not match the question."); T.emit("tutor-text", "Let me look. "); T.emit("turn-complete"); });
@@ -140,7 +147,7 @@ await test("12. 'the diagram does not match the question': the tutor sees what i
   const fixed = await call(p, "replace_diagram", { id: seen.current_problem.diagram_id, spec_json: JSON.stringify({ ...vectors, method: "parallelogram" }) });
   ok(fixed.replaced && fixed.computed.resultant.components === "[6, 4]", JSON.stringify(fixed).slice(0, 200));
   await p.evaluate(() => T.emit("turn-complete"));
-  await p.waitForFunction((n) => { const g = [...document.querySelectorAll("#tutor-board .board-checked")]; return g.length === n + 1 && g.every((x) => x.dataset.state === "published") && g.some((x) => x.querySelectorAll('path[stroke-dasharray="8 6"]').length === 2 && x.textContent.includes("a + b = [6, 4]")); }, figsBefore, { timeout: 15000 });
+  await p.waitForFunction((n) => { const g = [...document.querySelectorAll("#tutor-board .board-checked")]; return g.length === n + 1 && g.every((x) => x.dataset.state === "published") && g.some((x) => x.textContent.includes("a = [2, 5]") && x.textContent.includes("b = [4, −1]") && !x.textContent.includes("6, 4")); }, figsBefore, { timeout: 15000 });
   ok(await p.evaluate(() => window.tutor.figures.get([...window.tutor.figures.keys()].at(-1)).state === "published"), "the replacement should be recorded as published");
 });
 
@@ -224,7 +231,7 @@ await test("7, 8, 9. an unexpected topic, the Lewis structure of water, and phot
 await test("Part 11. a network failure is retried once before the student is told; no errors in the page", async () => {
   let hits = 0;
   await p.route("**/api/tutor", (route) => { hits++; return hits === 1 ? route.abort() : route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: true, correct: true, feedback: "Yes." }) }); });
-  await call(p, "pose_problem", { topic: "Biology", question: "What gas do plants take in for photosynthesis?", answer: "carbon dioxide", steps: ["Plants take in carbon dioxide through their stomata.", "They use it with water and light to make glucose."] });
+  await call(p, "pose_problem", { topic: "Biology", question: "What gas do plants take in for photosynthesis?", answer: "carbon dioxide", steps: ["Plants take in carbon dioxide through their stomata.", "They use it with water and light to make glucose."] , replace_current: true });
   await p.fill(".t-problem:last-of-type input", "CO2"); await p.click(".t-problem:last-of-type button[type=submit]");
   await p.waitForFunction(() => /^Correct/.test([...document.querySelectorAll(".pq-feedback")].at(-1).textContent), null, { timeout: 10000 });
   ok(hits === 2, `the marking request should have been tried twice, was ${hits}`);

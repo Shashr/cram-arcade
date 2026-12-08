@@ -246,6 +246,49 @@ const COURSES = [
   },
 ];
 
+/* ----- What the app can draw exactly, chapter by chapter -----
+   For every chapter: the checked diagrams that suit it, what each one is for, and one example.
+   The tutor is told these when a section is chosen, and tests/chapters.mjs builds every example
+   and checks its numbers. Each entry is [kind, what it is for, an example specification]. */
+const CHAPTER_VISUALS = {
+  mhf4u: {
+    1: [["function_graph", "a polynomial plotted from its equation, with its zeros, turning points and end behaviour (pass features: true)", { functions: [{ expression: "x^3 - 4x" }], features: true, x_min: -4, x_max: 4 }]],
+    2: [["sign_chart", "a number line with the sign of f(x) on each interval and the solution of an inequality", { expression: "(x + 2)(x - 1)(x - 3)", relation: ">= 0" }], ["function_graph", "two sides of an equation plotted together, to see where they cross", { functions: [{ expression: "x^3 - 4x" }, { expression: "x" }], x_min: -4, x_max: 4 }]],
+    3: [["function_graph", "a rational function with its vertical, horizontal or oblique asymptotes and any holes marked (pass features: true)", { functions: [{ expression: "(2x + 1)/(x - 3)" }], features: true, x_min: -6, x_max: 12 }], ["function_graph", "a hole (removable discontinuity), drawn as an open circle and not as an asymptote", { functions: [{ expression: "(x^2 - 4)/(x - 2)" }], features: true }], ["sign_chart", "sign analysis of a rational expression, with the undefined values marked", { expression: "(x - 1)/(x + 2)", relation: "< 0" }]],
+    4: [["unit_circle", "angles in standard position with exact coordinates, in degrees and radians", { angles: [30, 135, 240, 270] }], ["triangle", "a special triangle with exact side ratios", { angles: [30, 60, 90] }]],
+    5: [["function_graph", "sine, cosine or tangent curves with a transformed copy, on a π axis", { functions: [{ expression: "sin(x)" }, { expression: "2sin(x - pi/2)" }] }], ["show_demo", "the phase-shift demonstration the student can drag (show_demo with demo: phase_shift)", null]],
+    6: [["function_graph", "an exponential and its inverse logarithm, with the asymptote marked (pass features: true)", { functions: [{ expression: "2^x" }, { expression: "ln(x)/ln(2)", label: "y = log₂ x" }], features: true, x_min: -4, x_max: 8, y_min: -4, y_max: 8 }]],
+    7: [["function_graph", "an equation solved graphically: plot the difference of the two sides and read its zero", { functions: [{ expression: "2^x - 8" }], x_min: -1, x_max: 5 }]],
+    8: [["function_graph", "f, g and a combination or composition of them on one grid", { functions: [{ expression: "x^2", label: "f(x) = x²" }, { expression: "x + 1", label: "g(x) = x + 1" }, { expression: "(x + 1)^2", label: "f(g(x))" }], x_min: -4, x_max: 4 }]],
+  },
+  mcv4u: {
+    1: [["function_graph", "a secant (average rate) and a tangent (instantaneous rate) on the same curve: pass secant: [a, b] and tangent_at: a", { functions: [{ expression: "x^2" }], secant: [1, 3], tangent_at: 1, x_min: -1, x_max: 4 }]],
+    2: [["function_graph", "a function with its derivative drawn underneath as a dashed curve (pass show_derivative: true)", { functions: [{ expression: "x^3 - 3x" }], show_derivative: true, x_min: -3, x_max: 3 }]],
+    3: [["function_graph", "a full curve sketch: local maxima and minima, inflection points and asymptotes found from the function (pass features: true)", { functions: [{ expression: "x^3 - 3x" }], features: true, x_min: -3, x_max: 3 }], ["sign_chart", "where f′ is positive and negative, to read increasing and decreasing intervals", { expression: "3x^2 - 3" }]],
+    4: [["function_graph", "sin x with its derivative, to see that the slope of sine is cosine", { functions: [{ expression: "sin(x)" }], show_derivative: true }]],
+    5: [["function_graph", "an exponential or logarithm with a tangent, to read its rate of change", { functions: [{ expression: "e^x" }], tangent_at: 0, x_min: -3, x_max: 3 }]],
+    6: [["vectors", "geometric vectors by magnitude and direction, added tip to tail", { vectors: [{ label: "A", magnitude: 3, direction_deg: 0 }, { label: "B", magnitude: 4, direction_deg: 90 }] }]],
+    7: [["vectors", "Cartesian vectors in two or three dimensions from their components, with the resultant", { vectors: [{ label: "a", components: [2, 3] }, { label: "b", components: [4, 1] }] }], ["vectors", "vectors in three-space", { vectors: [{ label: "a", components: [1, 2, 2] }, { label: "b", components: [2, 0, 1] }] }]],
+    8: [["space3d", "lines and planes in three-space from their vector equations, with where and how they meet worked out", { lines: [{ label: "L1", point: [1, 2, 0], direction: [1, 1, 1] }], planes: [{ label: "π1", normal: [1, 1, 1], d: 6 }] }], ["space3d", "two planes and their line of intersection", { planes: [{ normal: [1, 1, 1], d: 3 }, { normal: [1, -1, 0], d: 0 }] }]],
+  },
+  sph4u: {
+    1: [["motion_graphs", "position, velocity and acceleration graphs that agree with each other, from stages of constant acceleration", { initial_velocity: 0, segments: [{ duration: 4, acceleration: 2 }, { duration: 3, acceleration: 0 }, { duration: 2, acceleration: -4 }] }], ["projectile", "a projectile's path with its range, height and time", { speed: 20, angle_deg: 30, height: 0 }]],
+    2: [["free_body", "a free-body diagram with real forces only, and components shown dashed on an incline", { surface: "incline", incline_deg: 30, forces: [{ type: "gravity", magnitude: 49 }, { type: "normal" }, { type: "friction", toward: "up_slope" }], show_components: true }]],
+    3: [["circular_motion", "velocity along the tangent and acceleration towards the centre, with v²/r worked out", { radius: 2, speed: 4, mass: 0.5 }]],
+    4: [["energy_bars", "energy bar charts at two or more moments, worked out from mass, height and speed and checked for conservation", { mass: 2, states: [{ label: "Top", height: 5, speed: 0 }, { label: "Bottom", height: 0, speed: 9.899 }] }]],
+    5: [["collision", "before and after a collision in one line, with momentum checked", { m1: 2, m2: 3, v1: 5, v2: 0, collision: "elastic" }]],
+    6: [["orbit", "a satellite in orbit: field lines towards the planet, speed along the tangent, gravity inward", { body: "earth", altitude_m: 400000, satellite_mass_kg: 1000 }]],
+    7: [["electric_field", "field lines round charges and between plates, pointing away from positive", { arrangement: "positive" }]],
+    8: [["wire_field", "the field round a current-carrying wire by the right-hand rule", { current: "up" }], ["magnetic_force", "the force on a moving charge from velocity and field", { velocity: "right", field: "into_page", charge: "+" }]],
+    9: [["ray", "reflection and refraction with exact angles from Snell's law", { optic: "refraction", incident_deg: 30, n1: 1, n2: 1.33 }], ["wave", "a wave drawn from its amplitude and wavelength", { wave: "transverse", amplitude: 2, wavelength: 8, frequency: 5 }], ["interference", "Young's double slits with the fringe spacing worked out", { wavelength_nm: 650, slit_separation_mm: 0.25, screen_distance_m: 2 }]],
+    10: [["diffraction", "single-slit diffraction with its wide central maximum", {}], ["diffraction_grating", "a grating's maxima from d sin θ = mλ", { wavelength_nm: 633, lines_per_mm: 600 }], ["thin_film", "thin-film interference with the phase flips accounted for", { n_film: 1.33, n_below: 1, wavelength_nm: 560, thickness_nm: 105.26 }]],
+    11: [["function_graph", "how the Lorentz factor γ grows with speed as a fraction of c", { functions: [{ expression: "1/sqrt(1 - x^2)", label: "γ = 1/√(1 − v²/c²)" }], x_min: 0, x_max: 0.99, y_min: 0, y_max: 8 }]],
+    12: [["energy_levels", "an atom's allowed energy levels and the photon for each jump", { transitions: [{ from: 3, to: 2 }, { from: 2, to: 1 }] }], ["function_graph", "the photoelectric effect: maximum kinetic energy (eV) against frequency (×10¹⁵ Hz)", { functions: [{ expression: "4.136x - 2.3", label: "Eₖ = hf − W" }], x_min: 0, x_max: 2, y_min: -3, y_max: 6 }]],
+  },
+};
+window.CHAPTER_VISUALS = CHAPTER_VISUALS;
+const visualsFor = (course, ch) => (CHAPTER_VISUALS[course.id]?.[ch.n] || []);
+
 /* ----- The picker on Learn ----- */
 const COURSE_KEY = "cram-course"; // the open chapter, remembered per course
 let courseOpen = ""; // which course's bar is open; every course is closed when the page loads
@@ -257,7 +300,7 @@ function courseRequest(course, ch, sec) {
     return {
       ask: `Teach me ${course.name} ${sec[0]}: ${sec[1]}.`,
       title: `${course.code} ${sec[0]} ${sec[1]}`,
-      material: `Course: Ontario ${course.grade} ${course.name} (${course.code}). ${ch.unit ? `Unit: ${ch.unit}. ` : ""}Chapter ${ch.n}: ${ch.title}. Section ${sec[0]}: ${sec[1]}.\nBy the end the student should be able to: ${sec[2]}\nCommon mistake to address: ${sec[3]}${sec[4] ? `\nThe app can draw this exactly: use draw_diagram with kind "${sec[4]}".` : ""}\nTeach it the way an Ontario ${course.code} class would: use the course's notation and vocabulary, start from what earlier sections covered, work one example fully with every step, then check understanding. ${course.subject === "Physics" ? "Give units and directions with every quantity, and draw a diagram before calculating." : "Plot every function with its formula."}${course.id === "mcv4u" ? " Write Cartesian vectors in square brackets, [x, y] or [x, y, z]." : ""}`,
+      material: `Course: Ontario ${course.grade} ${course.name} (${course.code}). ${ch.unit ? `Unit: ${ch.unit}. ` : ""}Chapter ${ch.n}: ${ch.title}. Section ${sec[0]}: ${sec[1]}.\nBy the end the student should be able to: ${sec[2]}\nCommon mistake to address: ${sec[3]}${sec[4] ? `\nThe app can draw this exactly: use draw_diagram with kind "${sec[4]}".` : ""}${visualsFor(course, ch).length ? `\nChecked visuals for this chapter (use them when a picture helps, not for every question):\n${visualsFor(course, ch).map(([k, what]) => `- ${k}: ${what}`).join("\n")}` : ""}\nTeach it the way an Ontario ${course.code} class would: use the course's notation and vocabulary, start from what earlier sections covered, work one example fully with every step, then check understanding. ${course.subject === "Physics" ? "Give units and directions with every quantity, and draw a diagram before calculating." : "Plot every function with its formula."}${course.id === "mcv4u" ? " Write Cartesian vectors in square brackets, [x, y] or [x, y, z]." : ""}`,
     };
   }
   return {
@@ -326,7 +369,7 @@ function renderCourses() {
   const go = (sec) => {
     const r = courseRequest(course, ch, sec);
     if (typeof needAccount === "function" && !needAccount("learn with the AI tutor")) return;
-    window.tutor.teach(r.ask, { title: r.title, material: r.material });
+    window.tutor.teach(r.ask, { title: r.title, material: r.material, course: { code: course.code, name: course.name, grade: course.grade, subject: course.subject, unit: ch.unit || "", chapter: ch.n, chapterTitle: ch.title, section: sec ? sec[0] : "", sectionTitle: sec ? sec[1] : "", visuals: [...new Set(visualsFor(course, ch).map(([k]) => k))] } });
   };
   const whole = el("button", "course-sec is-whole");
   whole.type = "button";

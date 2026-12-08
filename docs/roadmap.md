@@ -266,3 +266,17 @@ What was wrong, what caused it, and what changed. Tested with `tests/atlas.mjs` 
 | One bar per course | Done | Each course has its own bar; opening one shows only that course, and each remembers its own open chapter. |
 | What is stored | Done | Only chapter and section order from each book's table of contents. Every goal and common mistake is written in our own words; no textbook text, questions or figures are stored or shown. Where the app has a checked diagram for a section, the tutor is pointed to it. |
 | Not done | Open | The outlines have not been checked against a teacher's course plan; schools sometimes skip or reorder sections. |
+
+## Atlas across the three Grade 12 courses
+
+| Item | Status | Notes |
+| --- | --- | --- |
+| Practice answers stay hidden | Done | A practice diagram is drawn with the unknown marked "?" and every label that equals the answer left off; the unknown ray or resultant is not drawn. The working and the solved diagram appear once the student answers or opens the solution. The tutor cannot write or draw the answer while the question is open. Tested with Snell's law (30°, air to water), vectors and a circuit. |
+| Hints | Done | Up to three per problem (the rule, what to substitute, the next operation), checked so none contains the answer. |
+| Promises are kept | Done | A promise to draw or to give a question is matched to the kind of tool that does it. One reminder; if the tutor still does nothing, the server writes the diagram or question in a fixed form and the app validates and shows it. A late tool call is not treated as a broken promise. |
+| The exercise is kept | Done | A new question replaces an unanswered one only when the student asks for another. "I have a question" is no longer read as a request for a practice question. |
+| Course context | Done | Choosing a section sets the course, chapter and section for the lesson, shown above the chat; the tutor is told the checked visuals for that chapter, and each problem records its course. |
+| Seven new exact diagrams | Done | Sign chart, motion graphs, circular motion, energy bars, orbit, lines and planes in three-space, energy levels (52 kinds in all). Function graphs now do tangents, secants, derivative curves and curve analysis (turning points, inflection points, asymptotes, holes). |
+| All 28 chapters tested | Done | See docs/chapter-matrix.md and tests/chapters.mjs. |
+| Not verified | Open | None of this has been run against the real voice model: whether it now speaks the answer aloud, how often the rescue is needed, and whether the larger tool list is accepted, can only be seen in a live lesson. |
+| Not built | Open | Listed per chapter in docs/chapter-matrix.md (for example mapping diagrams, spacetime diagrams, solenoids, three planes at once). Speech timing is still per sentence, not per word. |
