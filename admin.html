@@ -4,113 +4,166 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex">
-  <meta name="theme-color" content="#110e29">
+  <meta name="theme-color" content="#0c0a1d">
   <title>Developer dashboard · Cram Arcade</title>
   <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="admin.css">
 </head>
 <body class="admin-page">
-  <main class="wrap admin" id="admin">
-    <a class="doc-back" href="/">‹ Back to Cram Arcade</a>
-    <h1 class="page-title">Developer dashboard</h1>
-    <p class="page-intro">How Cram Arcade is being used. Totals only: no names, emails, study material or marks are collected for this page.</p>
+  <header class="ad-top">
+    <div class="ad-top-in">
+      <a class="ad-brand" href="/" aria-label="Back to Cram Arcade">
+        <img src="icons/favicon-32.png" alt="" width="20" height="20">
+        <span class="ad-brand-name">Cram Arcade</span>
+        <span class="ad-brand-sep" aria-hidden="true">/</span>
+        <span class="ad-brand-area">Console</span>
+      </a>
+      <nav class="ad-nav" aria-label="Sections">
+        <a href="#overview">Overview</a>
+        <a href="#insights">Insights</a>
+        <a href="#engagement">Engagement</a>
+        <a href="#features">Features</a>
+        <a href="#growth">Growth</a>
+        <a href="#plans">Plans</a>
+      </nav>
+      <a class="ad-back" href="/">Open app <span aria-hidden="true">↗</span></a>
+    </div>
+  </header>
+
+  <main class="ad-shell admin" id="admin">
+    <div class="ad-hero" id="overview">
+      <p class="ad-eyebrow"><span class="ad-live" aria-hidden="true"></span>Production · last 30 days</p>
+      <h1 class="ad-title">Developer dashboard</h1>
+      <p class="ad-intro">How Cram Arcade is being used. Totals only: no names, emails, study material or marks are collected for this page.</p>
+    </div>
     <p class="status" id="admin-status" role="status">Loading…</p>
+
     <div id="admin-body" hidden>
       <dl class="ad-tiles" id="ad-tiles"></dl>
 
-      <section class="ad-block" aria-labelledby="ad-improve-title">
-        <h2 class="section-title" id="ad-improve-title">What to improve</h2>
-        <p class="muted small">Worked out from the numbers below, biggest first. Each one says what it's based on.</p>
+      <section class="ad-group" id="insights" aria-labelledby="ad-improve-title">
+        <header class="ad-group-head"><span class="ad-num">01</span><h2 class="ad-group-title" id="ad-improve-title">What to improve</h2></header>
+        <p class="ad-desc">Worked out from the numbers below, biggest first. Each one says what it's based on.</p>
         <ol class="ad-insights" id="ad-insights"></ol>
       </section>
 
-      <section class="ad-block" aria-labelledby="ad-when-title">
-        <h2 class="section-title" id="ad-when-title">When people use it</h2>
-        <p class="muted small">Times a signed-in student opened the app, by day of the week and hour (Toronto time), over the last 30 days. Darker is busier.</p>
-        <div class="ad-chart ad-heat-wrap"><div class="ad-heat" id="ad-heat" role="img"></div><p class="ad-heat-sum" id="ad-heat-sum"></p></div>
-        <h3 class="ad-sub-title">Sign-ins and app opens per day</h3>
-        <div class="ad-chart" id="ad-logins"></div>
-      </section>
+      <section class="ad-group" id="engagement" aria-labelledby="ad-eng-title">
+        <header class="ad-group-head"><span class="ad-num">02</span><h2 class="ad-group-title" id="ad-eng-title">Engagement</h2></header>
 
-      <div class="ad-two">
-        <section class="ad-block" aria-labelledby="ad-views-title">
-          <h2 class="section-title" id="ad-views-title">Pages people open</h2>
-          <p class="muted small">Times each page was opened, and by how many different accounts. Last 30 days.</p>
-          <div class="ad-bars ad-bars-wide" id="ad-views"></div>
-        </section>
-        <section class="ad-block" aria-labelledby="ad-clicks-title">
-          <h2 class="section-title" id="ad-clicks-title">Buttons pressed most</h2>
-          <p class="muted small">Presses of the main buttons, and by how many accounts. Last 30 days.</p>
-          <div class="ad-bars ad-bars-wide" id="ad-clicks"></div>
-        </section>
-      </div>
-
-      <div class="ad-two">
-        <section class="ad-block" aria-labelledby="ad-adopt-title">
-          <h2 class="section-title" id="ad-adopt-title">Who uses each feature</h2>
-          <p class="muted small">The share of the last 30 days' active accounts that used each feature at least once. Low means hard to find, or not wanted.</p>
-          <div class="ad-bars ad-bars-wide" id="ad-adopt"></div>
-        </section>
-        <section class="ad-block" aria-labelledby="ad-funnel-title">
-          <h2 class="section-title" id="ad-funnel-title">New students, step by step</h2>
-          <p class="muted small">Accounts that started in the last 30 days, and how many reached each step. The biggest drop is the first thing to fix.</p>
-          <div class="ad-funnel" id="ad-funnel"></div>
-        </section>
-      </div>
-
-      <section class="ad-block" aria-labelledby="ad-kpi-title">
-        <div class="ad-head">
-          <h2 class="section-title" id="ad-kpi-title">The numbers investors and buyers ask for</h2>
-          <a class="btn btn-small" id="ad-csv" href="#" download>Download daily totals (CSV)</a>
+        <div class="ad-block">
+          <h3 class="section-title" id="ad-when-title">When people use it</h3>
+          <p class="ad-desc">Times a signed-in student opened the app, by day of the week and hour (Toronto time), over the last 30 days. Darker is busier.</p>
+          <div class="ad-chart ad-heat-wrap"><div class="ad-heat" id="ad-heat" role="img" aria-labelledby="ad-when-title"></div><p class="ad-heat-sum" id="ad-heat-sum"></p></div>
         </div>
-        <p class="muted small">Each number shows what it's based on. Under about 30 accounts, treat it as a hint, not a result.</p>
-        <div class="ad-kpis" id="ad-kpis"></div>
+
+        <div class="ad-two">
+          <div class="ad-block">
+            <h3 class="section-title">Sign-ins and app opens per day</h3>
+            <p class="ad-desc">Last 30 days.</p>
+            <div class="ad-chart" id="ad-logins"></div>
+          </div>
+          <div class="ad-block">
+            <h3 class="section-title" id="ad-active-title">Active accounts per day</h3>
+            <p class="ad-desc">Different accounts that did anything while signed in. Last 30 days.</p>
+            <div class="ad-chart" id="ad-active"></div>
+          </div>
+        </div>
+
+        <div class="ad-block">
+          <h3 class="section-title" id="ad-mix-title">Studying and games</h3>
+          <p class="ad-desc">Lessons, practice sessions and mock exams finished, next to game rounds played. If the games line runs away from the studying line, the app is being used as a toy.</p>
+          <div class="ad-chart" id="ad-mix"></div>
+        </div>
       </section>
 
-      <section class="ad-block" aria-labelledby="ad-active-title">
-        <h2 class="section-title" id="ad-active-title">Active accounts per day</h2>
-        <p class="muted small">Different accounts that did anything while signed in. Last 30 days.</p>
-        <div class="ad-chart" id="ad-active"></div>
+      <section class="ad-group" id="features" aria-labelledby="ad-feat-title">
+        <header class="ad-group-head"><span class="ad-num">03</span><h2 class="ad-group-title" id="ad-feat-title">Features</h2></header>
+        <div class="ad-two">
+          <div class="ad-block">
+            <h3 class="section-title" id="ad-views-title">Pages people open</h3>
+            <p class="ad-desc">Times each page was opened, and by how many different accounts. Last 30 days.</p>
+            <div class="ad-bars ad-bars-wide" id="ad-views"></div>
+          </div>
+          <div class="ad-block">
+            <h3 class="section-title" id="ad-clicks-title">Buttons pressed most</h3>
+            <p class="ad-desc">Presses of the main buttons, and by how many accounts. Last 30 days.</p>
+            <div class="ad-bars ad-bars-wide" id="ad-clicks"></div>
+          </div>
+        </div>
+        <div class="ad-two">
+          <div class="ad-block">
+            <h3 class="section-title" id="ad-adopt-title">Who uses each feature</h3>
+            <p class="ad-desc">The share of the last 30 days' active accounts that used each feature at least once. Low means hard to find, or not wanted.</p>
+            <div class="ad-bars ad-bars-wide" id="ad-adopt"></div>
+          </div>
+          <div class="ad-block">
+            <h3 class="section-title" id="ad-features-title">What got used</h3>
+            <p class="ad-desc">Times each thing happened in the last 30 days.</p>
+            <div class="ad-bars" id="ad-features"></div>
+          </div>
+        </div>
       </section>
 
-      <section class="ad-block" aria-labelledby="ad-mix-title">
-        <h2 class="section-title" id="ad-mix-title">Studying and games</h2>
-        <p class="muted small">Lessons, practice sessions and mock exams finished, next to game rounds played. If the games line runs away from the studying line, the app is being used as a toy.</p>
-        <div class="ad-chart" id="ad-mix"></div>
+      <section class="ad-group" id="growth" aria-labelledby="ad-growth-title">
+        <header class="ad-group-head"><span class="ad-num">04</span><h2 class="ad-group-title" id="ad-growth-title">Growth</h2></header>
+
+        <div class="ad-block">
+          <div class="ad-head">
+            <h3 class="section-title" id="ad-kpi-title">The numbers investors and buyers ask for</h3>
+            <a class="ad-btn-ghost" id="ad-csv" href="#" download>
+              <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Daily totals (CSV)
+            </a>
+          </div>
+          <p class="ad-desc">Each number shows what it's based on. Under about 30 accounts, treat it as a hint, not a result.</p>
+          <div class="ad-kpis" id="ad-kpis"></div>
+        </div>
+
+        <div class="ad-two">
+          <div class="ad-block">
+            <h3 class="section-title" id="ad-funnel-title">New students, step by step</h3>
+            <p class="ad-desc">Accounts that started in the last 30 days, and how many reached each step. The biggest drop is the first thing to fix.</p>
+            <div class="ad-funnel" id="ad-funnel"></div>
+          </div>
+          <div class="ad-block">
+            <h3 class="section-title" id="ad-start-title">Getting started</h3>
+            <p class="ad-desc">Last 30 days, in the order a new student meets them.</p>
+            <div class="ad-bars" id="ad-start"></div>
+            <div class="ad-split">
+              <div>
+                <h4 class="ad-mini-title" id="ad-grades-title">Grades</h4>
+                <div class="ad-bars" id="ad-grades"></div>
+              </div>
+              <div>
+                <h4 class="ad-mini-title" id="ad-subjects-title">Subjects</h4>
+                <div class="ad-bars" id="ad-subjects"></div>
+              </div>
+            </div>
+          </div>
+        </div>
       </section>
 
-      <div class="ad-two">
-        <section class="ad-block" aria-labelledby="ad-features-title">
-          <h2 class="section-title" id="ad-features-title">What got used</h2>
-          <p class="muted small">Times each thing happened in the last 30 days.</p>
-          <div class="ad-bars" id="ad-features"></div>
-        </section>
-        <section class="ad-block" aria-labelledby="ad-start-title">
-          <h2 class="section-title" id="ad-start-title">Getting started</h2>
-          <p class="muted small">Last 30 days, in the order a new student meets them.</p>
-          <div class="ad-bars" id="ad-start"></div>
-          <h2 class="section-title ad-gap" id="ad-grades-title">Grades</h2>
-          <div class="ad-bars" id="ad-grades"></div>
-          <h2 class="section-title ad-gap" id="ad-subjects-title">Subjects</h2>
-          <div class="ad-bars" id="ad-subjects"></div>
-        </section>
-      </div>
-
-      <section class="ad-block" aria-labelledby="ad-plan-title">
-        <h2 class="section-title" id="ad-plan-title">Give an account a plan</h2>
-        <p class="muted small" id="ad-plan-note"></p>
+      <section class="ad-group" id="plans" aria-labelledby="ad-plan-title">
+        <header class="ad-group-head"><span class="ad-num">05</span><h2 class="ad-group-title" id="ad-plan-title">Give an account a plan</h2></header>
+        <p class="ad-desc" id="ad-plan-note"></p>
         <form class="ad-plan" id="ad-plan">
-          <label class="label" for="ad-email">The account's email</label>
-          <input class="text-input" id="ad-email" type="email" autocomplete="off" required>
-          <label class="label" for="ad-plan-pick">Plan</label>
-          <select class="text-input" id="ad-plan-pick"><option value="premium">Premium</option><option value="free">Free</option></select>
-          <button class="btn btn-primary" type="submit">Set plan</button>
+          <div class="ad-field ad-field-grow">
+            <label class="ad-label" for="ad-email">Account email</label>
+            <input class="text-input" id="ad-email" type="email" autocomplete="off" placeholder="student@example.com" required>
+          </div>
+          <div class="ad-field">
+            <label class="ad-label" for="ad-plan-pick">Plan</label>
+            <select class="text-input" id="ad-plan-pick"><option value="premium">Premium</option><option value="free">Free</option></select>
+          </div>
+          <button class="ad-btn" type="submit">Set plan</button>
           <p class="status" id="ad-plan-status" role="status"></p>
         </form>
       </section>
 
-      <p class="muted small ad-foot">Sign-ups, sign-ins and AI use are counted by the server. Everything else is reported by the page when a student finishes something, so someone determined could inflate those numbers: read them as trends. Active accounts are stored as scrambled ids for 45 days; daily counts are kept for 400 days.</p>
+      <footer class="ad-foot">
+        <p>Sign-ups, sign-ins and AI use are counted by the server. Everything else is reported by the page when a student finishes something, so someone determined could inflate those numbers: read them as trends. Active accounts are stored as scrambled ids for 45 days; daily counts are kept for 400 days.</p>
+      </footer>
     </div>
   </main>
   <script src="admin.js"></script>
