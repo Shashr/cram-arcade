@@ -44,6 +44,18 @@ export const db = REDIS_URL && REDIS_TOKEN ? {
   exists: async (key) => (await redis(["EXISTS", key])) === 1,
   expire: (key, seconds) => redis(["EXPIRE", key, seconds]),
   del: (...keys) => redis(["DEL", ...keys]),
+  // Every key matching a pattern, walked with SCAN so the database is never blocked. Capped.
+  async keys(pattern, cap = 20000) {
+    const out = [];
+    let cursor = "0";
+    do {
+      const [next, batch] = await redis(["SCAN", cursor, "MATCH", pattern, "COUNT", 500]);
+      cursor = String(next);
+      out.push(...batch);
+    } while (cursor !== "0" && out.length < cap);
+    return out.slice(0, cap);
+  },
+  mget: async (...keys) => (keys.length ? redis(["MGET", ...keys]) : []),
 } : {
   mode: "test",
   async get(key) { const v = memory.get(key); return typeof v === "string" ? v : null; },
@@ -61,4 +73,9 @@ export const db = REDIS_URL && REDIS_TOKEN ? {
   async exists(key) { return memory.has(key); },
   async expire() {},
   async del(...keys) { for (const k of keys) memory.delete(k); },
+  async keys(pattern, cap = 20000) {
+    const re = new RegExp(`^${pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".")}$`);
+    return [...memory.keys()].filter((k) => re.test(k)).slice(0, cap);
+  },
+  async mget(...keys) { return keys.map((k) => { const v = memory.get(k); return typeof v === "string" ? v : null; }); },
 };
