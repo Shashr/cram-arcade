@@ -3,6 +3,7 @@
 //
 //   POST { action: "event", name, grade?, subjects? }  (signed in)  -> { ok }   one usage count
 //   GET                                                (developer)  -> the report
+//   GET ?view=accounts                                 (developer)  -> { accounts: [{ name, email, provider, plan }] }
 //   POST { action: "plan", email, plan }               (developer)  -> { ok }
 //
 // Who is a developer is decided here, on the server, every time: the signed-in account
@@ -30,6 +31,26 @@ export async function isAdmin(session) {
   }
 }
 export const mailKey = (email) => `acctmail:${crypto.createHash("sha256").update(String(email).trim().toLowerCase()).digest("hex")}`;
+// Every account that exists now: name, email, how they sign in and their plan. Never a
+// password (none is stored), picture or study data. Deleted accounts have no profile, so
+// they drop out on their own.
+export async function listAccounts() {
+  const keys = await db.keys("user:*:profile");
+  const out = [];
+  for (let i = 0; i < keys.length; i += 200) {
+    const chunk = keys.slice(i, i + 200);
+    const subs = chunk.map((k) => k.slice(5, -8));
+    const [profiles, plans] = await Promise.all([db.mget(...chunk), db.mget(...subs.map((s) => `user:${s}:plan`))]);
+    profiles.forEach((raw, j) => {
+      let p, plan = "free";
+      try { p = JSON.parse(raw || "null"); } catch { p = null; }
+      if (!p) return;
+      try { const saved = JSON.parse(plans[j] || "null"); if (saved && PLANS[saved.plan] && (!saved.until || saved.until > Date.now())) plan = saved.plan; } catch { /* free */ }
+      out.push({ name: String(p.name || "").slice(0, 60), email: String(p.email || "").toLowerCase(), provider: p.provider || "google", plan });
+    });
+  }
+  return out.sort((a, b) => a.email.localeCompare(b.email));
+}
 const toronto = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date());
 
 export default async function handler(req, res) {
@@ -52,6 +73,11 @@ export default async function handler(req, res) {
   // Everything below is for developers only. The same answer whether or not the page exists
   // for you, so it can't be used to find out who the developers are.
   if (!(await isAdmin(session))) return res.status(403).json({ error: "This page is for the developers." });
+
+  if (req.method === "GET" && req.query?.view === "accounts") {
+    if (await tooMany(req, "admin-accounts", 120, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
+    return res.status(200).json({ accounts: await listAccounts() });
+  }
 
   if (req.method === "GET") {
     const data = await report(30);

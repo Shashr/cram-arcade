@@ -286,6 +286,7 @@ async function start() {
   status.textContent = "";
   $("admin-body").hidden = false;
   render(reply.data);
+  loadAccounts();
   let width = innerWidth, timer = 0;
   addEventListener("resize", () => { if (innerWidth === width) return; width = innerWidth; clearTimeout(timer); timer = setTimeout(() => render(reply.data), 150); });
 }
@@ -295,7 +296,7 @@ $("ad-plan").addEventListener("submit", async (e) => {
   status.className = "status";
   status.textContent = "Saving…";
   const reply = await api({ action: "plan", email: $("ad-email").value.trim(), plan: $("ad-plan-pick").value }).catch(() => ({ status: 0, data: {} }));
-  if (reply.status === 200) status.textContent = `Done. That account is now on ${reply.data.plan === "premium" ? "Premium" : "Free"}.`;
+  if (reply.status === 200) { status.textContent = `Done. That account is now on ${reply.data.plan === "premium" ? "Premium" : "Free"}.`; loadAccounts(); }
   else { status.classList.add("error"); status.textContent = reply.data.error || "Couldn't save that. Try again."; }
 });
 // The CSV is fetched with the sign-in (a plain link wouldn't carry it), then saved.
@@ -307,6 +308,49 @@ $("ad-csv").addEventListener("click", async (e) => {
   const a = el("a", "");
   a.href = url;
   a.download = (res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || "cram-arcade-usage.csv";
+  document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
+});
+// Accounts: every account that exists now, searchable. Fetched separately so the charts
+// never wait on it.
+let accounts = [];
+const PROVIDER = { google: "Google", microsoft: "Microsoft", email: "Email" };
+async function loadAccounts() {
+  const rows = $("ad-acct-rows");
+  const res = await fetch("/api/admin?view=accounts", { headers: { authorization: `Bearer ${session}` } }).catch(() => null);
+  const data = res?.ok ? await res.json().catch(() => null) : null;
+  if (!data) { rows.replaceChildren(emptyRow("Couldn't load the accounts. Reload to try again.")); return; }
+  accounts = data.accounts || [];
+  drawAccounts();
+}
+function emptyRow(text) { const tr = el("tr", ""); const td = el("td", "ad-none", text); td.colSpan = 5; tr.append(td); return tr; }
+function drawAccounts() {
+  const q = $("ad-acct-search").value.trim().toLowerCase();
+  const list = q ? accounts.filter((a) => a.email.includes(q) || a.name.toLowerCase().includes(q)) : accounts;
+  $("ad-acct-count").textContent = q ? `${list.length} of ${accounts.length}` : `${accounts.length} total`;
+  if (!list.length) { $("ad-acct-rows").replaceChildren(emptyRow(accounts.length ? "No account matches that." : "No accounts yet.")); return; }
+  $("ad-acct-rows").replaceChildren(...list.map((a) => {
+    const tr = el("tr", "");
+    const provider = el("span", `ad-pill is-${a.provider}`, PROVIDER[a.provider] || a.provider);
+    const plan = el("span", `ad-pill is-${a.plan}`, a.plan === "premium" ? "Premium" : "Free");
+    const act = el("button", "ad-link", "Change plan");
+    act.type = "button";
+    act.addEventListener("click", () => { $("ad-email").value = a.email; $("ad-plan-pick").value = a.plan === "premium" ? "free" : "premium"; $("plans").scrollIntoView({ behavior: "smooth", block: "start" }); $("ad-email").focus({ preventScroll: true }); });
+    const cells = [el("td", "ad-acct-name", a.name || "—"), el("td", "ad-acct-email", a.email || "—"), el("td", ""), el("td", ""), el("td", "ad-acct-act")];
+    cells[0].dataset.label = "Name"; cells[1].dataset.label = "Email"; cells[2].dataset.label = "Sign-in"; cells[3].dataset.label = "Plan";
+    cells[2].append(provider); cells[3].append(plan); cells[4].append(act);
+    tr.append(...cells);
+    return tr;
+  }));
+}
+$("ad-acct-search").addEventListener("input", drawAccounts);
+// A cell starting with = + - @ would run as a formula in a spreadsheet, so it gets a ' in front.
+const csvCell = (v) => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
+$("ad-acct-csv").addEventListener("click", () => {
+  const lines = [["name", "email", "sign_in", "plan"].join(","), ...accounts.map((a) => [a.name, a.email, PROVIDER[a.provider] || a.provider, a.plan].map(csvCell).join(","))];
+  const url = URL.createObjectURL(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }));
+  const a = el("a", "");
+  a.href = url; a.download = `cram-arcade-accounts-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.append(a); a.click();
   setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 1000);
 });

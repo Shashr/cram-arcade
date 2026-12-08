@@ -153,6 +153,32 @@
 .ad-kpi-what { font-size: 0.86rem; line-height: 1.45; color: var(--text); }
 .ad-kpi-basis { margin-top: auto !important; padding-top: var(--s2); font-size: 0.76rem; color: var(--muted); }
 
+/* ---------- Accounts ---------- */
+.ad-count { margin-left: auto; font-size: 0.82rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ad-acct-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); }
+.ad-search { position: relative; display: flex; align-items: center; flex: 0 1 340px; color: var(--muted); }
+.ad-search svg { position: absolute; left: 12px; pointer-events: none; }
+.ad-search input { width: 100%; height: 38px; padding: 0 var(--s3) 0 34px; border: 1px solid var(--edge-strong); border-radius: 8px; background: var(--panel); color: var(--text); font: 0.9rem var(--body); transition: border-color 0.15s, box-shadow 0.15s; }
+.ad-search input::placeholder { color: var(--muted); }
+.ad-search input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+.ad-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ad-table-wrap { border: 1px solid var(--edge); border-radius: 14px; background: var(--panel); overflow: hidden; max-height: 560px; overflow-y: auto; }
+.ad-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.ad-table th { position: sticky; top: 0; z-index: 1; padding: 10px var(--s5); text-align: left; font-size: 0.74rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); background: var(--panel); border-bottom: 1px solid var(--edge); }
+.ad-table td { padding: 12px var(--s5); border-top: 1px solid var(--edge); vertical-align: middle; }
+.ad-table tbody tr:first-child td { border-top: 0; }
+.ad-table tbody tr { transition: background-color 0.12s; }
+.ad-table tbody tr:hover { background: color-mix(in srgb, var(--panel-2) 60%, transparent); }
+.ad-table td.ad-none { padding: var(--s5); }
+.ad-acct-name { font-weight: 700; color: var(--text); white-space: nowrap; }
+.ad-acct-email { color: var(--carpet-muted); word-break: break-all; }
+.ad-acct-act { text-align: right; }
+.ad-pill { display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 0.74rem; font-weight: 700; background: var(--panel-2); color: var(--carpet-muted); white-space: nowrap; }
+.ad-pill.is-premium { color: var(--yellow); background: color-mix(in srgb, var(--yellow) 14%, transparent); }
+.ad-pill.is-google { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.ad-link { padding: 4px 0; border: 0; background: none; color: var(--carpet-muted); font: 700 0.82rem var(--body); cursor: pointer; white-space: nowrap; transition: color 0.15s; }
+.ad-link:hover { color: var(--carpet-text); text-decoration: underline; text-underline-offset: 3px; }
+
 /* ---------- Buttons and form ---------- */
 .ad-btn, .ad-btn-ghost { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 var(--s4); border-radius: 8px; font: 700 0.88rem/1 var(--body); text-decoration: none; cursor: pointer; transition: background-color 0.15s, border-color 0.15s, transform 0.1s; }
 .ad-btn { border: 0; color: var(--ink); background: var(--carpet-text); }
@@ -201,6 +227,18 @@
   .ad-plan { padding: var(--s4); }
   .ad-field { flex: 1 1 100%; }
   .ad-plan .ad-btn { width: 100%; justify-content: center; }
+  .ad-search { flex-basis: 100%; }
+  .ad-table thead { display: none; }
+  .ad-table, .ad-table tbody, .ad-table tr, .ad-table td { display: block; }
+  .ad-table tr { display: grid; grid-template-columns: auto auto 1fr; gap: 6px var(--s2); padding: var(--s4); border-top: 1px solid var(--edge); }
+  .ad-table tbody tr:first-child { border-top: 0; }
+  .ad-table td { padding: 0; border: 0; }
+  .ad-acct-name { grid-row: 1; grid-column: 1 / 3; }
+  .ad-acct-act { grid-row: 1; grid-column: 3; }
+  .ad-acct-email { grid-row: 2; grid-column: 1 / -1; }
+  .ad-table td:nth-child(3) { grid-row: 3; grid-column: 1; }
+  .ad-table td:nth-child(4) { grid-row: 3; grid-column: 2; }
+  .ad-table td.ad-none { grid-column: 1 / -1; }
 }
 @media (prefers-reduced-motion: reduce) {
   #admin-body, .ad-bar i, .ad-step-track i, .ad-live { animation: none; }
