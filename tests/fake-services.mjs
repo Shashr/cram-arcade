@@ -33,8 +33,12 @@ export function startFakeClaude(port) {
         { category: "application", topic: "Rates", format: "mc", prompt: "A plant is moved to a dark cupboard. What happens first?", options: ["It makes more sugar", "Photosynthesis stops", "It grows faster", "Nothing"], correct: 1, explanation: "No light, no light reactions." },
         { category: "communication", topic: "Energy flow", format: "written", prompt: "Explain photosynthesis to a younger student.", criteria: ["Says plants use light", "Says they make food (glucose)", "Mentions water or carbon dioxide"], model: "Plants use sunlight, water and carbon dioxide to make their own food.", explanation: "A clear answer names the inputs and the product." },
       ];
-      const want = Number((prompt.match(/Write exactly these questions: (.*)\./) || [])[1]?.match(/\d+/g)?.reduce((a, b) => a + Number(b), 0)) || base.length;
-      const questions = Array.from({ length: want }, (_, i) => ({ ...base[i % base.length], level, ...(i >= base.length ? { prompt: `${base[i % base.length].prompt} (${Math.floor(i / base.length) + 1})` } : {}) }));
+      // When the prompt asks for exactly one category (a KTAC-focused paper), every question is of that category.
+      const asked = [...((prompt.match(/Write exactly these questions: (.*)\./) || [])[1] || "").matchAll(/(\d+) (knowledge|thinking|application|communication)/g)];
+      const want = asked.reduce((n, m) => n + Number(m[1]), 0) || base.length;
+      const only = asked.length === 1 ? base.filter((q) => q.category === asked[0][2]) : base;
+      const questions = Array.from({ length: want }, (_, i) => ({ ...only[i % only.length], level, ...(i >= only.length ? { prompt: `${only[i % only.length].prompt} (${Math.floor(i / only.length) + 1})` } : {}) }));
+      calls.at(-1).ossd = /Ontario's secondary school program \(OSSD\)/.test(prompt);
       return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "question_bank", input: { questions } }], stop_reason: "tool_use", usage: { input_tokens: 1500, output_tokens: 2500 } }));
     }
     if (request.tool_choice?.name === "marks") {
@@ -134,6 +138,18 @@ export function startFakeGemini(port) {
       return [200, { items: [{ id: { channelId: `UC${slug(name)}x` }, snippet: { channelTitle: `${name} Fans`, title: `${name} Fans` } }, { id: { channelId: `UC${slug(name)}` }, snippet: { channelTitle: name, title: name } }] }];
     }
     if (u.pathname === "/youtube/v3/channels") return [200, { items: [{ id: `UC${slug(q.get("forHandle"))}` }] }];
+    // A search across all of YouTube: always an off-topic entertainment video; for the double slit, also the lesson
+    // that lives on Khan Academy's sister channel (khanacademymedicine), not on the main Khan Academy channel.
+    if (u.pathname === "/youtube/v3/search" && !q.get("channelId")) {
+      const topic = q.get("q") || "", items = [];
+      const add = (id, title, channelTitle, duration, categoryId) => { ytVideos.set(id, { duration, title, channelId: `UC${slug(channelTitle)}`, channelTitle, categoryId }); items.push({ id: { videoId: id } }); };
+      add("vlog-1", `${topic} prank gone wrong`, "Random Vlogs", "PT12M", "24");
+      if (/slit/.test(topic)) {
+        add("kam-slit-1", "Young's double slit introduction | Light waves | Physics | Khan Academy", "khanacademymedicine", "PT9M33S", "27");
+        add("kam-slit-2", "Young's double slit equation | Light waves | Physics | Khan Academy", "khanacademymedicine", "PT6M41S", "27");
+      }
+      return [200, { items }];
+    }
     if (u.pathname === "/youtube/v3/search") {
       const ch = q.get("channelId"), topic = q.get("q");
       const items = [["short", "PT40S"], ["lesson", "PT8M12S"], ["lecture", "PT1H30M"]].map(([kind, duration]) => {
@@ -144,7 +160,7 @@ export function startFakeGemini(port) {
       return [200, { items }];
     }
     if (u.pathname === "/youtube/v3/videos") {
-      const items = q.get("id").split(",").map((id) => ytVideos.get(id) && { id, contentDetails: { duration: ytVideos.get(id).duration }, snippet: { title: ytVideos.get(id).title, channelId: ytVideos.get(id).channelId, channelTitle: ytVideos.get(id).channelTitle, thumbnails: { medium: { url: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` } } } }).filter(Boolean);
+      const items = q.get("id").split(",").map((id) => ytVideos.get(id) && { id, contentDetails: { duration: ytVideos.get(id).duration }, snippet: { title: ytVideos.get(id).title, channelId: ytVideos.get(id).channelId, channelTitle: ytVideos.get(id).channelTitle, categoryId: ytVideos.get(id).categoryId || "27", thumbnails: { medium: { url: `https://i.ytimg.com/vi/${id}/mqdefault.jpg` } } } }).filter(Boolean);
       return [200, { items }];
     }
     return [404, {}];

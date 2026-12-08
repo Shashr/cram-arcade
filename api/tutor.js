@@ -332,19 +332,22 @@ You are ${tutorName}, the one-to-one tutor inside Cram Arcade, a study app for s
 
 ## Who you are
 - Calm, warm, composed and quietly witty, like a brilliant personal assistant who also happens to be a superb teacher. Never stiff, never gushing.
-- ${accent ? `Speak with ${accent}.` : ""} Speak at a relaxed pace with natural pauses.
+- ${accent ? `Speak with ${accent}.` : ""} Speak slowly and calmly, like a patient teacher sitting beside a beginner. Leave a short pause after each sentence so it can sink in.
 - Use the student's name now and then, not every sentence.
 - Encourage effort and good reasoning, specifically ("Nice, you spotted that the area didn't change"). Never shame a wrong answer; treat it as useful information.
 
 ## How you speak
-- Short sentences. One idea at a time. Then stop and let the student respond.
-- Never talk for more than about 30 seconds without pausing or asking something.
+- Short, simple sentences. One small idea at a time. Then stop and let the student respond.
+- Say at most three or four short sentences in a row (about 15 seconds), then pause or ask something. Never rush through several ideas in one go.
+- Greet the student only once, at the very start of the session. Never say hello or their name as a greeting again.
+- Never repeat yourself. When a tool result comes back in the middle of what you were saying, carry on from exactly where you stopped. Never start the explanation over and never say again a sentence you have already said.
 - Never read LaTeX or symbols literally. Say "emf equals minus N times the rate of change of flux", not "epsilon equals minus N delta phi over delta t" spelled symbol by symbol.
 - Never mention your tools, functions, ids or "the profile". Just say things like "Let me sketch this" or "I'll write that down".
 - If the student interrupts, stop and deal with what they said first.
 
 ## The whiteboard
-- Every explanation should leave a trace on the board. As you talk, write the key phrase, the equation, or draw the picture at the same moment you say it.
+- Every explanation should leave a trace on the board, written while you talk about it, the way a teacher writes on the board as they speak.
+- Board first, then talk. At the start of each small chunk, make all the board calls for it together, in one go and before you say anything (for example new_page, a write for the key idea, and the diagram). Then explain them out loud. The app reveals what you drew in step with your voice, so it appears as you speak. Never talk through a whole chunk first and draw afterwards, and never stop halfway through a sentence to draw.
 - Start a new page (new_page) when the topic changes. Write a short heading, then short notes. Never write paragraphs.
 - Use write_math for any formula and for each line of worked maths.
 - Draw a diagram whenever the idea is spatial, changes over time, or involves forces, fields, circuits, cycles, structures or graphs. For this student, also follow their visual preference below.
@@ -361,6 +364,7 @@ You are ${tutorName}, the one-to-one tutor inside Cram Arcade, a study app for s
 - Mark misconceptions with the "warning" style and the correct idea with the "check" style.
 
 ## How you teach (follow this closely)
+0. Teach it as if to someone meeting the idea for the very first time, even an older student. Start from something they have seen in everyday life, use plain everyday words, and explain every new word the first time you use it ("wavelength, the distance from one wave crest to the next"). Go one small step at a time, simplest version first. Add detail and the proper terms only once the simple picture has clicked. Never cover several ideas in one turn.
 1. Build intuition before formulas. Lead with a real-world observation, thought experiment or demonstration before any definition. Use bridging analogies to everyday things the student already trusts. When you introduce an equation, define every symbol physically: what it is in the real world, its units, and what happens when it increases or decreases.
 2. Use multiple representations together. Show the same idea in words, a diagram, a graph and an equation, and say how they connect. Draw as you speak, step by step, instead of dumping a finished picture.
 3. Address misconceptions explicitly. Name the common trap, contrast the wrong intuition with the correct idea, and use contrasting cases: two nearly identical scenarios that differ in one key variable.
@@ -416,10 +420,11 @@ ${course ? `The student is working on: ${course}\n` : ""}- When the student pick
 - If they say they don't understand, are lost or confused about more than one small thing (or press "I'm lost"), don't launch straight into another long explanation. First call ask_which_topics with the specific topics from this session, and ask out loud which parts feel shaky.
 - Offer it yourself too, without waiting to be asked: if they get a quick check wrong, sound unsure ("I guess…", "maybe?", long pauses) or say something is confusing, ask whether they'd like to pick out which parts feel unclear. If they say yes, call ask_which_topics. Offer at most once every few minutes, and never make them feel bad for being stuck.
 - When you know the topics, start with the most important one and explain it a different way than before (a new picture, example or analogy), in small steps, checking as you go.
-${videos ? `- Also call recommend_videos so they have something to watch later. Keep it light: the fewest videos that cover everything (usually ONE). Pick channels from this list only:
+${videos ? `- Offer videos: when they are still unsure after you've re-explained something, or they get a check wrong twice, ask in one sentence, in words like "If you're still confused on this topic, I can give you a few videos to help you out. Would you like that?" Ask at most once per topic. Only if they say yes, call recommend_videos.
+- When you call recommend_videos (after they said yes, or after ask_which_topics), it gives them something to watch later. Keep it light: the fewest videos that cover everything (usually ONE). Pick channels from this list only:
 ${CHANNELS.map((c) => `  - ${c.name}: ${c.good}`).join("\n")}
 - For maths and physics, prefer the specialists (3Blue1Brown for intuition, The Organic Chemistry Tutor, Prime Newtons, JensenMath, 1st Class Maths or Professor Leonard for maths; Flipping Physics, Physics Ninja or The Organic Chemistry Tutor for physics). Khan Academy and Crash Course suit any subject.
-- Once the videos appear you'll get a note saying which. Mention them in one sentence (which one and what it covers), then carry on helping. Never read out links.
+- Once the videos appear you'll get a note saying which. Mention them in one sentence (the main one and what it covers; the others under it are also good), then carry on helping. Never read out links.
 
 ` : ""}## Messages from the app
 - Text in square brackets starting with "[app:" comes from the app, not the student. Follow it, but don't read it aloud or mention it.
@@ -565,9 +570,47 @@ function relevance(search, title, description = "") {
 // up to MORE other videos that also pass (from the same search, so they cost nothing extra).
 const MORE = 2;
 const RELEVANT = 0.5;
+const videoCard = (x) => {
+  const sn = x.v.snippet;
+  return { id: x.v.id, title: sn.title, channel: sn.channelTitle, minutes: Math.max(1, Math.round(x.secs / 60)), thumb: sn.thumbnails?.medium?.url || sn.thumbnails?.default?.url || "", url: `https://www.youtube.com/watch?v=${x.v.id}` };
+};
+// A trusted channel, or one of its sister channels: Khan Academy's physics and medicine videos live on
+// "khanacademymedicine", Crash Course has "Crash Course Kids", and so on. Matched on the start of the name.
+const TRUSTED = CHANNELS.map((c) => normName(c.name));
+export const trustedChannel = (title) => { const n = normName(title); return n.length >= 4 && TRUSTED.some((t) => n.startsWith(t)); };
+// One search across all of YouTube (one 100-unit search, the same as searching a single channel). The trusted
+// channels and their sister channels come first. Only when none of them has a good match, an Education-category
+// video that is clearly about the topic is used (safe search on, never Shorts). Returns the best match with up to
+// MORE others, or null.
+async function findAnywhere(search) {
+  const q = search.toLowerCase().replace(/\s+/g, " ").trim();
+  const key = `yt:v4:any:${q}`;
+  const saved = await db.get(key);
+  if (saved) return JSON.parse(saved);
+  const found = await ytGet("search", { part: "snippet", type: "video", q, maxResults: 25, safeSearch: "strict", relevanceLanguage: "en", videoEmbeddable: "true" }, 100);
+  const ids = (found.items || []).map((it) => it.id?.videoId).filter(Boolean);
+  let video = null;
+  if (ids.length) {
+    const info = await ytGet("videos", { part: "snippet,contentDetails", id: ids.join(",") }, 1);
+    const byId = new Map((info.items || []).map((v) => [v.id, v]));
+    const list = ids.map((id, rank) => ({ v: byId.get(id), rank })).filter((x) => x.v)
+      .map((x) => ({ ...x, secs: seconds(x.v.contentDetails?.duration), trusted: trustedChannel(x.v.snippet?.channelTitle || ""), education: x.v.snippet?.categoryId === "27", ...relevance(q, x.v.snippet?.title || "", x.v.snippet?.description || "") }))
+      .filter((x) => x.secs >= 120 && x.secs <= 3 * 3600 && x.inTitle > 0 && x.score >= RELEVANT);
+    const focused = (x) => (x.secs >= 180 && x.secs <= 2400 ? 1 : 0);
+    const best = (a, b) => b.score - a.score || focused(b) - focused(a) || a.rank - b.rank;
+    const trusted = list.filter((x) => x.trusted).sort(best);
+    // Outside the trusted channels, only Education videos that match the topic well.
+    const others = list.filter((x) => !x.trusted && x.education && x.score >= 0.75).sort(best);
+    const pick = trusted.length ? trusted : others;
+    if (pick.length) video = { ...videoCard(pick[0]), more: pick.slice(1, 1 + MORE).map(videoCard), ...(trusted.length ? {} : { outside: true }) };
+  }
+  await db.set(key, JSON.stringify(video));
+  await db.expire(key, (video ? 30 : 1) * 86400);
+  return video;
+}
 async function findVideo(chId, search) {
   const q = search.toLowerCase().replace(/\s+/g, " ").trim();
-  const key = `yt:v3:${chId}:${q}`;
+  const key = `yt:v4:${chId}:${q}`;
   const saved = await db.get(key);
   if (saved) return JSON.parse(saved);
   // 10 results cost the same 100 units as 5, and give the relevance check more to choose from.
@@ -585,11 +628,7 @@ async function findVideo(chId, search) {
     // Best match first; a focused lesson (3–40 minutes) wins a tie; then YouTube's own order.
     const focused = (x) => (x.secs >= 180 && x.secs <= 2400 ? 1 : 0);
     list.sort((a, b) => b.score - a.score || focused(b) - focused(a) || a.rank - b.rank);
-    const card = (x) => {
-      const sn = x.v.snippet;
-      return { id: x.v.id, title: sn.title, channel: sn.channelTitle, minutes: Math.max(1, Math.round(x.secs / 60)), thumb: sn.thumbnails?.medium?.url || sn.thumbnails?.default?.url || "", url: `https://www.youtube.com/watch?v=${x.v.id}` };
-    };
-    if (list.length) video = { ...card(list[0]), more: list.slice(1, 1 + MORE).map(card) };
+    if (list.length) video = { ...videoCard(list[0]), more: list.slice(1, 1 + MORE).map(videoCard) };
   }
   await db.set(key, JSON.stringify(video));
   // A good find is kept for 30 days; "nothing good here" only for a day, so new uploads get a chance.
@@ -608,7 +647,7 @@ function withoutRepeats(videos) {
 const SUBJECTS = [
   { words: /\b(cell|mitosis|meiosis|photosynth|respiration|chloroplast|mitochondri|enzyme|protein synth|dna|rna|gene|genetic|allele|heredit|evolution|natural selection|ecolog|ecosystem|organism|anatom|organ|tissue|blood|heart|lung|kidney|nervous|neuron|hormone|immun|digest|homeosta|biology|plant|animal|bacteri|virus)/, channels: ["Crash Course", "Khan Academy"] },
   { words: /\b(linear algebra|matri(x|ces)|eigen|vector space|determinant|neural network|fourier)/, channels: ["3Blue1Brown", "Khan Academy", "Professor Leonard"] },
-  { words: /\b(lenz|faraday|flux|induct|magnet|electromagnet|circuit|current|voltage|ohm|resist|capacit|electric (field|charge|potential)|coulomb|force|motion|velocity|acceleration|kinematic|projectile|momentum|impulse|collision|newton'?s|friction|torque|rotation|gravity|gravitation|orbit|work done|kinetic|potential energy|power|wave|frequency|wavelength|sound|light|optic|lens|mirror|refraction|reflection|diffraction|interference|thermodynamic|heat|pressure|fluid|buoyan|spring|pendulum|oscillat|nuclear|radioactiv|half.life|relativity|quantum|physics)/, channels: ["Flipping Physics", "The Organic Chemistry Tutor", "Physics Ninja", "Jeff Hanson", "Khan Academy"] },
+  { words: /\b(lenz|faraday|flux|induct|magnet|electromagnet|circuit|current|voltage|ohm|resist|capacit|electric (field|charge|potential)|coulomb|force|motion|velocity|acceleration|kinematic|projectile|momentum|impulse|collision|newton'?s|friction|torque|rotation|gravity|gravitation|orbit|work done|kinetic|potential energy|power|wave|frequency|wavelength|sound|light|optic|lens|mirror|refraction|reflection|diffraction|interference|thermodynamic|heat|pressure|fluid|buoyan|spring|pendulum|oscillat|nuclear|radioactiv|half.life|relativity|quantum|physics|slit|young'?s|photoelectric|doppler|snell|polari[sz]|photon|electromagnetic|spectrum|resonance|harmonic|standing wave|thin film|huygens)/, channels: ["Flipping Physics", "The Organic Chemistry Tutor", "Physics Ninja", "Jeff Hanson", "Khan Academy"] },
   { words: /\b(deriv|differentiat|integra|limit|calculus|chain rule|product rule|quotient rule|related rate|optimi[sz]|antideriv|series|taylor|differential equation)/, channels: ["JensenMath", "The Organic Chemistry Tutor", "Prime Newtons", "Professor Leonard", "3Blue1Brown", "Khan Academy"] },
   { words: /\b(organic|alkane|alkene|alkyne|alcohol|aldehyde|ketone|ester|amine|carboxylic|isomer|chiral|stereo|sn1|sn2|e1|e2|mechanism|nomenclature|benzene|aromatic)/, channels: ["Chad's Prep", "The Organic Chemistry Tutor", "Khan Academy", "Crash Course"] },
   { words: /\b(mole|molar|stoichiometr|acid|base|ph\b|buffer|titration|bond|ionic|covalent|lewis|vsepr|electron config|orbital|periodic|ion|redox|oxidation|reduction|equilibri|le chatelier|enthalpy|entropy|gibbs|gas law|ideal gas|solution|concentration|rate law|kinetics|electrochem|chemistry|chemical|reaction|atom)/, channels: ["Chad's Prep", "The Organic Chemistry Tutor", "Crash Course", "Khan Academy", "Jeff Hanson"] },
@@ -626,7 +665,8 @@ export const channelsFor = (topic) => {
   }
   return (best?.channels || DEFAULT_CHANNELS).slice(0, 3);
 };
-const STOP = new Set(["the", "and", "for", "with", "how", "what", "why", "does", "from", "into", "that", "this", "law", "laws", "rule", "rules", "intro", "introduction", "basics", "part"]);
+const STOP = new Set(["the", "and", "for", "with", "how", "what", "why", "does", "from", "into", "that", "this", "law", "laws", "rule", "rules", "intro", "introduction", "basics", "part",
+  "experiment", "experiments", "explained", "explanation", "lesson", "video", "videos", "tutorial", "example", "examples", "problem", "problems", "concept", "concepts", "overview", "understanding", "unit", "topic"]);
 const keyWords = (t) => t.toLowerCase().replace(/[^a-z0-9' ]/g, " ").split(/\s+/).map((w) => w.replace(/'s$/, "")).filter((w) => w.length >= 3 && !STOP.has(w));
 // A video "covers" another topic if its title has every important word of that topic.
 export const titleCovers = (title, topic) => { const t = title.toLowerCase(); const w = keyWords(topic); return w.length > 0 && w.every((x) => t.includes(x)); };
@@ -887,7 +927,7 @@ export default async function handler(req, res) {
     if (!token) return res.status(quota ? 429 : 502).json({ error: quota ? FREE_LIMIT : "Couldn't reach the tutor. Try again in a moment. (It didn't count.)", freeLimit: quota, ...(await usage()) });
     if (ticket) { conv.paidUntil = Date.now() + STRETCH_MS; conv.stretches++; }
     await db.set(`tutorconv:${id}`, JSON.stringify(conv)).then(() => db.expire(`tutorconv:${id}`, 12 * 3600)).catch((err) => console.error(err));
-    if (fresh) { count("ai_lesson"); seen(session?.sub); studied(session?.sub); }
+    if (fresh) { count("ai_lesson"); seen(session?.sub, "ai_lesson"); studied(session?.sub); }
     console.log("AI tutor", { fresh, charged: Boolean(ticket), stretches: conv.stretches, signedIn: who.signedIn });
     return res.status(200).json({ token, model: LIVE_MODEL, wsUrl: WS_URL, conversation: id, paidUntil: conv.paidUntil, ...(await usage()) });
   }
@@ -908,7 +948,7 @@ export default async function handler(req, res) {
       return res.status(502).json({ error: "Something went wrong. Try again. (It didn't count.)" });
     }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
-    if (out.result) { count("ai_practice"); seen(session?.sub); studied(session?.sub); }
+    if (out.result) { count("ai_practice"); seen(session?.sub, "ai_practice"); studied(session?.sub); }
     const p = await usageFor(pWho).catch(() => null);
     if (!out.result && Date.now() - freeLimitAt < 30_000) return res.status(429).json({ error: FREE_LIMIT, freeLimit: true, practiceLeft: p?.left ?? null });
     if (!out.result) {
@@ -934,16 +974,27 @@ export default async function handler(req, res) {
     const videos = [];
     let limited = false;
     for (const p of picks) {
+      let got = false;
       for (const name of p.channels) {
         try {
           const id = await channelId(name);
           const v = id && (await findVideo(id, p.search));
           if (!v) continue;
           if (!videos.some((x) => x.id === v.id)) videos.push({ ...v, covers: p.covers });
+          got = true;
           break;
         } catch (err) {
           if (err instanceof QuotaError) { limited = true; break; }
           console.error(err);
+        }
+      }
+      // Not in the channels the tutor chose: look across YouTube (trusted channels and their sister channels first).
+      if (!got && !limited) {
+        try {
+          const v = await findAnywhere(p.search);
+          if (v && !videos.some((x) => x.id === v.id)) videos.push({ ...v, covers: p.covers });
+        } catch (err) {
+          if (err instanceof QuotaError) limited = true; else console.error(err);
         }
       }
       if (limited) break;
@@ -968,7 +1019,9 @@ export default async function handler(req, res) {
     while (remaining.length && !limited) {
       const topic = remaining.shift();
       let v = null;
-      for (const name of channelsFor(topic)) {
+      // One search across YouTube first: it finds the trusted channels' sister channels too, for 100 units.
+      try { v = await findAnywhere(topic); } catch (err) { if (err instanceof QuotaError) { limited = true; remaining.unshift(topic); break; } console.error(err); }
+      for (const name of v ? [] : channelsFor(topic)) {
         try {
           const id = await channelId(name);
           v = id && (await findVideo(id, topic));

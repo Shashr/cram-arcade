@@ -272,6 +272,10 @@ await step("AI tutor: a live session talks, writes on the whiteboard, checks und
   const found = await q.$$eval("#tutor-vresults .t-video:not(.t-video-more *)", (a) => a.map((x) => ({ href: x.href, text: x.textContent })));
   check(found.length === 2 && /UCflippingphysics-lesson$/.test(found[0].href) && /For: Lenz's law and Faraday's law, Faraday's law/.test(found[0].text) && /UCcrashcourse-lesson$/.test(found[1].href), `wrong videos: ${JSON.stringify(found)}`);
   check(/2 videos cover it/.test(await q.textContent("#tutor-vresults")), "the result doesn't say how many videos");
+  // A topic whose lessons live on a trusted channel's sister channel (Khan Academy's physics videos are on
+  // khanacademymedicine) is found by one search across YouTube; an off-topic video from elsewhere never is.
+  const slit = await q.evaluate(() => fetch("/api/tutor", { method: "POST", headers: { "content-type": "application/json", ...aiHeaders(true) }, body: JSON.stringify({ action: "find", device: DEVICE_ID, topics: ["double slit experiment"] }) }).then((r) => r.json()));
+  check(slit.videos?.[0]?.id === "kam-slit-1" && slit.videos[0].more?.[0]?.id === "kam-slit-2" && !JSON.stringify(slit).includes("vlog-1") && !slit.missing?.length, `the double slit videos should be found: ${JSON.stringify(slit).slice(0, 300)}`);
   const still = await q.evaluate(() => fetch(`/api/tutor?device=${DEVICE_ID}`).then((r) => r.json()));
   check(still.tutor.used === 0, "finding videos shouldn't use tutor time");
   await q.reload(); await q.waitForTimeout(500);
@@ -770,6 +774,30 @@ await step("mock exam: navigator, flags, hand-in check, marking, full review, an
   // The marking endpoint refuses nonsense.
   const bad = await p.evaluate(() => fetch("/api/practice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "mark", items: [{ prompt: "q", criteria: ["only one"], response: "x" }] }) }).then((r) => r.status));
   check(bad === 400, "marking without proper marking points should be refused");
+});
+
+await step("Ontario (OSSD): a mock exam can focus on one KTAC category, written the Ontario way and labelled T/I", async () => {
+  await p.evaluate(() => { saveProfile({ ossd: false }); goPage("assess"); });
+  check(await p.isHidden("#eb-ktac-group") && await p.isVisible("#eb-ktac-offer"), "the KTAC choice is only for Ontario students; others are offered it");
+  await p.click("#eb-ktac-on");
+  check(await p.isVisible("#eb-ktac-group") && await p.evaluate(() => player.profile.ossd === true), "turning it on should show the KTAC sections and remember it");
+  await p.click('#eb-ktac [data-value="thinking"]');
+  check(/Thinking \(T\/I\) questions/.test(await p.textContent("#eb-summary")) && /justify/i.test(await p.textContent("#eb-ktac-blurb")), "the summary should say it's a T/I paper and what T/I means");
+  await p.click('#eb-length [data-value="8"]');
+  await p.click('#eb-timed [data-value="untimed"]');
+  const calls = stack.aiCalls.length;
+  await p.click("#eb-start");
+  await p.waitForSelector('#session[open][data-mode="exam"] .q-card', { timeout: 10000 });
+  const paper = await p.evaluate(() => ({ cats: [...new Set(sess.questions.map((q) => q.cat))], styles: [...new Set(sess.questions.map((q) => q.style || ""))], n: sess.questions.length, tag: document.querySelector(".q-head .q-tag").textContent, title: document.getElementById("session-title").textContent }));
+  check(paper.n === 8 && paper.cats.join() === "thinking" && paper.styles.join() === "ossd", `every question should be an Ontario-style T/I question: ${JSON.stringify(paper)}`);
+  check(paper.tag === "T/I · Thinking" && / · T\/I$/.test(paper.title), `questions should be labelled the Ontario way: ${JSON.stringify(paper)}`);
+  check(stack.aiCalls.slice(calls).some((c) => c.ossd), "the AI should be given the Ontario KTAC guide");
+  await p.evaluate(() => { sess.answers = sess.questions.map(() => null); });
+  await p.click("#session-primary");
+  await p.click("#session-ask-yes");
+  await p.waitForSelector(".results", { timeout: 10000 });
+  check(/By KTAC category/.test(await p.textContent(".results")), "an Ontario paper's results should be broken down by KTAC category");
+  await p.evaluate(() => { closeSession(); saveProfile({ ossd: false }); picks.examFocus = "all"; });
 });
 
 await step("feedback after games: quiz, match and flashcards show what to review and what to do next", async () => {

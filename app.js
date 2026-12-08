@@ -9,7 +9,80 @@ const PHONE = NATIVE ? window.Capacitor.Plugins : {};
 const SITE = NATIVE ? API : location.origin; // the public address, for links people share
 if (NATIVE) document.documentElement.classList.add("native");
 
-const EXAMPLE_SET = {
+// Example sets: ready to play with no AI, for someone new or anyone who wants to try a basic science topic.
+const BIOLOGY_SET = {
+  title: "Biology basics: cells",
+  subject: "Biology",
+  cards: [
+    { front: "Cell", back: "The smallest unit of life. All living things are made of cells." },
+    { front: "Nucleus", back: "Holds the cell's DNA and controls what the cell does." },
+    { front: "Cell membrane", back: "A thin layer around the cell that controls what goes in and out." },
+    { front: "Cell wall", back: "A stiff outer layer in plant cells that supports the cell." },
+    { front: "Mitochondria", back: "Release energy from food by cellular respiration." },
+    { front: "Chloroplast", back: "Found in plant cells; captures light energy for photosynthesis." },
+    { front: "DNA", back: "The molecule that carries the instructions for building and running a living thing." },
+    { front: "Photosynthesis", back: "Plants use light, water and carbon dioxide to make glucose and oxygen." },
+    { front: "Mitosis", back: "Cell division that makes two identical cells, for growth and repair." },
+    { front: "Diffusion", back: "Particles spread from where there are many to where there are few." },
+  ],
+  quiz: [
+    { question: "Which part is found in plant cells but not in animal cells?", options: ["Nucleus", "Mitochondria", "Chloroplast", "Cell membrane"], answer: 2, explanation: "Chloroplasts capture light for photosynthesis. Animals get their food by eating instead." },
+    { question: "Which gas do plants give off during photosynthesis?", options: ["Carbon dioxide", "Oxygen", "Nitrogen", "Hydrogen"], answer: 1, explanation: "Plants take in carbon dioxide and give off oxygen." },
+    { question: "Where is most of a cell's DNA kept?", options: ["Nucleus", "Cell wall", "Cell membrane", "Chloroplast"], answer: 0, explanation: "The nucleus holds the DNA, the cell's instructions." },
+    { question: "What does mitosis make?", options: ["Four different cells", "Two identical cells", "One bigger cell", "Sperm and egg cells"], answer: 1, explanation: "Mitosis copies the DNA, then splits into two identical cells. (Sperm and egg cells come from meiosis.)" },
+    { question: "Which part controls what enters and leaves a cell?", options: ["Cell wall", "Nucleus", "Cell membrane", "Mitochondria"], answer: 2, explanation: "The cell membrane lets some things through and keeps others out." },
+    { question: "In diffusion, particles move from…", options: ["low concentration to high", "high concentration to low", "the cell wall to the nucleus", "nowhere unless energy is used"], answer: 1, explanation: "Particles spread out from crowded areas to less crowded ones, with no energy needed." },
+  ],
+};
+const CHEMISTRY_SET = {
+  title: "Chemistry basics: atoms and bonds",
+  subject: "Chemistry",
+  cards: [
+    { front: "Atom", back: "The smallest particle of an element, made of protons, neutrons and electrons." },
+    { front: "Proton", back: "A positive particle in the nucleus. The number of protons decides the element." },
+    { front: "Neutron", back: "A particle with no charge, found in the nucleus." },
+    { front: "Electron", back: "A tiny negative particle that moves around the nucleus." },
+    { front: "Atomic number", back: "The number of protons in an atom." },
+    { front: "Element", back: "A pure substance made of only one kind of atom, like oxygen or iron." },
+    { front: "Compound", back: "Two or more elements chemically joined, like water (H₂O)." },
+    { front: "Ionic bond", back: "Forms when a metal gives electrons to a non-metal, like in table salt (NaCl)." },
+    { front: "Covalent bond", back: "Forms when non-metal atoms share electrons, like in water." },
+    { front: "pH scale", back: "Measures acidity: below 7 is acidic, 7 is neutral, above 7 is basic." },
+  ],
+  quiz: [
+    { question: "An atom has 6 protons. What is its atomic number?", options: ["6", "12", "3", "It depends on its neutrons"], answer: 0, explanation: "The atomic number is the number of protons. An atom with 6 protons is carbon." },
+    { question: "Which particle has a negative charge?", options: ["Proton", "Neutron", "Electron", "Nucleus"], answer: 2, explanation: "Electrons are negative, protons are positive and neutrons have no charge." },
+    { question: "Water (H₂O) is an example of…", options: ["an element", "a compound", "a single atom", "a metal"], answer: 1, explanation: "Water is hydrogen and oxygen chemically joined, so it is a compound." },
+    { question: "A liquid has a pH of 3. It is…", options: ["acidic", "neutral", "basic", "pure water"], answer: 0, explanation: "Anything below 7 on the pH scale is acidic." },
+    { question: "What kind of bond holds sodium chloride (NaCl) together?", options: ["Covalent", "Ionic", "Metallic", "Hydrogen"], answer: 1, explanation: "Sodium, a metal, gives an electron to chlorine, a non-metal. That makes an ionic bond." },
+    { question: "In a chemical reaction, the total mass…", options: ["goes up", "goes down", "stays the same", "doubles"], answer: 2, explanation: "Atoms are rearranged, never created or destroyed, so mass is conserved." },
+  ],
+};
+const PHYSICS_SET = {
+  title: "Physics basics: motion and energy",
+  subject: "Physics",
+  cards: [
+    { front: "Speed", back: "How far something goes each second: speed = distance ÷ time." },
+    { front: "Velocity", back: "Speed in a particular direction." },
+    { front: "Acceleration", back: "How quickly velocity changes, measured in m/s²." },
+    { front: "Force", back: "A push or a pull, measured in newtons (N)." },
+    { front: "Newton's first law", back: "An object keeps doing what it's doing unless an unbalanced force acts on it." },
+    { front: "Newton's second law", back: "Force equals mass times acceleration: F = ma." },
+    { front: "Newton's third law", back: "When one object pushes another, the second pushes back equally hard in the opposite direction." },
+    { front: "Kinetic energy", back: "The energy of a moving object: Eₖ = ½mv²." },
+    { front: "Gravitational potential energy", back: "Energy an object has because of its height: Eₚ = mgh." },
+    { front: "Conservation of energy", back: "Energy is never created or destroyed; it only changes form." },
+  ],
+  quiz: [
+    { question: "A car travels 100 m in 5 s. What is its average speed?", options: ["20 m/s", "500 m/s", "0.05 m/s", "95 m/s"], answer: 0, explanation: "Speed = distance ÷ time = 100 ÷ 5 = 20 m/s." },
+    { question: "What force gives a 2 kg mass an acceleration of 3 m/s²?", options: ["5 N", "6 N", "1.5 N", "0.67 N"], answer: 1, explanation: "F = ma = 2 × 3 = 6 N." },
+    { question: "What is the unit of force?", options: ["Joule", "Watt", "Newton", "Metre"], answer: 2, explanation: "Force is measured in newtons (N). Energy is in joules." },
+    { question: "A ball falls from a shelf. Its gravitational potential energy mostly turns into…", options: ["kinetic energy", "chemical energy", "nuclear energy", "nothing; it disappears"], answer: 0, explanation: "As it falls, it loses height and speeds up, so potential energy becomes kinetic energy." },
+    { question: "You push on a wall and the wall pushes back on you. Which law is this?", options: ["Newton's first law", "Newton's second law", "Newton's third law", "The law of gravity"], answer: 2, explanation: "Forces come in equal and opposite pairs: Newton's third law." },
+    { question: "Velocity is different from speed because it also includes…", options: ["mass", "direction", "time", "energy"], answer: 1, explanation: "Velocity is speed in a direction, like 20 m/s north." },
+  ],
+};
+const LOGIC_SET = {
   title: "Digital logic basics",
   subject: "Computer science",
   cards: [
@@ -33,6 +106,9 @@ const EXAMPLE_SET = {
     { question: "How many rows does a truth table for 3 inputs have?", options: ["3", "6", "8", "9"], answer: 2, explanation: "Each input has 2 states, so 2 × 2 × 2 = 8 rows." },
   ],
 };
+const EXAMPLE_SETS = [BIOLOGY_SET, CHEMISTRY_SET, PHYSICS_SET, LOGIC_SET];
+const EXAMPLE_SET = BIOLOGY_SET;
+const isExampleSet = (x) => EXAMPLE_SETS.some((e) => e.title === x?.title);
 
 const $ = (id) => document.getElementById(id);
 const state = { set: EXAMPLE_SET, order: [], index: 0, known: new Set(), learning: new Set() };
@@ -258,6 +334,7 @@ function goPage(name, { fromHash = false } = {}) {
   if (!PAGES.includes(name)) name = "home";
   const changed = name !== currentPage;
   currentPage = name;
+  if (changed && typeof trackEvent === "function") trackEvent(`view_${name}`); // for the developers' totals
   for (const page of PAGES) $(`page-${page}`).hidden = page !== name;
   document.body.dataset.page = name;
   if (name === "create" && $("make-subject").refill) $("make-subject").refill($("make-subject").value);
@@ -287,6 +364,12 @@ window.addEventListener("hashchange", () => {
   const name = location.hash.slice(1);
   if (PAGES.includes(name)) goPage(name, { fromHash: true });
 });
+// "Try an example set": load that set, then go to Practice.
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-example]");
+  const set = b && EXAMPLE_SETS.find((x) => x.subject === b.dataset.example);
+  if (set) loadSet(set, "example");
+}, true);
 document.addEventListener("click", (e) => {
   const btn = e.target.closest("[data-go]");
   if (!btn) return;
@@ -296,6 +379,19 @@ document.addEventListener("click", (e) => {
   fx.play("click");
 });
 $("brand-home")?.addEventListener("click", (e) => { e.preventDefault(); goPage("home"); });
+// For the developers' totals: which of the main buttons get pressed (a count, never what was typed).
+const CLICK_NAMES = [
+  ["#nav-create, #library-new, [data-go='create'][data-make]", "new_set"], ["#make-btn", "make_set"], ["#file-input, label[for='file-input']", "attach_file"],
+  ["#voice-btn, #home-voice", "speak"], ["[data-example], #try-example", "try_example"], ["#tutor-start", "tutor_start"], ["#tutor-lost", "tutor_lost"],
+  ["#tutor-tab-videos", "tutor_videos"], ["#tutor-vgo", "find_videos"], ["#courses button", "learn_chapter"], ["#quick-start, #set-quick", "quick_practice"],
+  ["#pb-start", "practice_start"], ["#eb-start", "exam_start"], ["#eb-ktac .seg-btn, #eb-ktac-on", "ktac"], ["#open-shop", "prizes"], ["#open-crew", "crew"],
+  ["#open-class", "class"], ["#open-calendar, #side-calendar", "calendar"], ["#open-settings, #account-settings", "settings"],
+];
+document.addEventListener("click", (e) => {
+  if (typeof trackEvent !== "function" || !e.target.closest) return;
+  const hit = CLICK_NAMES.find(([sel]) => e.target.closest(sel));
+  if (hit) trackEvent(`click_${hit[1]}`);
+}, true);
 // Side-rail shortcuts press the button that already does the job (Calendar).
 document.addEventListener("click", (e) => { const b = e.target.closest("[data-open]"); if (b) $(b.dataset.open)?.click(); });
 
@@ -3736,8 +3832,8 @@ function renderCard(direction = 0) {
   const card = state.set.cards[state.order[state.index]];
   const fc = $("flashcard");
   fc.classList.remove("flipped");
-  $("card-front").textContent = card.front;
-  $("card-back").textContent = card.back;
+  setText($("card-front"), card.front);
+  setText($("card-back"), card.back);
   $("card-pos").textContent = `${state.index + 1} / ${state.order.length}`;
   $("known-count").textContent = state.known.size;
   $("learning-count").textContent = state.learning.size;
@@ -3968,7 +4064,7 @@ function renderQuestion() {
     <p class="feedback" aria-live="polite"></p>`;
   card.querySelector(".quiz-level").textContent = gameTuning(quiz.level).label;
   card.querySelector(".quiz-kind").textContent = q.typed ? "Type the answer" : q.kind === "hard" ? "Think it through" : q.kind === "card" ? "Which answer matches this?" : "";
-  card.querySelector(".quiz-q").textContent = q.prompt;
+  setText(card.querySelector(".quiz-q"), q.prompt);
   const opts = card.querySelector(".options");
   if (q.typed) {
     opts.classList.add("is-typed");
@@ -3980,7 +4076,7 @@ function renderQuestion() {
       b.className = "option";
       b.id = `opt-${n}`;
       b.innerHTML = `<span class="letter">${"ABCD"[n]}</span><span></span>`;
-      b.lastChild.textContent = text;
+      setText(b.lastChild, text);
       b.addEventListener("click", () => answer(n, card));
       opts.append(b);
     });
@@ -4012,7 +4108,7 @@ function answer(choice, card) {
   if (!right) replay(card, "shake", 400);
   const fb = card.querySelector(".feedback");
   fb.innerHTML = `<strong class="${right ? "ok" : "no"}">${right ? "Correct." : "Not quite."}</strong> <span></span>`;
-  fb.lastChild.textContent = [q.typed && !right ? `The answer is ${answerText(q)}.` : "", q.explain].filter(Boolean).join(" ");
+  setText(fb.lastChild, [q.typed && !right ? `The answer is ${answerText(q)}.` : "", q.explain].filter(Boolean).join(" "));
   card.querySelector(".quiz-meta span:last-child").textContent = `Score ${quiz.score}`;
 
   const next = document.createElement("button");
@@ -4466,10 +4562,32 @@ function bossReview(q, last, then) {
   go.focus({ preventScroll: true });
 }
 
+// Question and answer text often carries plain-typed maths: h_i, d_{o}, x^2, v^{-1}. Those are shown as real
+// subscripts and superscripts. Only a lone letter (or a bracket) takes a subscript, and only 1-2 characters
+// or a braced group, so names like john_doe, course codes and file names are left exactly as they are.
+const MATH_MARK = /(^|[^A-Za-z0-9_])([A-Za-z\u0391-\u03C9])_(\{[^{}]{1,16}\}|[A-Za-z0-9]{1,2})(?![A-Za-z0-9_])|([A-Za-z0-9)\]\u0391-\u03C9])\^(\{[^{}]{1,16}\}|[+\-−]?[0-9]{1,3}(?![0-9])|[A-Za-z](?![A-Za-z]))/g;
+function setText(node, text) {
+  const str = String(text ?? "");
+  if (!/[_^]/.test(str)) { node.textContent = str; return node; }
+  node.textContent = "";
+  let last = 0;
+  for (const m of str.matchAll(MATH_MARK)) {
+    const sub = m[2] !== undefined;
+    const lead = sub ? m[1] + m[2] : m[4];
+    const raw = sub ? m[3] : m[5];
+    node.append(str.slice(last, m.index) + lead);
+    const mark = document.createElement(sub ? "sub" : "sup");
+    mark.textContent = raw.replace(/^\{|\}$/g, "");
+    node.append(mark);
+    last = m.index + m[0].length;
+  }
+  node.append(str.slice(last));
+  return node;
+}
 function el(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
+  if (text !== undefined) setText(node, text);
   return node;
 }
 // "Back to Bosses". Mid-fight it asks first, with the question's timer held while it does;
@@ -5011,7 +5129,7 @@ function nextBossQuestion() {
   if (boss.turn?.label) banner(boss.turn.label);
   $("boss-kind").textContent = (boss.turn?.kind ? `${boss.turn.kind}. ` : "") + (q.back ? "Back again: you missed this one" : q.typed ? "Type the answer" : q.kind === "hard" ? "A harder one" : q.kind === "card" ? "Which answer matches this?" : "Question")
     + (eased && boss.fam !== "clock" ? ". Extra time on this one." : "");
-  $("boss-q").textContent = q.prompt;
+  setText($("boss-q"), q.prompt);
   $("boss-round").textContent = `Question ${boss.round}`;
   $("boss-log").textContent = boss.fam === "clock" && boss.energy === 0 && boss.right === 0 ? "Answer to charge energy, then pick an attack." : "";
   const opts = $("boss-options");
@@ -5024,7 +5142,7 @@ function nextBossQuestion() {
     const b = el("button", "option");
     b.type = "button";
     b.innerHTML = `<span class="letter">${n + 1}</span><span></span>`;
-    b.lastChild.textContent = text;
+    setText(b.lastChild, text);
     b.style.setProperty("--i", n);
     b.addEventListener("click", () => bossAnswer(n));
     opts.append(b);

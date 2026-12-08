@@ -351,7 +351,7 @@ export default async function handler(req, res) {
     console.error(err);
   }
   await settle(r.ticket, spent, { gotSet: Boolean(set) });
-  if (set) { count("ai_set"); seen(session?.sub); studied(session?.sub); }
+  if (set) { count("ai_set"); seen(session?.sub, "ai_set"); studied(session?.sub); }
   console.log("AI set", { ok: Boolean(set), cards: set?.cards.length, asked: size, cost_usd: spent / 1_000_000, files: blocks.length, signedIn: who.signedIn });
   const u = await usageFor(who).catch(() => null);
   if (!set) {

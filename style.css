@@ -2045,7 +2045,7 @@ body.touring { overflow: hidden; }
 .builder-sub { margin: -12px 0 0; color: var(--muted); font-size: 0.95rem; }
 /* Plain block fieldsets: Safari sometimes sized the legend of a grid fieldset to one letter wide, stacking its text. */
 .pick-group { border: 0; margin: 0; padding: 0; display: block; min-width: 0; }
-.pick-group legend { display: block; padding: 0; margin-bottom: 8px; font-weight: 700; font-size: 0.95rem; }
+.pick-group legend { display: block; float: none; width: auto; max-width: 100%; padding: 0; margin-bottom: 8px; font-weight: 700; font-size: 0.95rem; overflow-wrap: normal; word-break: normal; }
 .pick-group > :not(legend) + :not(legend) { margin-top: 8px; }
 .pick-group > .seg { display: flex; width: fit-content; }
 .pick-row { display: flex; flex-wrap: wrap; gap: 16px 28px; }
@@ -2056,6 +2056,13 @@ body.touring { overflow: hidden; }
 .seg-btn:hover { color: #ffffff; background: rgba(255, 255, 255, 0.07); }
 .seg-btn[aria-checked="true"] { background: var(--yellow); color: var(--ink); font-weight: 700; }
 .builder-tip { margin: 0; padding: 10px 14px; border-radius: 12px; background: rgba(61, 180, 242, 0.12); font-size: 0.93rem; }
+/* KTAC (Ontario): pick one category of the achievement chart; its code sits quietly beside the name */
+.ktac-code { margin-left: 5px; font-size: 0.78em; font-weight: 700; letter-spacing: 0.04em; opacity: 0.7; }
+.seg-btn[aria-checked="true"] .ktac-code { opacity: 0.85; }
+.ktac-blurb { margin: 8px 0 0; max-width: 62ch; font-size: 0.88rem; line-height: 1.45; color: var(--muted); }
+.ktac-offer { margin: 0; font-size: 0.88rem; color: var(--muted); }
+.ktac-offer .link-btn { font-weight: 400; }
+@media (max-width: 640px) { #eb-ktac { display: grid; grid-template-columns: 1fr 1fr; width: 100%; } #eb-ktac .seg-btn[data-value="all"] { grid-column: 1 / -1; } }
 .builder-go { display: flex; align-items: center; justify-content: flex-end; gap: 14px; flex-wrap: wrap; }
 .builder-go .status { margin: 0; flex: 1 1 220px; }
 .games-panel { display: grid; gap: 12px; }
@@ -2442,9 +2449,10 @@ body[data-page="create"] #form-note { order: 21; }
 
 /* ============ Stage 1: sizes, the editor, Library tools, Quick practice ============ */
 body[data-page="learn"] .create-only { display: none; }
-.set-size { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; }
-.set-size legend { padding: 0; font-weight: 700; margin-bottom: 8px; }
-.set-size .pick-desc { margin: 0; }
+/* A fieldset stays a plain block: some Safari versions squeeze a grid fieldset's legend to one letter per line. */
+.set-size { margin: 0; padding: 0; border: 0; display: block; min-width: 0; }
+.set-size legend { padding: 0; font-weight: 700; margin-bottom: 8px; white-space: nowrap; }
+.set-size .pick-desc { margin: 8px 0 0; }
 
 .set-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
 .set-actions .btn { display: inline-flex; align-items: center; gap: 6px; }
@@ -2537,6 +2545,10 @@ details.builder:not([open]) { gap: 0; }
 .resume-open:hover { text-decoration: underline; text-underline-offset: 3px; }
 
 /* ============ Phone feel and contrast (polish pass) ============ */
+/* Subscripts and superscripts in formulas (h_i, x^2) without pushing lines apart */
+sub, sup { font-size: 0.72em; line-height: 0; position: relative; vertical-align: baseline; }
+sup { top: -0.45em; }
+sub { bottom: -0.22em; }
 html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 /* No double-tap zoom wait on controls, and a long press doesn't select a button's label. */
 button, a, summary, select, label[for], [role="button"], [role="tab"], [role="radio"] { touch-action: manipulation; }
@@ -2828,6 +2840,10 @@ html[data-visitor] .ai-meter, html[data-visitor] #ai-limit { display: none; }
 .ob-grades .ob-chip:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line); }
 .ob-grades .ob-chip[aria-checked="true"] { background: var(--yellow); border-color: var(--yellow); color: var(--ink); }
 .ob-grades .ob-chip[data-grade="college"], .ob-grades .ob-chip[data-grade="other"] { grid-column: span 7; font-family: var(--body); font-size: 1rem; font-weight: 700; min-height: 50px; }
+/* "Ontario high school": one toggle chip and a quiet line under the grades */
+.ob-ossd { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.ob-ossd .ob-chip { min-height: 44px; padding: 8px 16px; font-size: 1rem; }
+.ob-ossd small { flex: 1 1 220px; font-size: 0.85rem; color: var(--muted); line-height: 1.4; }
 .ob-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .ob-chips .ob-chip { min-height: 44px; padding: 8px 16px; font-size: 1rem; }
 .ob-set { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 10px; }
@@ -2983,8 +2999,8 @@ body.has-dash .create-title { font-size: clamp(1.35rem, 3vw, 1.7rem); }
 }
 .boss-review p { margin: 0; }
 .br-label { font-size: 0.82rem; font-weight: 700; color: #5b4f8f; }
-.br-answer { font-size: 1.12rem; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
-.br-why { color: #2f2560; max-width: 60ch; }
+.br-answer { font-size: 1.12rem; font-weight: 700; line-height: 1.3; max-width: 68ch; overflow-wrap: break-word; }
+.br-why { color: #2f2560; max-width: 68ch; line-height: 1.5; }
 .br-note { margin-top: 4px !important; font-size: 0.88rem; color: #5b4f8f; }
 .boss-review .btn { margin-top: 8px; }
 @keyframes review-in { from { opacity: 0; transform: translateY(6px); } }

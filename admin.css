@@ -4,9 +4,10 @@
 .admin .page-intro { max-width: 62ch; margin: 0 0 6px; color: var(--carpet-muted); }
 #admin-body { display: grid; gap: 34px; }
 #admin-body[hidden] { display: none; }
-.ad-tiles { margin: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
+.ad-tiles { margin: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
 .ad-tiles div { display: grid; gap: 2px; align-content: start; padding: 14px 16px; border-left: 1px solid var(--edge); }
-.ad-tiles div:first-child { border-left: 0; padding-left: 0; }
+.ad-tiles div:nth-child(4n + 1) { border-left: 0; padding-left: 0; }
+.ad-tiles div:nth-child(n + 5) { border-top: 1px solid var(--edge); }
 .ad-tiles dd { margin: 0; font-family: var(--sign); font-size: 1.6rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .ad-tiles dt { order: 2; font-size: 0.88rem; color: var(--carpet-muted); }
 .ad-tiles .ad-sub { order: 3; font-size: 0.8rem; color: var(--muted); }
@@ -68,4 +69,45 @@
 @media (max-width: 520px) {
   .ad-kpis { grid-template-columns: minmax(0, 1fr); }
   .ad-kpi:nth-child(2n) { padding-left: 0; border-left: 0; }
+}
+
+/* What to improve: a numbered list, the label in words (never colour alone) */
+.ad-insights { margin: 0; padding: 0; list-style: none; display: grid; border-top: 1px solid var(--edge); }
+.ad-insight { display: grid; grid-template-columns: 5.5em minmax(0, 1fr); column-gap: 14px; row-gap: 3px; padding: 14px 0; border-bottom: 1px solid var(--edge); }
+.ad-insight p { margin: 0; grid-column: 2; max-width: 78ch; }
+.ad-insight-tag { grid-row: span 2; align-self: start; justify-self: start; padding: 2px 9px; border-radius: 99px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.02em; border: 1.5px solid var(--edge); color: var(--carpet-muted); }
+.ad-insight.is-act .ad-insight-tag { color: var(--ink); background: var(--yellow); border-color: var(--yellow); }
+.ad-insight.is-watch .ad-insight-tag { color: var(--text); border-color: var(--chart-boss); }
+.ad-insight.is-good .ad-insight-tag { color: var(--text); border-color: var(--good); }
+.ad-insight-title { font-weight: 700; line-height: 1.4; }
+.ad-insight-why { font-size: 0.86rem; color: var(--muted); }
+
+/* When people use it: day by hour, one hue from faint to strong */
+.ad-sub-title { margin: 18px 0 4px; font-size: 1rem; }
+.ad-heat-wrap { overflow-x: auto; }
+.ad-heat { display: grid; grid-template-columns: 3em repeat(24, minmax(14px, 1fr)); gap: 3px; min-width: 520px; }
+.ad-heat-corner { display: block; }
+.ad-heat-hour { font-size: 0.7rem; color: var(--muted); white-space: nowrap; overflow: visible; height: 1.2em; }
+.ad-heat-day { font-size: 0.8rem; color: var(--carpet-muted); align-self: center; }
+.ad-heat-cell { aspect-ratio: 1; border-radius: 4px; background: color-mix(in srgb, var(--chart-quiz) calc(var(--v) * 100%), var(--panel-2)); }
+.ad-heat-cell.is-zero { background: var(--panel-2); }
+.ad-heat-cell:hover { outline: 2px solid var(--text); outline-offset: 1px; }
+.ad-heat-sum { margin: 10px 0 0; font-size: 0.88rem; color: var(--carpet-muted); }
+.ad-bars-wide .ad-bar { grid-template-columns: minmax(0, 12em) minmax(0, 1fr) 7.5em; }
+
+/* New students, step by step */
+.ad-funnel { display: grid; gap: 12px; }
+.ad-step { display: grid; grid-template-columns: minmax(0, 1fr) 6.5em; gap: 4px 10px; align-items: center; font-size: 0.93rem; }
+.ad-step-label { grid-column: 1 / -1; color: var(--carpet-muted); }
+.ad-step-track { display: block; }
+.ad-step-track i { display: block; height: 14px; border-radius: 0 4px 4px 0; background: var(--chart-quiz); }
+.ad-step b { text-align: right; font-variant-numeric: tabular-nums; }
+.ad-step-drop { grid-column: 1 / -1; font-size: 0.8rem; color: var(--muted); }
+@media (max-width: 760px) {
+  .ad-tiles div:nth-child(n) { border-left: 0; padding-left: 0; border-top: 1px solid var(--edge); }
+  .ad-tiles div:nth-child(-n + 2) { border-top: 0; }
+  .ad-bars-wide .ad-bar { grid-template-columns: minmax(0, 8.5em) minmax(0, 1fr) 6.5em; }
+  .ad-insight { grid-template-columns: minmax(0, 1fr); }
+  .ad-insight p { grid-column: 1; }
+  .ad-insight-tag { grid-row: auto; margin-bottom: 4px; }
 }

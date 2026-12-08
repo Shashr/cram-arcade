@@ -238,6 +238,24 @@ await test("Part 11. a network failure is retried once before the student is tol
   await p.unroute("**/api/tutor");
   ok(!errors.length, `errors in the page: ${errors.slice(0, 3).join(" | ")}`);
 });
+await test("a reply restarted after a tool result is not heard or shown twice; a real continuation still is", async () => {
+  await p.evaluate(() => { T.emit("turn-complete"); T.emit("student-text", "Teach me diffraction."); });
+  const opening = "Hello, K. Let's explore how water waves bend around obstacles. I'll show you an example. ";
+  const shown = () => [...document.querySelectorAll(".t-msg.tutor .t-body")].at(-1).textContent;
+  await p.evaluate((o) => {
+    T.emit("tutor-text", o);
+    T.emit("tool-calls", [{ id: "r1", name: "new_page", args: { title: "Diffraction" } }]);
+    // the model starts the whole reply over, in pieces, with its voice
+    for (const piece of o.match(/.{1,12}/g)) { T.emit("audio", "AAAA"); T.emit("tutor-text", piece); }
+    T.emit("tool-calls", [{ id: "r2", name: "write", args: { text: "Waves spread out through a gap" } }]);
+    T.emit("tutor-text", "Notice how the straight waves spread out into semicircles. ");
+  }, opening);
+  await p.waitForTimeout(1500);
+  const text = await p.evaluate(shown);
+  ok(text.split("Hello, K").length === 2 && /semicircles/.test(text), `the opening should be shown once, then the new part: ${text}`);
+  await p.evaluate(() => T.emit("turn-complete"));
+});
+
 await p.context().close();
 
 p = await page(390, 844);

@@ -82,6 +82,10 @@ window.fetch = async (input, init) => {
    One line to the server each time something is finished: which kind of thing, nothing
    else. No set titles, answers or marks are sent, and it only happens when signed in.
    If it fails, nothing is retried and nothing is shown: it's never worth interrupting study. */
+// One "the app was opened" a visit, for "when do people use it" (sign-ins alone miss everyone who stays signed in).
+let openCounted = false;
+function countOpen() { if (!openCounted && safeGet(SESSION_KEY)) { openCounted = true; trackEvent("open"); } }
+setTimeout(countOpen, 1500);
 function trackEvent(name, extra = {}) {
   const session = safeGet(SESSION_KEY);
   if (!session) return;
@@ -443,6 +447,9 @@ const myCourses = () => player.profile?.courses || [];
 const courseName = (id) => myCourses().find((c) => c.id === id)?.name || "";
 const gradeLabel = (g) => (!g ? "" : g === "college" ? "College" : g === "other" ? "" : `Grade ${g}`);
 const needsSetup = () => isSignedIn() && !player.profile?.onboarded;
+// Ontario secondary school (OSSD): tests are written and marked by the four achievement-chart
+// categories (Knowledge/Understanding, Thinking, Communication, Application), so mock exams can focus on one.
+const isOSSD = () => player.profile?.ossd === true;
 function schoolSummary() {
   if (!isSignedIn() && gateOn()) return "Sign in to set these up.";
   const p = player.profile;
@@ -502,7 +509,7 @@ const OB_STEPS = [
 function openOnboarding(edit = false) {
   if (!needAccount("set up your subjects")) return;
   const p = player.profile || {};
-  ob.draft = { grade: p.grade || "", courses: (p.courses || []).map((c) => ({ ...c })), hard: [...(p.hard || [])], goals: [...(p.goals || [])], target: p.target || "" };
+  ob.draft = { ossd: p.ossd === true, grade: p.grade || "", courses: (p.courses || []).map((c) => ({ ...c })), hard: [...(p.hard || [])], goals: [...(p.goals || [])], target: p.target || "" };
   ob.edit = edit || Boolean(p.onboarded);
   ob.step = 0;
   $("ob-later").textContent = ob.edit ? "Close" : "Finish later";
@@ -554,6 +561,15 @@ const OB_RENDER = {
       group.append(b);
     }
     body.append(group);
+    // Ontario high-school students get mock exams by achievement-chart category (K/U, T/I, C, A).
+    const ossd = el("div", "ob-ossd");
+    const chip = chipButton("Ontario high school (OSSD)", ob.draft.ossd);
+    chip.addEventListener("click", () => { ob.draft.ossd = !ob.draft.ossd; chip.setAttribute("aria-pressed", String(ob.draft.ossd)); });
+    const hint = el("small", "", "Mock exams can then focus on one part of KTAC: Knowledge, Thinking, Communication or Application.");
+    hint.id = "ob-ossd-hint";
+    chip.setAttribute("aria-describedby", hint.id);
+    ossd.append(chip, hint);
+    body.append(ossd);
   },
   courses(body) {
     const picked = el("div", "ob-chips");
@@ -709,7 +725,7 @@ function obError(text) {
 function commitOb(extra = {}) {
   const target = Math.round(Number(ob.draft.target));
   saveProfile({
-    grade: ob.draft.grade, courses: ob.draft.courses, hard: ob.draft.hard.filter((id) => ob.draft.courses.some((c) => c.id === id)),
+    grade: ob.draft.grade, ossd: ob.draft.ossd === true, courses: ob.draft.courses, hard: ob.draft.hard.filter((id) => ob.draft.courses.some((c) => c.id === id)),
     goals: ob.draft.goals, target: target >= 1 && target <= 100 ? target : "", ...extra,
   });
 }

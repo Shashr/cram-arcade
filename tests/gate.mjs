@@ -332,7 +332,7 @@ await step("subjects: a new set goes under the subject you pick, and Practice an
     goPage("practice");
   });
   const groups = await p.$$eval("#practice-set optgroup", (n) => n.map((g) => `${g.label}:${g.children.length}`));
-  check(groups.join() === "Biology:2,Math:2,AP World History:1,No subject:1", `Practice menu groups: ${groups}`);
+  check(groups.join() === "Biology:2,Math:2,AP World History:1,No subject:1,Example sets:4", `Practice menu groups: ${groups}`);
   check(await p.evaluate(() => { const w = document.getElementById("workon"), m = document.querySelector("#page-practice .practice-modes"); return Boolean(w.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_PRECEDING); }), "the games and sessions should come first, with what to work on under them");
 
   // Assess: what's chosen, a search box, and subjects that fold. No box that scrolls inside the page.
@@ -575,6 +575,14 @@ await step("the developer dashboard shows totals to a developer and one sentence
   check((await d.$$("#ad-active .ad-line")).length === 1 && (await d.$$("#ad-mix .ad-line")).length === 2 && (await d.$$("#ad-mix .ad-legend li")).length === 2, "the charts didn't draw");
   const used = await d.$$eval("#ad-features .ad-bar", (n) => Object.fromEntries(n.map((x) => [x.firstChild.textContent, Number(x.lastChild.textContent)])));
   check(used["Practice sessions"] >= 1 && used["Boss battle"] >= 1 && used["AI study sets"] >= 1, `feature counts: ${JSON.stringify(used)}`);
+  // When people use it, what they open and press, who uses what, where new students stop, and what to fix.
+  check((await d.$$("#ad-heat .ad-heat-cell")).length === 168 && /Busiest:/.test(await d.textContent("#ad-heat-sum")), "the day-by-hour heatmap should draw, with the busiest times written out");
+  check((await d.$$("#ad-logins .ad-line")).length === 2, "sign-ins and app opens per day should draw");
+  const views = await d.$$eval("#ad-views .ad-bar", (n) => n.map((x) => x.firstChild.textContent));
+  check(views.length === 8 && views.includes("Home"), `pages opened: ${views}`);
+  check((await d.$$("#ad-adopt .ad-bar")).length > 5 && /%/.test(await d.textContent("#ad-adopt")), "feature adoption should show shares of active accounts");
+  check((await d.$$("#ad-funnel .ad-step")).length === 5 && /Started an account/.test(await d.textContent("#ad-funnel")), "the new-student funnel should show five steps");
+  check((await d.$$("#ad-insights .ad-insight")).length >= 1, "there should be at least one finding under What to improve");
   const page = await d.textContent("#admin");
   check(!page.includes(email) && !/Riley|example\.test/.test(page), "the dashboard must not show anyone's name or email");
   await d.hover("#ad-mix .ad-hit");

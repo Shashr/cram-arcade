@@ -17,6 +17,16 @@ const CATS = {
   communication: { name: "Communication", plain: "explain it", blurb: "Explain it clearly in your own words." },
 };
 const CAT_ORDER = ["knowledge", "thinking", "application", "communication"];
+// The same four categories as Ontario's achievement chart (Growing Success; the Grades 9–12 maths and
+// science curriculum documents). For OSSD students, questions are written and labelled the way Ontario
+// tests are: each question belongs to one category, shown as K/U, T/I, C or A with its marks.
+const KTAC = {
+  knowledge: { code: "K/U", name: "Knowledge and Understanding", blurb: "Facts, terms, definitions and routine procedures, and understanding the concepts behind them. Multiple choice, true or false, fill in the blank, “define” and “state” questions, and one-step calculations." },
+  thinking: { code: "T/I", name: "Thinking", blurb: "Problems where you choose the method yourself: plan, solve, then check and justify. Multi-step problems, finding the error, proving, analysing data, and in science, hypotheses, variables and evaluating conclusions." },
+  communication: { code: "C", name: "Communication", blurb: "Explaining clearly in writing: well-organized answers, the right terms, symbols and units, a concluding statement, and an explanation that suits the audience it's for." },
+  application: { code: "A", name: "Application", blurb: "Using what you know in real-world and unfamiliar situations: word problems, modelling real situations, and connections to technology, society and the environment." },
+};
+const catName = (cat, ossd) => (ossd ? `${KTAC[cat].code} · ${CATS[cat].name}` : CATS[cat].name);
 const LEVEL_INFO = {
   easy: { name: "Easy", blurb: "Foundations: definitions and recognising ideas." },
   medium: { name: "Medium", blurb: "Understanding and connecting ideas, with some application." },
@@ -117,14 +127,15 @@ async function practiceApi(body) {
 // Picks the questions for a session: from what's already built, plus the set's own
 // knowledge questions (easy only), and asks the AI to write whatever is missing.
 // Returns { questions, note } where note explains anything that couldn't be done.
-async function gatherQuestions({ sets, level, focus = "all", count, onBuild }) {
+async function gatherQuestions({ sets, level, focus = "all", count, onBuild, ossd = false }) {
   const plan = planFor(count, focus);
   const seen = new Set(seenIds());
   const fresh = (list) => shuffle(list).sort((a, b) => Number(seen.has(a.id)) - Number(seen.has(b.id)));
   const pools = {};
   for (const c of CAT_ORDER) pools[c] = [];
   for (const set of sets) {
-    for (const q of bankOf(set)) if (q.level === level) pools[q.cat].push({ ...q, from: set.title });
+    // An Ontario paper uses only questions written the Ontario way (the set's own recall questions are fine for K/U).
+    for (const q of bankOf(set)) if (q.level === level && (!ossd || q.style === "ossd")) pools[q.cat].push({ ...q, from: set.title });
     if (level === "easy") for (const q of localQuestions(set)) pools.knowledge.push({ ...q, from: set.title });
   }
   for (const c of CAT_ORDER) pools[c] = fresh(pools[c]);
@@ -136,7 +147,7 @@ async function gatherQuestions({ sets, level, focus = "all", count, onBuild }) {
     onBuild?.(missing);
     try {
       const material = sets.map((s) => setMaterial(s, Math.floor(9000 / sets.length))).join("\n\n");
-      const data = await practiceApi({ action: "build", title: sets.map((s) => s.title).join(", "), material, level, counts: short });
+      const data = await practiceApi({ action: "build", title: sets.map((s) => s.title).join(", "), material, level, counts: short, ...(ossd ? { style: "ossd", grade: player.profile?.grade || "" } : {}) });
       const built = data.questions.map(withId);
       if (sets.length === 1) bankAdd(sets[0], built);
       for (const q of built) pools[q.cat].unshift({ ...q, from: sets[0].title });
@@ -233,9 +244,9 @@ function sessionStatus(text) {
   line.textContent = text;
 }
 
-function openSession({ mode, title, sets, level, focus = "all", questions, timed = false, note = "" }) {
+function openSession({ mode, title, sets, level, focus = "all", questions, timed = false, note = "", ossd = false }) {
   Object.assign(sess, {
-    on: true, mode, title, sets, level, focus, questions, note,
+    on: true, mode, title, sets, level, focus, questions, note, ossd,
     answers: new Array(questions.length).fill(null), touched: new Set(), checked: new Set(),
     flagged: new Set(), i: 0, startedAt: Date.now(), done: false, record: null, quick: false, quickToken: 0, task: null,
     limit: timed ? Math.ceil(questions.reduce((n, q) => n + (q.marks || 1), 0) * 90) * 1000 : 0,
@@ -397,7 +408,7 @@ let onAnswerChange = () => {};
 
 function questionHead(q, i) {
   const head = el("div", "q-head");
-  head.append(el("span", "q-count", `Question ${i + 1} of ${sess.questions.length}`), el("span", `q-tag cat-${q.cat}`, CATS[q.cat].name), el("span", "q-tag", FORMAT_NAMES[q.format]));
+  head.append(el("span", "q-count", `Question ${i + 1} of ${sess.questions.length}`), el("span", `q-tag cat-${q.cat}`, catName(q.cat, sess.ossd)), el("span", "q-tag", FORMAT_NAMES[q.format]));
   if (q.topic) head.append(el("span", "q-tag q-topic", q.topic));
   head.append(el("span", "q-marks", `${q.marks || 1} ${(q.marks || 1) === 1 ? "mark" : "marks"}`));
   return head;
@@ -581,7 +592,7 @@ async function finishSession(message = "") {
     wait.append(el("span", "spinner"), el("p", "marking-title", `Marking your ${written.length === 1 ? "written answer" : `${written.length} written answers`}`), el("p", "muted small", "Each one is checked against its marking points."));
     $("session-body").replaceChildren(wait);
     try {
-      const data = await practiceApi({ action: "mark", title: sess.title, items: written.map((it) => ({ prompt: it.q.prompt, criteria: it.q.criteria, response: it.yours })) });
+      const data = await practiceApi({ action: "mark", title: sess.title, items: written.map((it) => ({ prompt: it.q.prompt, criteria: it.q.criteria, response: it.yours, cat: it.q.cat, style: it.q.style || "" })) });
       written.forEach((it, k) => {
         const r = data.results[k];
         Object.assign(it, { earned: r.earned, met: r.met, feedback: r.feedback, sure: r.sure, state: r.earned >= it.marks ? "right" : r.earned > 0 ? "partly" : "wrong", byAi: true });
@@ -625,7 +636,7 @@ function buildRecord(items, secs, note) {
   };
   return {
     id: `r${Date.now().toString(36)}`, when: Date.now(), mode: sess.mode, title: sess.title, sets: sess.sets.map((s) => s.title),
-    level: sess.level, focus: sess.focus, secs, note,
+    level: sess.level, focus: sess.focus, ossd: Boolean(sess.ossd), secs, note,
     earned, marks, pct: marks ? Math.round((earned / marks) * 100) : 0,
     right: items.filter((it) => it.state === "right").length,
     partly: items.filter((it) => it.state === "partly").length,
@@ -667,8 +678,8 @@ function insights(record) {
     for (const [k, t] of Object.entries(groups)) {
       if (t.n < 2) continue;
       const share = t.earned / t.marks;
-      if (share >= 0.8) strong.push({ kind: name, key: k, label: labelFor(name, k), ...t });
-      else if (share <= 0.5) weak.push({ kind: name, key: k, label: labelFor(name, k), ...t });
+      if (share >= 0.8) strong.push({ kind: name, key: k, label: labelFor(name, k, record.ossd), ...t });
+      else if (share <= 0.5) weak.push({ kind: name, key: k, label: labelFor(name, k, record.ossd), ...t });
     }
   };
   look("topic", (q) => q.topic); look("cat", (q) => q.cat);
@@ -677,7 +688,7 @@ function insights(record) {
   const worst = (a, b) => a.earned / a.marks - b.earned / b.marks;
   return { strong: strong.sort((a, b) => worst(b, a)).slice(0, 2), weak: weak.sort(worst).slice(0, 3), tried: tried.length };
 }
-const labelFor = (kind, key) => (kind === "cat" ? `${CATS[key].name} questions (${CATS[key].plain})` : kind === "format" ? `${FORMAT_NAMES[key]} questions` : key);
+const labelFor = (kind, key, ossd) => (kind === "cat" ? (ossd ? `${KTAC[key].name} (${KTAC[key].code}) questions` : `${CATS[key].name} questions (${CATS[key].plain})`) : kind === "format" ? `${FORMAT_NAMES[key]} questions` : key);
 
 function nextSteps(record) {
   const { weak } = insights(record);
@@ -732,7 +743,7 @@ function reviewItem(it, n) {
   sum.append(el("span", "review-n", String(n)), el("span", "review-prompt", q.prompt), el("span", `review-mark m-${it.state}`, mark));
   box.append(sum);
   const body = el("div", "review-body");
-  body.append(el("p", "review-tags", [CATS[q.cat].name, FORMAT_NAMES[q.format], q.topic].filter(Boolean).join(" · ")));
+  body.append(el("p", "review-tags", [catName(q.cat, sess.ossd), FORMAT_NAMES[q.format], q.topic].filter(Boolean).join(" · ")));
   const line = (label, text, cls = "") => { const p = el("p", `review-line ${cls}`); p.append(el("strong", "", `${label} `), document.createTextNode(text)); return p; };
   body.append(line("Your answer:", it.state === "blank" ? "(left blank)" : it.yours, "yours"));
   if (q.format === "written") {
@@ -797,12 +808,12 @@ function showResults(record, { fromHistory = false } = {}) {
       const fill = el("span", `bar-fill ${share >= 0.8 ? "good" : share <= 0.5 ? "low" : "mid"}`);
       fill.style.width = `${Math.max(3, share * 100)}%`;
       bar.append(fill);
-      row.append(el("span", "bar-name", name === "cat" ? CATS[k].name : k), bar, el("span", "bar-num", `${fmtMarks(t.earned)} / ${t.marks}`));
+      row.append(el("span", "bar-name", name === "cat" ? catName(k, record.ossd) : k), bar, el("span", "bar-num", `${fmtMarks(t.earned)} / ${t.marks}`));
       sec.append(row);
     }
     wrap.append(sec);
   };
-  bars("By question type", record.byCat, "cat");
+  bars(record.ossd ? "By KTAC category" : "By question type", record.byCat, "cat");
   bars("By topic", record.byTopic, "topic");
 
   // What the answers show
@@ -886,10 +897,11 @@ async function startPractice({ set, level, focus, count, statusEl = null, button
   };
   if (button) button.disabled = true;
   try {
-    const { questions, note } = await gatherQuestions({ sets: [set], level, focus, count, onBuild: (n) => say(`Writing ${n} new ${n === 1 ? "question" : "questions"} for this set…`) });
+    const ossd = typeof isOSSD === "function" && isOSSD();
+    const { questions, note } = await gatherQuestions({ sets: [set], level, focus, count, ossd, onBuild: (n) => say(`Writing ${n} new ${n === 1 ? "question" : "questions"} for this set…`) });
     if (!questions.length) { say(note || "There aren't any questions for that yet. Try Easy, or another set.", true); return; }
     say("");
-    openSession({ mode: "practice", title: set.title, sets: [set], level, focus, questions, note });
+    openSession({ mode: "practice", title: set.title, sets: [set], level, focus, questions, note, ossd });
   } finally {
     building = false;
     if (button) button.disabled = false;
@@ -897,7 +909,7 @@ async function startPractice({ set, level, focus, count, statusEl = null, button
 }
 
 /* ---------- The Practice page ---------- */
-const picks = { level: "medium", focus: "all", length: "10", examLevel: "medium", examLength: "12", timed: "timed" };
+const picks = { level: "medium", focus: "all", length: "10", examLevel: "medium", examLength: "12", timed: "timed", examFocus: "all" };
 try { Object.assign(picks, JSON.parse(safeGet("cram-practice-picks") || "{}")); } catch { /* keep defaults */ }
 function segment(id, key, onChange) {
   const box = $(id);
@@ -948,12 +960,17 @@ function historyRow(r, onOpen) {
 }
 function renderPractice() {
   const select = $("practice-set");
-  const sets = allSets();
+  // The student's own sets, then the example sets (Biology, Chemistry, Physics...) to practise any time.
+  const saved = savedSets();
+  const sets = allSets().filter((x) => !isExampleSet(x) || saved.some((s) => s.title === x.title));
+  const examples = EXAMPLE_SETS.filter((x) => !sets.some((s) => s.title === x.title));
   // Grouped by subject, in the same order as the Library.
   const groups = bySubject(sets);
   const option = (x) => { const o = el("option", "", x.title); o.value = x.title; o.selected = x.title === state.set.title; return o; };
+  const group = (name, list) => { const g = document.createElement("optgroup"); g.label = name; g.append(...list.map(option)); return g; };
   if (groups.length < 2 && groups[0]?.[0] === NO_SUBJECT) select.replaceChildren(...sets.map(option));
-  else select.replaceChildren(...groups.map(([name, list]) => { const g = document.createElement("optgroup"); g.label = name; g.append(...list.map(option)); return g; }));
+  else select.replaceChildren(...groups.map(([name, list]) => group(name, list)));
+  if (examples.length) select.append(group("Example sets", examples));
   paintBuilder();
   $("pb-status").textContent = "";
   if (typeof paintQuick === "function") paintQuick();
@@ -963,8 +980,8 @@ function renderPractice() {
   $("practice-list").replaceChildren(...recent.map((r) => historyRow(r)));
 }
 $("practice-set").addEventListener("change", (e) => {
-  const s = allSets().find((x) => x.title === e.target.value);
-  if (s && s.title !== state.set.title) loadSet(s, s.kind || "ai");
+  const s = allSets().find((x) => x.title === e.target.value) || EXAMPLE_SETS.find((x) => x.title === e.target.value);
+  if (s && s.title !== state.set.title) loadSet(s, s.kind || (isExampleSet(s) ? "example" : "ai"));
   paintBuilder();
 });
 segment("pb-level", "level", paintBuilder);
@@ -975,12 +992,18 @@ document.querySelectorAll(".game-row[data-game]").forEach((b) => b.addEventListe
 
 /* ---------- The Assess page ---------- */
 const examPick = new Set();
+const ossdOn = () => typeof isOSSD === "function" && isOSSD();
+const examFocus = () => (ossdOn() && KTAC[picks.examFocus] ? picks.examFocus : "all");
 function paintExam() {
-  const n = Number(picks.examLength);
-  const plan = planFor(n);
+  const n = Number(picks.examLength), ossd = ossdOn(), focus = examFocus();
+  $("eb-ktac-group").hidden = !ossd;
+  $("eb-ktac-offer").hidden = ossd;
+  $("eb-ktac-blurb").textContent = focus === "all" ? "A full paper, like a unit test: every question labelled K/U, T/I, C or A, with its marks." : KTAC[focus].blurb;
+  const plan = planFor(n, focus);
   const marks = plan.knowledge + plan.thinking + plan.application + plan.communication * 3 + Math.round(plan.thinking / 3) * 2;
   const mins = Math.ceil((marks * 90) / 60);
-  $("eb-summary").textContent = `${n} questions across knowledge, thinking, application and communication, at ${LEVEL_INFO[picks.examLevel].name} level. ${picks.timed === "timed" ? `About ${mins} minutes on the clock (90 seconds a mark).` : "No time limit."}`;
+  const what = focus === "all" ? `${n} questions across ${ossd ? "all four KTAC categories" : "knowledge, thinking, application and communication"}` : `${n} ${KTAC[focus].name} (${KTAC[focus].code}) questions`;
+  $("eb-summary").textContent = `${what}, at ${LEVEL_INFO[picks.examLevel].name} level. ${picks.timed === "timed" ? `About ${mins} minutes on the clock (90 seconds a mark).` : "No time limit."}`;
   $("eb-start").disabled = !examPick.size;
 }
 let examSearch = "";
@@ -1048,11 +1071,17 @@ function renderAssess() {
   paintExam();
   const exams = pastExams();
   $("exam-history").hidden = !exams.length;
-  $("exam-list").replaceChildren(...exams.map((r) => historyRow(r, () => { sess.sets = allSets().filter((s) => r.sets.includes(s.title)); sess.done = true; showResults(r, { fromHistory: true }); })));
+  $("exam-list").replaceChildren(...exams.map((r) => historyRow(r, () => { sess.sets = allSets().filter((s) => r.sets.includes(s.title)); sess.ossd = Boolean(r.ossd); sess.done = true; showResults(r, { fromHistory: true }); })));
 }
 segment("eb-level", "examLevel", paintExam);
 segment("eb-length", "examLength", paintExam);
 segment("eb-timed", "timed", paintExam);
+segment("eb-ktac", "examFocus", paintExam);
+$("eb-ktac-on").addEventListener("click", () => {
+  if (typeof saveProfile === "function") saveProfile({ ossd: true });
+  paintExam();
+  $("eb-ktac").querySelector('[aria-checked="true"]')?.focus();
+});
 $("eb-start").addEventListener("click", async () => {
   if (building) return;
   const sets = allSets().filter((s) => examPick.has(s.title));
@@ -1062,10 +1091,12 @@ $("eb-start").addEventListener("click", async () => {
   status.className = "status";
   btn.disabled = true;
   try {
-    const { questions, note } = await gatherQuestions({ sets, level: picks.examLevel, count: Number(picks.examLength), onBuild: () => { status.textContent = "Writing your exam paper…"; } });
+    const ossd = ossdOn(), focus = examFocus();
+    const { questions, note } = await gatherQuestions({ sets, level: picks.examLevel, focus, ossd, count: Number(picks.examLength), onBuild: () => { status.textContent = "Writing your exam paper…"; } });
     if (questions.length < 4) { status.className = "status error"; status.textContent = note || "There isn't enough in that set for an exam yet. Add more to it, or choose another."; return; }
     status.textContent = "";
-    openSession({ mode: "exam", title: sets.map((s) => s.title).join(" + "), sets, level: picks.examLevel, questions: shuffleWithin(questions), timed: picks.timed === "timed", note });
+    const title = sets.map((s) => s.title).join(" + ") + (focus === "all" ? "" : ` · ${KTAC[focus].code}`);
+    openSession({ mode: "exam", title, sets, level: picks.examLevel, focus, ossd, questions: shuffleWithin(questions), timed: picks.timed === "timed", note });
   } finally {
     building = false;
     btn.disabled = !examPick.size;

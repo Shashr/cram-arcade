@@ -8,19 +8,30 @@ import { db } from "./_db.js";
 import { SECRET } from "./_session.js";
 
 const day = (offset = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date(Date.now() + offset * 86_400_000));
+// The hour of the day (0-23) in Toronto, for "when do people use it".
+const hourNow = () => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", hour: "numeric", hourCycle: "h23" }).format(new Date())) % 24;
 const KEEP_DAYS = 400, ACTIVE_DAYS = 45;
 
 // Things the server sees itself (so they can't be faked from a browser) ...
 export const SERVER_EVENTS = ["signup", "signin", "ai_set", "ai_lesson", "ai_question", "ai_practice", "account_deleted"];
 // ... and things only the page knows happened. These are reported by signed-in pages, so a
 // determined student could inflate them. They're good for trends, not for billing.
-export const PAGE_EVENTS = ["learn", "practice", "exam", "game_cards", "game_quiz", "game_match", "game_boss", "setup_done", "test_added", "result_added", "set_own"];
+// Pages opened and buttons pressed are counted the same way: how many times, and by how many
+// different (scrambled) accounts. Only these names are accepted.
+export const VIEWS = ["home", "learn", "practice", "assess", "progress", "create", "study", "library"];
+export const CLICKS = ["new_set", "make_set", "attach_file", "speak", "try_example", "tutor_start", "tutor_lost", "tutor_videos", "find_videos", "learn_chapter",
+  "quick_practice", "practice_start", "exam_start", "ktac", "prizes", "crew", "class", "calendar", "settings"];
+export const PAGE_EVENTS = ["learn", "practice", "exam", "game_cards", "game_quiz", "game_match", "game_boss", "setup_done", "test_added", "result_added", "set_own",
+  "open", ...VIEWS.map((v) => `view_${v}`), ...CLICKS.map((c) => `click_${c}`)];
 
 export async function count(event, n = 1) {
   try {
     const key = `an:d:${day()}`;
     const now = Number(await db.hincrby(key, event, n));
     if (now === n) await db.expire(key, KEEP_DAYS * 86400);
+    // By hour: sign-ins (s), app opens (o) and everything else people did (a).
+    const hkey = `an:hr:${day()}`, kind = event === "signin" || event === "signup" ? "s" : event === "open" ? "o" : "a";
+    if (Number(await db.hincrby(hkey, `${kind}${hourNow()}`, n)) === n) await db.expire(hkey, KEEP_DAYS * 86400);
   } catch (err) {
     console.error("analytics count failed", err.message); // never breaks the request it's counting
   }
@@ -31,7 +42,7 @@ const hid = (sub) => crypto.createHmac("sha256", SECRET).update(`active:${sub}`)
 
 // Marks an account as active today, and remembers the first day it was ever active (which is
 // what retention is measured from).
-export async function seen(sub) {
+export async function seen(sub, feature = "") {
   if (!sub || !SECRET) return;
   try {
     const key = `an:u:${day()}`;
@@ -39,6 +50,13 @@ export async function seen(sub) {
     await db.hset(key, who, "1");
     await db.expire(key, ACTIVE_DAYS * 86400);
     await db.hsetnx("an:first", who, day());
+    // Which features each (scrambled) account used that day, so adoption is "share of people", not just "times".
+    if (feature) {
+      const fkey = `an:fu:${day()}`;
+      await db.hset(fkey, `${feature}|${who}`, "1");
+      await db.expire(fkey, ACTIVE_DAYS * 86400);
+      if (feature === "ai_set" || feature === "set_own") await db.hsetnx("an:firstset", who, day());
+    }
   } catch (err) {
     console.error("analytics seen failed", err.message);
   }
@@ -99,7 +117,46 @@ export async function report(days = 30) {
   }
   out.active = { today: out.days.at(-1).active, week: week.size, month: month.size };
   out.kpis = await kpis(out, activeOn);
+  Object.assign(out, await usage(days, activeOn, month));
   return out;
+}
+
+// When people use it, which features reach how many people, and where new accounts stop.
+async function usage(days, activeOn, monthIds) {
+  // Hour by weekday (Monday first), over the period: app opens, sign-ins and activity.
+  const hours = { opens: [], signins: [], activity: [] };
+  for (const k of Object.keys(hours)) hours[k] = Array.from({ length: 7 }, () => new Array(24).fill(0));
+  const people = new Map(); // feature -> Set of scrambled ids, over the period
+  const usedBy = new Map(); // scrambled id -> Set of features, over the period
+  for (let i = days - 1; i >= 0; i--) {
+    const date = day(-i), wd = (new Date(`${date}T12:00:00Z`).getUTCDay() + 6) % 7;
+    for (const [field, v] of Object.entries((await db.hgetall(`an:hr:${date}`)) || {})) {
+      const h = Number(field.slice(1)), list = { o: hours.opens, s: hours.signins, a: hours.activity }[field[0]];
+      if (list && h >= 0 && h < 24) list[wd][h] += Number(v) || 0;
+    }
+    for (const field of Object.keys((await db.hgetall(`an:fu:${date}`)) || {})) {
+      const [feature, who] = field.split("|");
+      if (!people.has(feature)) people.set(feature, new Set());
+      people.get(feature).add(who);
+      if (!usedBy.has(who)) usedBy.set(who, new Set());
+      usedBy.get(who).add(feature);
+    }
+  }
+  const adoption = Object.fromEntries([...people].map(([f, ids]) => [f, ids.size]));
+  // New accounts in the period, step by step. (Today's can't have come back yet; that shows as a drop until tomorrow.)
+  const today = day();
+  const first = (await db.hgetall("an:first")) || {}, studiedOn = (await db.hgetall("an:studied")) || {}, firstSet = (await db.hgetall("an:firstset")) || {};
+  const start = day(-(days - 1));
+  const cohort = Object.entries(first).filter(([, d]) => d >= start && d <= today);
+  const cameBack = ([id, d]) => [...activeOn].some(([date, ids]) => date > d && ids.has(id));
+  const funnel = {
+    started: cohort.length,
+    setup: cohort.filter(([id]) => usedBy.get(id)?.has("setup_done")).length,
+    madeSet: cohort.filter(([id]) => firstSet[id]).length,
+    studied: cohort.filter(([id]) => studiedOn[id]).length,
+    cameBack: cohort.filter(cameBack).length,
+  };
+  return { hours, adoption, funnel, monthActive: monthIds.size };
 }
 
 // The handful of numbers anyone judging the product asks for first. Each comes with the

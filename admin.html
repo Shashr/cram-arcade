@@ -19,6 +19,46 @@
     <div id="admin-body" hidden>
       <dl class="ad-tiles" id="ad-tiles"></dl>
 
+      <section class="ad-block" aria-labelledby="ad-improve-title">
+        <h2 class="section-title" id="ad-improve-title">What to improve</h2>
+        <p class="muted small">Worked out from the numbers below, biggest first. Each one says what it's based on.</p>
+        <ol class="ad-insights" id="ad-insights"></ol>
+      </section>
+
+      <section class="ad-block" aria-labelledby="ad-when-title">
+        <h2 class="section-title" id="ad-when-title">When people use it</h2>
+        <p class="muted small">Times a signed-in student opened the app, by day of the week and hour (Toronto time), over the last 30 days. Darker is busier.</p>
+        <div class="ad-chart ad-heat-wrap"><div class="ad-heat" id="ad-heat" role="img"></div><p class="ad-heat-sum" id="ad-heat-sum"></p></div>
+        <h3 class="ad-sub-title">Sign-ins and app opens per day</h3>
+        <div class="ad-chart" id="ad-logins"></div>
+      </section>
+
+      <div class="ad-two">
+        <section class="ad-block" aria-labelledby="ad-views-title">
+          <h2 class="section-title" id="ad-views-title">Pages people open</h2>
+          <p class="muted small">Times each page was opened, and by how many different accounts. Last 30 days.</p>
+          <div class="ad-bars ad-bars-wide" id="ad-views"></div>
+        </section>
+        <section class="ad-block" aria-labelledby="ad-clicks-title">
+          <h2 class="section-title" id="ad-clicks-title">Buttons pressed most</h2>
+          <p class="muted small">Presses of the main buttons, and by how many accounts. Last 30 days.</p>
+          <div class="ad-bars ad-bars-wide" id="ad-clicks"></div>
+        </section>
+      </div>
+
+      <div class="ad-two">
+        <section class="ad-block" aria-labelledby="ad-adopt-title">
+          <h2 class="section-title" id="ad-adopt-title">Who uses each feature</h2>
+          <p class="muted small">The share of the last 30 days' active accounts that used each feature at least once. Low means hard to find, or not wanted.</p>
+          <div class="ad-bars ad-bars-wide" id="ad-adopt"></div>
+        </section>
+        <section class="ad-block" aria-labelledby="ad-funnel-title">
+          <h2 class="section-title" id="ad-funnel-title">New students, step by step</h2>
+          <p class="muted small">Accounts that started in the last 30 days, and how many reached each step. The biggest drop is the first thing to fix.</p>
+          <div class="ad-funnel" id="ad-funnel"></div>
+        </section>
+      </div>
+
       <section class="ad-block" aria-labelledby="ad-kpi-title">
         <div class="ad-head">
           <h2 class="section-title" id="ad-kpi-title">The numbers investors and buyers ask for</h2>

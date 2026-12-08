@@ -37,5 +37,22 @@ check("activation needs studying within the first week", k.activation.started ==
 check("growth: five new this week, none last week", k.growth.thisWeek === 5 && k.growth.lastWeek === 0 && k.growth.change === null, JSON.stringify(k.growth));
 // Last 30 days: a0-a3 (day -28) and b0-b4. Last 7 days: 2 + 5 + 5 + 5 active over 7 days.
 check("stickiness: 30-day actives and the daily average", k.stickiness.mau === 9 && Math.abs(k.stickiness.avgDau - 17 / 7) < 1e-9, JSON.stringify(k.stickiness));
+// Usage: hours, who used what, and the new-student funnel.
+const { count, seen } = await import("../api/_analytics.js");
+await count("open"); await count("open"); await count("signin");
+const r = await report(30);
+const opens = r.hours.opens.flat().reduce((a, b) => a + b, 0), signins = r.hours.signins.flat().reduce((a, b) => a + b, 0);
+check("app opens and sign-ins are counted by hour", opens === 2 && signins === 1, JSON.stringify({ opens, signins }));
+// b0-b2 set up; b0-b1 made a set; b0 studied. (Recorded under their real ids through seen().)
+const { db: _db } = await import("../api/_db.js");
+for (const [i, steps] of [[0, ["setup_done", "ai_set"]], [1, ["setup_done", "set_own"]], [2, ["setup_done"]]]) for (const f of steps) await _db.hset(`an:fu:${day(-1)}`, `${f}|b${i}`, "1");
+for (const i of [0, 1]) await _db.hset("an:firstset", `b${i}`, day(-2));
+await _db.hset("an:studied", "b0", day(-2));
+const u = await report(30);
+check("adoption counts different accounts, not presses", u.adoption.setup_done === 3 && u.adoption.ai_set === 1 && u.adoption.set_own === 1, JSON.stringify(u.adoption));
+check("the funnel follows new accounts step by step", u.funnel.started === 5 && u.funnel.setup === 3 && u.funnel.madeSet === 2 && u.funnel.studied === 1 && u.funnel.cameBack === 5, JSON.stringify(u.funnel));
+await seen("someone-real", "view_home");
+const v = await report(30);
+check("a feature used through seen() is counted for that account", v.adoption.view_home === 1, JSON.stringify(v.adoption));
 console.log(`\n${n - failed} of ${n} analytics checks passed.`);
 process.exit(failed ? 1 : 0);

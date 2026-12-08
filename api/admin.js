@@ -14,7 +14,7 @@ import { db } from "./_db.js";
 import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
 import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
-import { PAGE_EVENTS, STUDY_EVENTS, count, seen, studied, countSetup, countMarkChange, report } from "./_analytics.js";
+import { PAGE_EVENTS, STUDY_EVENTS, VIEWS, CLICKS, count, seen, studied, countSetup, countMarkChange, report } from "./_analytics.js";
 import { PLANS, PRICING, setPlan, planOf } from "./_plans.js";
 import { LIMITS } from "./_aiguard.js";
 
@@ -38,10 +38,11 @@ export default async function handler(req, res) {
   if (!session) return res.status(401).json({ error: "Sign in first." });
 
   if (req.method === "POST" && req.body?.action === "event") {
-    if (await tooMany(req, "event", 240, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
+    // Page views and clicks are counted too, so the limit is higher than one finished activity a minute.
+    if (await tooMany(req, "event", 900, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
     const name = String(req.body.name || "");
     if (!PAGE_EVENTS.includes(name)) return res.status(400).json({ error: "Unknown event." });
-    await Promise.all([count(name), seen(session.sub)]);
+    await Promise.all([count(name), seen(session.sub, name === "open" ? "" : name)]);
     if (name === "setup_done") await countSetup(req.body.grade, req.body.subjects);
     if (STUDY_EVENTS.includes(name)) await studied(session.sub);
     if (name === "result_added" && req.body.change != null) await countMarkChange(req.body.change);
@@ -56,7 +57,7 @@ export default async function handler(req, res) {
     const data = await report(30);
     // A spreadsheet of the daily totals, for anyone who asks for the numbers.
     if (req.query?.format === "csv") {
-      const cols = ["ai_set", "ai_lesson", "ai_question", "ai_practice", "learn", "practice", "exam", "game_cards", "game_quiz", "game_match", "game_boss", "signup", "setup_done", "test_added", "result_added", "account_deleted"];
+      const cols = ["ai_set", "ai_lesson", "ai_question", "ai_practice", "learn", "practice", "exam", "game_cards", "game_quiz", "game_match", "game_boss", "signup", "signin", "open", "setup_done", "test_added", "result_added", "account_deleted", ...VIEWS.map((v) => `view_${v}`), ...CLICKS.map((c) => `click_${c}`)];
       const rows = [["date", "active_accounts", ...cols].join(","), ...data.days.map((d) => [d.date, d.active, ...cols.map((c) => d.events[c] || 0)].join(","))];
       res.setHeader("content-type", "text/csv; charset=utf-8");
       res.setHeader("content-disposition", `attachment; filename="cram-arcade-usage-${data.days.at(-1).date}.csv"`);

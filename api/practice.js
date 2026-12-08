@@ -104,9 +104,66 @@ const CATEGORY_GUIDE = `Categories (what the question asks the student to do):
 - application: use it somewhere new. A real-world scenario, a calculation, a case. Formats: number, mc (built on a scenario), written.
 - communication: explain it clearly in their own words, or defend an answer. Format: written.`;
 
-function buildPrompt({ title, material, level, counts }) {
+// Ontario (OSSD) papers. Every Ontario secondary course is assessed against the same achievement chart
+// (Growing Success, 2010), in four categories. The criteria below are the chart's own, from the Grades 9–12
+// mathematics (2007) and science (2008) curriculum documents; the question types are how Ontario teachers
+// usually turn each category into test questions, labelled on the paper as [K/U 2], [T/I 4], [C 3], [A 3].
+const OSSD_GUIDE = `This student is in Ontario's secondary school program (OSSD). Ontario tests are written and marked by the four
+categories of the provincial achievement chart, and every question belongs to exactly one category. Write each question
+the way an Ontario teacher would for its category (the app shows the category code and marks beside it):
+
+- knowledge = K/U, Knowledge and Understanding. Chart criteria: knowledge of content (facts, terms, definitions,
+  procedural skills, safe use of equipment) and understanding of concepts (ideas, theories, principles, processes).
+  Typical questions: multiple choice, true or false, fill in the blank, "Define…", "State…", "Identify…", "Name the…",
+  a routine calculation that applies one formula directly with the values given, or a short "Explain the difference
+  between X and Y". Formats: mc, tf, blank, short, number (one step), or written with 2 marking points.
+
+- thinking = T/I, Thinking (Thinking and Investigation in science). Chart criteria: planning skills (understanding the
+  problem, formulating questions, making conjectures, developing hypotheses, making a plan); processing skills
+  (carrying out the plan: gathering and analysing data, modelling, solving, testing, revising; looking back: evaluating
+  reasonableness, reasoning, justifying, proving); critical and creative thinking (analysing, interpreting, evaluating,
+  forming and justifying conclusions from evidence).
+  Typical questions: a multi-step or unfamiliar problem where the student must choose the method (never say which
+  formula to use); "A student claims… Is the student correct? Justify your answer."; "Find and correct the error in this
+  solution" (show the flawed working in the question); "Show that…" or "Prove…"; give a small data table or results in
+  the question and ask for a conclusion supported by the data; predict and explain; in science, write a testable
+  hypothesis, identify the independent, dependent and controlled variables, outline a procedure, or evaluate whether a
+  conclusion is supported. Formats: written (marking points follow the thinking: the plan or set-up, the correct
+  process, the justified conclusion), number (multi-step), order (the steps of an investigation or a proof), or mc on
+  given data. Worth 3-4 marks when written.
+
+- communication = C, Communication. Chart criteria: expression and organization of ideas (clear expression, logical
+  organization) in oral, visual and written forms; communication for different audiences (peers, adults) and purposes
+  (to inform, to persuade, to justify a solution); use of the conventions, vocabulary and terminology of the discipline
+  (terms, symbols, formulae, scientific notation, SI units).
+  Typical questions: "Using correct terminology, explain in a well-organized paragraph how…"; "Explain to a classmate
+  who missed the lesson why…" or for another named audience and purpose; "Describe what a labelled diagram of … would
+  show, naming each label"; "Write a full solution: show your steps in order, use correct symbols and units, and end
+  with a concluding statement"; "Rewrite this explanation so it is clear and uses the correct terms" (give the weak
+  explanation in the question). Format: written only. Its marking points are about HOW it is communicated as well as
+  what: uses the named key terms correctly, logical order, correct symbols/notation/units, a clear concluding
+  statement, suits the stated audience. 2-4 marks.
+
+- application = A, Application. Chart criteria: application of knowledge and skills in familiar contexts; transfer of
+  knowledge and skills to unfamiliar contexts; making connections within and between contexts (between concepts and
+  representations, between the subject and the real world; in science, between science, technology, society and the
+  environment: assessing impacts and proposing courses of action).
+  Typical questions: a real-world word problem with numbers and units (sports, driving, money, cooking, medicine,
+  building); the same idea in a setting the student hasn't seen; model a real situation and interpret the answer in
+  context; in science, "Explain how … is used in [a technology]" or "Assess one benefit and one risk of … for society or
+  the environment, and propose a course of action"; in English or history, apply a concept to a new text, event or
+  current issue. Formats: number (in a real context, with a unit), mc built on a scenario, or written (marking points:
+  the concept used correctly, the connection to the context, a supported judgement or conclusion). 2-4 marks when written.
+
+Rules for an Ontario paper:
+- Thinking questions must make the student plan, analyse or justify. Never a knowledge question made longer.
+- Communication marking points reward clarity, terminology, organization and conventions, not only correct content.
+- Use Ontario course vocabulary, SI units and Canadian spelling (colour, metre, centre).
+- Don't write the category or marks into the question text; the app shows them.`;
+
+function buildPrompt({ title, material, level, counts, ossd = false, grade = "" }) {
   const want = CATEGORIES.filter((c) => counts[c]).map((c) => `${counts[c]} ${c}`).join(", ");
-  return `You write practice questions for a high-school student. They are studying "${title}".
+  return `You write practice questions for a high-school student${ossd ? ` in Ontario${grade ? `, Grade ${grade}` : ""}` : ""}. They are studying "${title}".
 Use only what is in their study material below (for a calculation you may choose your own numbers).
 
 """
@@ -116,7 +173,7 @@ ${material}
 Write exactly these questions: ${want}. All at this level:
 ${LEVEL_GUIDE[level]}
 
-${CATEGORY_GUIDE}
+${ossd ? OSSD_GUIDE : CATEGORY_GUIDE}
 
 Rules:
 - Use a mix of formats; don't make everything multiple choice.
@@ -134,7 +191,7 @@ Save them with the question_bank tool.`;
 }
 
 // Keeps only well-formed questions, in the shape the app uses.
-export function cleanQuestion(q, fallbackLevel) {
+export function cleanQuestion(q, fallbackLevel, style = "") {
   const format = FORMATS.includes(q?.format) ? q.format : null;
   const category = CATEGORIES.includes(q?.category) ? q.category : null;
   const prompt = str(q?.prompt, 600);
@@ -146,6 +203,7 @@ export function cleanQuestion(q, fallbackLevel) {
     format, prompt,
     explanation: str(q.explanation, 400),
     marks: 1,
+    ...(style ? { style } : {}),
   };
   if (format === "mc") {
     const options = list(q.options, 4, 200);
@@ -185,12 +243,13 @@ function markPrompt(title, items) {
 
 How to mark:
 - For each marking point decide: yes (clearly there), partly (on the right track but incomplete or imprecise), or no.
-- Judge the idea, not the wording, spelling or length. A short answer that hits the points gets the marks; a long one that doesn't, doesn't.
+- Judge the idea, not the wording, spelling or length. A short answer that hits the points gets the marks; a long one that doesn't, doesn't. (Exception: an Ontario Communication question is marked on how it is expressed, as its note says.)
 - An empty answer, "I don't know" or something off-topic gets "no" for every point.
 - If the answer says something correct that the marking points don't cover, or you could reasonably have marked it differently, set sure to false.
 - Feedback speaks to the student: what they showed, then the one most useful thing to add or fix. Never just "Good job".
 
-${items.map((it, i) => `--- Answer ${i + 1} ---
+${items.map((it, i) => `--- Answer ${i + 1} ---${it.ossdComm ? `
+(Ontario Communication question: its marking points are about how the answer is expressed. Judge terminology, organization, symbols and units, and fit for the audience exactly as the points say. Spelling only counts if a point says so.)` : ""}
 Question: ${it.prompt}
 Marking points:
 ${it.criteria.map((c, k) => `${k + 1}. ${c}`).join("\n")}
@@ -263,6 +322,8 @@ export default async function handler(req, res) {
   if (action === "build") {
     const material = String(req.body?.material || "").trim().slice(0, MAX_MATERIAL);
     const level = LEVELS.includes(req.body?.level) ? req.body.level : "medium";
+    const ossd = req.body?.style === "ossd";
+    const grade = /^(9|10|11|12)$/.test(String(req.body?.grade || "")) ? String(req.body.grade) : "";
     if (material.length < 40) return res.status(400).json({ error: "This set doesn't have enough in it to build questions from." });
     const counts = {};
     let total = 0;
@@ -272,23 +333,23 @@ export default async function handler(req, res) {
       total += counts[c];
     }
     if (!total) return res.status(400).json({ error: "Ask for at least one question." });
-    const worst = costMicro((Math.ceil(material.length / 3) + 1200) * ATTEMPTS, BUILD_OUTPUT_TOKENS * ATTEMPTS);
+    const worst = costMicro((Math.ceil(material.length / 3) + (ossd ? 2600 : 1200)) * ATTEMPTS, BUILD_OUTPUT_TOKENS * ATTEMPTS);
     const r = await reserve(who, ip, worst, PRACTICE).catch((err) => { console.error(err); return { reason: "site" }; });
     if (!r.ticket) return refuse(r.reason);
     let out = { result: null, spent: 0 };
     try {
       out = await askClaude(headers, {
         max_tokens: Math.min(BUILD_OUTPUT_TOKENS, 500 + total * 330),
-        messages: [{ role: "user", content: buildPrompt({ title, material, level, counts }) }],
+        messages: [{ role: "user", content: buildPrompt({ title, material, level, counts, ossd, grade }) }],
         tools: [BANK_TOOL],
       }, "question_bank", (input) => {
-        const questions = (Array.isArray(input?.questions) ? input.questions : []).map((q) => cleanQuestion(q, level)).filter(Boolean).slice(0, MAX_COUNT);
+        const questions = (Array.isArray(input?.questions) ? input.questions : []).map((q) => cleanQuestion(q, level, ossd ? "ossd" : "")).filter(Boolean).slice(0, MAX_COUNT);
         if (questions.length < Math.min(3, total)) throw new Error("Too few usable questions");
         return questions;
       });
     } catch (err) { console.error(err); }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
-    if (out.result) { count("ai_practice"); seen(session?.sub); studied(session?.sub); }
+    if (out.result) { count("ai_practice"); seen(session?.sub, "ai_practice"); studied(session?.sub); }
     const u = await usageFor(who).catch(() => null);
     console.log("AI practice build", { ok: Boolean(out.result), asked: total, got: out.result?.length, level, cost_usd: out.spent / 1_000_000 });
     if (!out.result) return res.status(502).json({ error: "Couldn't build questions from that set. Try again. (It didn't count.)", ...(u || {}) });
@@ -301,6 +362,7 @@ export default async function handler(req, res) {
       prompt: str(it?.prompt, 600),
       criteria: list(it?.criteria, 4, 200),
       response: String(it?.response || "").trim().slice(0, MAX_RESPONSE),
+      ossdComm: it?.style === "ossd" && it?.cat === "communication",
     })).filter((it) => it.prompt && it.criteria.length >= 2);
     if (!items.length) return res.status(400).json({ error: "There are no written answers to mark." });
     const chars = items.reduce((n, it) => n + it.prompt.length + it.response.length + it.criteria.join("").length, 0);
@@ -333,7 +395,7 @@ export default async function handler(req, res) {
       });
     } catch (err) { console.error(err); }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
-    if (out.result) { count("ai_practice"); seen(session?.sub); studied(session?.sub); }
+    if (out.result) { count("ai_practice"); seen(session?.sub, "ai_practice"); studied(session?.sub); }
     const u = await usageFor(who).catch(() => null);
     if (!out.result) return res.status(502).json({ error: "Couldn't mark those answers. Try again. (It didn't count.)", ...(u || {}) });
     return res.status(200).json({ results: out.result, ...(u || {}) });

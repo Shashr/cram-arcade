@@ -1973,6 +1973,49 @@ function checkedKindFor(args) {
 
 // There are no captions: what the tutor says belongs in the chat beside the board, never on the board itself.
 
+// ----- catching a restarted reply -----
+// After a tool result, the live model sometimes starts its whole reply again from the top ("Hello K! Let's
+// explore…" three times over). So when it has already said something this turn, what comes straight after a tool
+// result is held back for a moment. If it only repeats what was already said, its voice and text are dropped;
+// otherwise it plays as normal, at most ECHO_WAIT later.
+const ECHO_WAIT = 1200, ECHO_SURE = 30; // ms to hold back; characters of repeat that prove it's a repeat
+const echo = { mode: "off", buf: "", held: [], timer: 0, said: "" };
+const plainWords = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+function echoStop() { clearTimeout(echo.timer); echo.timer = 0; echo.mode = "off"; echo.buf = ""; echo.held = []; }
+function echoTurnOver() { echoRelease(); echoStop(); echo.said = ""; }
+function echoWatch() { if (plainWords(echo.said)) { echoStop(); echo.mode = "check"; } }
+function echoRelease() {
+  if (echo.mode !== "check") return;
+  const held = echo.held, text = echo.buf;
+  echoStop();
+  for (const a of held) playTutorAudio(a);
+  if (text) showTutorText(text);
+}
+function echoTimer() { if (!echo.timer) echo.timer = setTimeout(echoRelease, ECHO_WAIT); }
+
+function showTutorText(text) {
+  endStudentMsg();
+  hideThinking();
+  echo.said += text;
+  if (!state.tutorMsg) { state.tutorMsg = addMsg("tutor"); state.tutorMsg.raw = ""; }
+  state.tutorMsg.raw += text;
+  const spoken = cleanSpeech(state.tutorMsg.raw);
+  if (spoken.leaked) (state.turn || (state.turn = blankTurn())).leaked = true;
+  state.tutorMsg.body.textContent = spoken.text;
+  state.tutorMsg.el.hidden = !spoken.text.trim();
+  remember(cleanSpeech(text).text);
+  heardSentences(text);
+  state.awaiting = false;
+  scrollChat();
+}
+function playTutorAudio(b64) {
+  endStudentMsg();
+  hideThinking();
+  state.awaiting = false;
+  // If sound fails, the lesson carries on in writing.
+  try { voice.play(b64); } catch (err) { if (!state.voiceFailed) { state.voiceFailed = true; console.error("[voice]", err); addNote("The voice isn't working on this device right now. The lesson carries on in writing here.", true); } }
+}
+
 // ----- the session -----
 function wire(t) {
   t.addEventListener("student-text", (e) => {
@@ -1987,27 +2030,27 @@ function wire(t) {
     scrollChat();
   });
   t.addEventListener("tutor-text", (e) => {
-    endStudentMsg();
-    hideThinking();
-    if (!state.tutorMsg) { state.tutorMsg = addMsg("tutor"); state.tutorMsg.raw = ""; }
-    state.tutorMsg.raw += e.detail;
-    const spoken = cleanSpeech(state.tutorMsg.raw);
-    if (spoken.leaked) (state.turn || (state.turn = blankTurn())).leaked = true;
-    state.tutorMsg.body.textContent = spoken.text;
-    state.tutorMsg.el.hidden = !spoken.text.trim();
-    remember(cleanSpeech(e.detail).text);
-    heardSentences(e.detail);
-    state.awaiting = false;
-    scrollChat();
+    if (echo.mode === "off") return showTutorText(e.detail);
+    echo.buf += e.detail;
+    const said = plainWords(echo.said), now = plainWords(echo.buf);
+    if (!now || said.includes(now)) {
+      // Still word for word what was already said: once it's long enough to be sure, drop it, voice and all.
+      if (echo.mode === "check" && now.length >= ECHO_SURE) { clearTimeout(echo.timer); echo.timer = 0; echo.mode = "drop"; echo.held = []; }
+      else if (echo.mode === "check") echoTimer();
+      return;
+    }
+    if (echo.mode === "check") return echoRelease(); // something new: play it as normal
+    echoStop(); // the repeat is over and new material starts here
+    showTutorText(e.detail);
   });
   t.addEventListener("audio", (e) => {
-    endStudentMsg();
-    hideThinking();
-    state.awaiting = false;
-    // If sound fails, the lesson carries on in writing.
-    try { voice.play(e.detail); } catch (err) { if (!state.voiceFailed) { state.voiceFailed = true; console.error("[voice]", err); addNote("The voice isn't working on this device right now. The lesson carries on in writing here.", true); } }
+    if (echo.mode === "drop") return;
+    if (echo.mode === "check") { echo.held.push(e.detail); echoTimer(); return; }
+    playTutorAudio(e.detail);
   });
   t.addEventListener("interrupted", () => {
+    echoStop();
+    echo.said = "";
     voice.stop();
     for (const tm of pace.timers) clearTimeout(tm);
     pace.timers.clear();
@@ -2017,6 +2060,7 @@ function wire(t) {
     endTutorMsg();
   });
   t.addEventListener("turn-complete", () => {
+    echoTurnOver();
     endStudentMsg();
     const said = endTutorMsg();
     hideThinking();
@@ -2054,6 +2098,7 @@ function wire(t) {
       return { id: fc.id, name: fc.name, response };
     });
     t.sendToolResponses(responses);
+    echoWatch(); // what comes next may be the whole reply over again
   });
   t.addEventListener("usage", (e) => setUsage(e.detail));
   t.addEventListener("go-away", () => reconnect());

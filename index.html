@@ -455,7 +455,7 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg>Your own cards
               </button>
             </div>
-            <p class="create-try" id="create-try">New here? <button class="link-btn" id="try-example" type="button" data-go="practice">Try the example set first</button>.</p>
+            <p class="create-try" id="create-try">New here? Try an example set first: <button class="link-btn" id="try-example" type="button" data-go="practice" data-example="Biology">Biology</button>, <button class="link-btn" type="button" data-go="practice" data-example="Chemistry">Chemistry</button>, <button class="link-btn" type="button" data-go="practice" data-example="Physics">Physics</button> or <button class="link-btn" type="button" data-go="practice" data-example="Computer science">Digital logic</button>.</p>
           </section>
         </div>
         <aside class="home-cal" id="home-cal" hidden aria-labelledby="hc-month">
@@ -1104,6 +1104,18 @@
           </div>
           <div class="exam-sets" id="exam-sets"></div>
         </fieldset>
+        <fieldset class="pick-group ktac" id="eb-ktac-group" hidden>
+          <legend>KTAC section <span class="opt">Ontario achievement chart</span></legend>
+          <div class="seg seg-wrap" role="radiogroup" aria-label="KTAC section" id="eb-ktac">
+            <button type="button" class="seg-btn" role="radio" aria-checked="true" data-value="all">All four</button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="knowledge">Knowledge <span class="ktac-code">K/U</span></button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="thinking">Thinking <span class="ktac-code">T/I</span></button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="communication">Communication <span class="ktac-code">C</span></button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-value="application">Application <span class="ktac-code">A</span></button>
+          </div>
+          <p class="ktac-blurb" id="eb-ktac-blurb"></p>
+        </fieldset>
+        <p class="ktac-offer" id="eb-ktac-offer" hidden>At an Ontario high school? <button class="link-btn" id="eb-ktac-on" type="button">Practise one KTAC section at a time</button></p>
         <div class="pick-row">
           <fieldset class="pick-group">
             <legend>Difficulty</legend>
