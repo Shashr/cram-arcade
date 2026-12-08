@@ -564,27 +564,33 @@ await step("the developer dashboard shows totals to a developer and one sentence
   check(await d.isVisible("#open-admin"), "a developer should get the link in their account");
   await Promise.all([d.waitForNavigation(), d.click("#open-admin")]);
   await d.waitForSelector("#admin-body:not([hidden]) .ad-tiles div", { timeout: 8000 });
-  const tiles = await d.$$eval(".ad-tiles div", (n) => Object.fromEntries(n.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent])));
-  check(Number(tiles.Accounts) >= 3 && Number(tiles["Active today"]) >= 2 && tiles["AI cost today"].startsWith("$"), `tiles: ${JSON.stringify(tiles)}`);
+  const tiles = await d.$$eval(".ad-tiles > div", (n) => Object.fromEntries(n.map((x) => [x.querySelector("dt").textContent, x.querySelector("dd").textContent])));
+  check(Number(tiles["Active students"]) >= 2 && Number(tiles["New sign-ups"]) >= 1 && tiles["AI cost this month"].startsWith("$"), `tiles: ${JSON.stringify(tiles)}`);
   const kpis = await d.$$eval(".ad-kpi h3", (n) => n.map((x) => x.textContent));
   check(kpis.join() === "Day-1 retention,Day-7 retention,Day-30 retention,Activation,Stickiness,Growth,Marks after using it,Studying, not just playing", `buyer numbers: ${kpis}`);
   check((await d.textContent(".ad-kpis")).includes("No account is 7 days old yet"), "retention should say why there's no rate yet");
   const download = d.waitForEvent("download");
   await d.click("#ad-csv");
   check((await download).suggestedFilename().startsWith("cram-arcade-usage-"), "the CSV should download");
-  check((await d.$$("#ad-active .ad-line")).length === 1 && (await d.$$("#ad-mix .ad-line")).length === 2 && (await d.$$("#ad-mix .ad-legend li")).length === 2, "the charts didn't draw");
-  const used = await d.$$eval("#ad-features .ad-bar", (n) => Object.fromEntries(n.map((x) => [x.firstChild.textContent, Number(x.lastChild.textContent)])));
-  check(used["Practice sessions"] >= 1 && used["Boss battle"] >= 1 && used["AI study sets"] >= 1, `feature counts: ${JSON.stringify(used)}`);
-  // When people use it, what they open and press, who uses what, where new students stop, and what to fix.
+  check((await d.$$("#ad-active .ad-line")).length === 1 && (await d.$$("#ad-mix .ad-line")).length === 2 && (await d.$$("#ad-signups .ad-line")).length === 2, "the charts didn't draw");
+  const used = await d.$$eval("#ad-feature-table tbody tr", (n) => Object.fromEntries(n.map((x) => [x.cells[0].textContent, Number(x.cells[3].textContent)])));
+  check(used["Practice sessions"] >= 1 && used["Boss battles"] >= 1 && used["AI study sets"] >= 1, `feature counts: ${JSON.stringify(used)}`);
   check((await d.$$("#ad-heat .ad-heat-cell")).length === 168 && /Busiest:/.test(await d.textContent("#ad-heat-sum")), "the day-by-hour heatmap should draw, with the busiest times written out");
   check((await d.$$("#ad-logins .ad-line")).length === 2, "sign-ins and app opens per day should draw");
   const views = await d.$$eval("#ad-views .ad-bar", (n) => n.map((x) => x.firstChild.textContent));
   check(views.length === 8 && views.includes("Home"), `pages opened: ${views}`);
-  check((await d.$$("#ad-adopt .ad-bar")).length > 5 && /%/.test(await d.textContent("#ad-adopt")), "feature adoption should show shares of active accounts");
   check((await d.$$("#ad-funnel .ad-step")).length === 5 && /Started an account/.test(await d.textContent("#ad-funnel")), "the new-student funnel should show five steps");
-  check((await d.$$("#ad-insights .ad-insight")).length >= 1, "there should be at least one finding under What to improve");
-  const page = await d.textContent("#admin");
-  check(!page.includes(email) && !/Riley|example\.test/.test(page), "the dashboard must not show anyone's name or email");
+  check((await d.$$("#ad-insights .ad-insight")).length >= 1 && (await d.$$("#ad-market li")).length >= 1, "there should be findings, and campaign advice");
+  check((await d.$$("#ad-sources tbody tr")).length >= 1, "the sources table should list at least one source");
+  // The developers see each student's email, and can search for one.
+  await d.waitForSelector("#ad-users .ad-who", { timeout: 8000 });
+  check((await d.textContent("#ad-users")).includes(email), "the students table should list the student's email");
+  await d.fill("#ad-acct-search", email);
+  check((await d.$$("#ad-users tbody tr")).length === 1, "searching should narrow the students table");
+  await d.fill("#ad-acct-search", "");
+  const usersCsv = d.waitForEvent("download");
+  await d.click("#ad-acct-csv");
+  check((await usersCsv).suggestedFilename().startsWith("cram-arcade-students-"), "the students CSV should download");
   await d.hover("#ad-mix .ad-hit");
   check(await d.isVisible("#ad-mix .ad-tip") && (await d.textContent("#ad-mix .ad-tip")).includes("Game rounds"), "hovering the chart should read out the day");
   // Give the student Premium, and their limits change.

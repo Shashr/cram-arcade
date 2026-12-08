@@ -112,7 +112,10 @@ try {
   check("the report counts what happened today", today.events.practice === 1 && today.events.game_boss === 2 && today.events.setup_done === 2 && today.events.ai_set === 1 && today.events.signup >= 3, JSON.stringify(today.events));
   check("it counts different active accounts, not visits", rep.active.today >= 3 && rep.active.today <= 4 && rep.active.week === rep.active.today, JSON.stringify(rep.active));
   check("grades and subjects are totals, and a typed-in subject becomes Other", rep.grades["10"] === 1 && Object.keys(rep.grades).length === 1 && rep.subjects.Biology === 1 && rep.subjects.Other === 1 && !JSON.stringify(rep.subjects).includes("Patel"), JSON.stringify([rep.grades, rep.subjects]));
-  check("the report holds no names, emails or account ids", !/@|Sam|Owner|em:|example\.test/.test(JSON.stringify(rep)), JSON.stringify(rep).slice(0, 300));
+  check("the totals hold no names, emails or account ids", !/@|Sam|Owner|em:|example\.test/.test(JSON.stringify(rep)), JSON.stringify(rep).slice(0, 300));
+  const who = (await api("/api/admin?view=accounts", null, dev.session)).data.accounts;
+  check("the developers' students list has emails but never internal account ids, and no made-up grade", who.length >= 3 && who.every((u) => u.email.includes("@")) && !/"em:/.test(JSON.stringify(who)) && !JSON.stringify(who).includes("<script>"), JSON.stringify(who).slice(0, 300));
+  check("students can't read the students list", (await api("/api/admin", null, session)).status === 403);
   check("it shows AI spending against the budget", rep.ai.todayUsd > 0 && rep.ai.dailyBudgetUsd > 0, JSON.stringify(rep.ai));
 
   // The numbers buyers ask for.

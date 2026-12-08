@@ -22,10 +22,10 @@
       <nav class="ad-nav" aria-label="Sections">
         <a href="#overview">Overview</a>
         <a href="#insights">Insights</a>
-        <a href="#engagement">Engagement</a>
-        <a href="#features">Features</a>
         <a href="#growth">Growth</a>
-        <a href="#accounts">Accounts</a>
+        <a href="#usage">Usage</a>
+        <a href="#retention">Retention</a>
+        <a href="#accounts">Students</a>
         <a href="#plans">Plans</a>
       </nav>
       <a class="ad-back" href="/">Open app <span aria-hidden="true">↗</span></a>
@@ -34,137 +34,149 @@
 
   <main class="ad-shell admin" id="admin">
     <div class="ad-hero" id="overview">
-      <p class="ad-eyebrow"><span class="ad-live" aria-hidden="true"></span>Production · last 30 days</p>
-      <h1 class="ad-title">Developer dashboard</h1>
-      <p class="ad-intro">How Cram Arcade is being used. Totals only: no names, emails, study material or marks are collected for this page.</p>
+      <p class="ad-eyebrow"><span class="ad-live" aria-hidden="true"></span><span id="ad-range">Production</span></p>
+      <div class="ad-hero-row">
+        <h1 class="ad-title">Developer dashboard</h1>
+        <div class="ad-seg" role="radiogroup" aria-label="Period" id="ad-period" hidden>
+          <button type="button" role="radio" data-days="7" aria-checked="false">7 days</button>
+          <button type="button" role="radio" data-days="14" aria-checked="false">14 days</button>
+          <button type="button" role="radio" data-days="30" aria-checked="true">30 days</button>
+        </div>
+      </div>
+      <p class="ad-intro">How Cram Arcade is being used, where students come from, and who they are. Every number is compared with the period before. Student emails are on this page, so keep it to yourselves.</p>
     </div>
     <p class="status" id="admin-status" role="status">Loading…</p>
 
     <div id="admin-body" hidden>
-      <dl class="ad-tiles" id="ad-tiles"></dl>
+      <div class="ad-block">
+        <dl class="ad-tiles" id="ad-tiles"></dl>
+        <div class="ad-chart" id="ad-active" aria-label="Active students per day"></div>
+      </div>
 
       <section class="ad-group" id="insights" aria-labelledby="ad-improve-title">
         <header class="ad-group-head"><span class="ad-num">01</span><h2 class="ad-group-title" id="ad-improve-title">What to improve</h2></header>
-        <p class="ad-desc">Worked out from the numbers below, biggest first. Each one says what it's based on.</p>
+        <p class="ad-desc">Worked out from the numbers below, most urgent first. Each one says what it's based on.</p>
         <ol class="ad-insights" id="ad-insights"></ol>
       </section>
 
-      <section class="ad-group" id="engagement" aria-labelledby="ad-eng-title">
-        <header class="ad-group-head"><span class="ad-num">02</span><h2 class="ad-group-title" id="ad-eng-title">Engagement</h2></header>
+      <section class="ad-group" id="growth" aria-labelledby="ad-growth-title">
+        <header class="ad-group-head"><span class="ad-num">02</span><h2 class="ad-group-title" id="ad-growth-title">Growth and marketing</h2></header>
+        <p class="ad-desc">Where new students come from, who they are, and when to reach them. Add <code>?utm_source=tiktok&amp;utm_campaign=exam-season</code> to any link you post and it shows up here by name.</p>
 
         <div class="ad-block">
-          <h3 class="section-title" id="ad-when-title">When people use it</h3>
-          <p class="ad-desc">Times a signed-in student opened the app, by day of the week and hour (Toronto time), over the last 30 days. Darker is busier.</p>
-          <div class="ad-chart ad-heat-wrap"><div class="ad-heat" id="ad-heat" role="img" aria-labelledby="ad-when-title"></div><p class="ad-heat-sum" id="ad-heat-sum"></p></div>
+          <h3 class="section-title">For the next campaign</h3>
+          <p class="ad-desc">What to post, where, to whom and when, worked out from this section.</p>
+          <ol class="ad-insights" id="ad-market"></ol>
+        </div>
+
+        <div class="ad-block">
+          <h3 class="section-title">Sources</h3>
+          <p class="ad-desc">Which places send visitors, how many sign up, and how many of those came back on another day. Click a heading to sort.</p>
+          <div class="ad-table-wrap"><table class="ad-table ad-num-table" id="ad-sources"></table></div>
+        </div>
+
+        <div class="ad-block">
+          <h3 class="section-title">First visits and sign-ups per day</h3>
+          <p class="ad-desc">A first visit is a browser that has never opened Cram Arcade before.</p>
+          <div class="ad-chart" id="ad-signups"></div>
+        </div>
+
+        <div class="ad-three">
+          <div class="ad-block"><h4 class="ad-mini-title">How they sign up</h4><div class="ad-bars" id="ad-via"></div></div>
+          <div class="ad-block"><h4 class="ad-mini-title">App or website</h4><div class="ad-bars" id="ad-platform"></div></div>
+          <div class="ad-block"><h4 class="ad-mini-title">Device</h4><div class="ad-bars" id="ad-device"></div></div>
         </div>
 
         <div class="ad-two">
           <div class="ad-block">
-            <h3 class="section-title">Sign-ins and app opens per day</h3>
-            <p class="ad-desc">Last 30 days.</p>
-            <div class="ad-chart" id="ad-logins"></div>
+            <h3 class="section-title">Grades</h3>
+            <p class="ad-desc" id="ad-ossd-note">Picked when setting up, all time.</p>
+            <div class="ad-bars" id="ad-grades"></div>
           </div>
           <div class="ad-block">
-            <h3 class="section-title" id="ad-active-title">Active accounts per day</h3>
-            <p class="ad-desc">Different accounts that did anything while signed in. Last 30 days.</p>
-            <div class="ad-chart" id="ad-active"></div>
+            <h3 class="section-title">Subjects</h3>
+            <p class="ad-desc">Picked when setting up, all time.</p>
+            <div class="ad-bars" id="ad-subjects"></div>
           </div>
         </div>
 
         <div class="ad-block">
-          <h3 class="section-title" id="ad-mix-title">Studying and games</h3>
-          <p class="ad-desc">Lessons, practice sessions and mock exams finished, next to game rounds played. If the games line runs away from the studying line, the app is being used as a toy.</p>
-          <div class="ad-chart" id="ad-mix"></div>
+          <h3 class="section-title" id="ad-when-title">When students are on</h3>
+          <p class="ad-desc">App opens by weekday and hour, Toronto time. Darker is busier. Post and send reminders just before the busy hours.</p>
+          <div class="ad-chart ad-heat-wrap"><div class="ad-heat" id="ad-heat" role="img" aria-labelledby="ad-when-title"></div><p class="ad-heat-sum" id="ad-heat-sum"></p></div>
+        </div>
+        <div class="ad-block">
+          <h3 class="section-title">Sign-ins and app opens per day</h3>
+          <div class="ad-chart" id="ad-logins"></div>
         </div>
       </section>
 
-      <section class="ad-group" id="features" aria-labelledby="ad-feat-title">
-        <header class="ad-group-head"><span class="ad-num">03</span><h2 class="ad-group-title" id="ad-feat-title">Features</h2></header>
+      <section class="ad-group" id="usage" aria-labelledby="ad-usage-title">
+        <header class="ad-group-head"><span class="ad-num">03</span><h2 class="ad-group-title" id="ad-usage-title">What gets used</h2></header>
+        <p class="ad-desc">Every feature, ranked by how many different students used it. "Uses per student" shows how much the students who use a feature lean on it. Click a heading to sort.</p>
+        <div class="ad-table-wrap"><table class="ad-table ad-num-table" id="ad-feature-table"></table></div>
+        <div class="ad-block">
+          <h3 class="section-title">Studying and games</h3>
+          <p class="ad-desc">Lessons, practice and mock exams finished, next to game rounds played. If the games line runs away from the studying line, the app is being used as a toy.</p>
+          <div class="ad-chart" id="ad-mix"></div>
+        </div>
         <div class="ad-two">
           <div class="ad-block">
-            <h3 class="section-title" id="ad-views-title">Pages people open</h3>
-            <p class="ad-desc">Times each page was opened, and by how many different accounts. Last 30 days.</p>
+            <h3 class="section-title">Pages opened</h3>
+            <p class="ad-desc">Times opened · different students</p>
             <div class="ad-bars ad-bars-wide" id="ad-views"></div>
           </div>
           <div class="ad-block">
-            <h3 class="section-title" id="ad-clicks-title">Buttons pressed most</h3>
-            <p class="ad-desc">Presses of the main buttons, and by how many accounts. Last 30 days.</p>
+            <h3 class="section-title">Buttons pressed</h3>
+            <p class="ad-desc">Presses · different students</p>
             <div class="ad-bars ad-bars-wide" id="ad-clicks"></div>
-          </div>
-        </div>
-        <div class="ad-two">
-          <div class="ad-block">
-            <h3 class="section-title" id="ad-adopt-title">Who uses each feature</h3>
-            <p class="ad-desc">The share of the last 30 days' active accounts that used each feature at least once. Low means hard to find, or not wanted.</p>
-            <div class="ad-bars ad-bars-wide" id="ad-adopt"></div>
-          </div>
-          <div class="ad-block">
-            <h3 class="section-title" id="ad-features-title">What got used</h3>
-            <p class="ad-desc">Times each thing happened in the last 30 days.</p>
-            <div class="ad-bars" id="ad-features"></div>
           </div>
         </div>
       </section>
 
-      <section class="ad-group" id="growth" aria-labelledby="ad-growth-title">
-        <header class="ad-group-head"><span class="ad-num">04</span><h2 class="ad-group-title" id="ad-growth-title">Growth</h2></header>
-
+      <section class="ad-group" id="retention" aria-labelledby="ad-ret-title">
+        <header class="ad-group-head"><span class="ad-num">04</span><h2 class="ad-group-title" id="ad-ret-title">Retention</h2></header>
         <div class="ad-block">
           <div class="ad-head">
             <h3 class="section-title" id="ad-kpi-title">The numbers investors and buyers ask for</h3>
-            <a class="ad-btn-ghost" id="ad-csv" href="#" download>
+            <button class="ad-btn-ghost" id="ad-csv" type="button">
               <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
               Daily totals (CSV)
-            </a>
+            </button>
           </div>
           <p class="ad-desc">Each number shows what it's based on. Under about 30 accounts, treat it as a hint, not a result.</p>
           <div class="ad-kpis" id="ad-kpis"></div>
         </div>
-
-        <div class="ad-two">
-          <div class="ad-block">
-            <h3 class="section-title" id="ad-funnel-title">New students, step by step</h3>
-            <p class="ad-desc">Accounts that started in the last 30 days, and how many reached each step. The biggest drop is the first thing to fix.</p>
-            <div class="ad-funnel" id="ad-funnel"></div>
-          </div>
-          <div class="ad-block">
-            <h3 class="section-title" id="ad-start-title">Getting started</h3>
-            <p class="ad-desc">Last 30 days, in the order a new student meets them.</p>
-            <div class="ad-bars" id="ad-start"></div>
-            <div class="ad-split">
-              <div>
-                <h4 class="ad-mini-title" id="ad-grades-title">Grades</h4>
-                <div class="ad-bars" id="ad-grades"></div>
-              </div>
-              <div>
-                <h4 class="ad-mini-title" id="ad-subjects-title">Subjects</h4>
-                <div class="ad-bars" id="ad-subjects"></div>
-              </div>
-            </div>
-          </div>
+        <div class="ad-block">
+          <h3 class="section-title">New students, step by step</h3>
+          <p class="ad-desc">Accounts that started in the period, and how many reached each step. The biggest drop is the first thing to fix.</p>
+          <div class="ad-funnel" id="ad-funnel"></div>
         </div>
       </section>
 
       <section class="ad-group" id="accounts" aria-labelledby="ad-acct-title">
-        <header class="ad-group-head"><span class="ad-num">05</span><h2 class="ad-group-title" id="ad-acct-title">Accounts</h2><span class="ad-count" id="ad-acct-count"></span></header>
-        <p class="ad-desc">Every account that exists now, with how it signs in and its plan. Passwords are never stored, so they can't be shown. Only developers can see this list.</p>
+        <header class="ad-group-head"><span class="ad-num">05</span><h2 class="ad-group-title" id="ad-acct-title">Students</h2><span class="ad-count" id="ad-acct-count"></span></header>
+        <p class="ad-desc">Every account that exists now, with what it has used. Activity is recorded from December 8, 2026 on, so older accounts fill in as they come back. Emails are for helping students and asking for feedback: don't share them or add anyone to a mailing list unless they've agreed.</p>
         <div class="ad-acct-bar">
           <label class="ad-search">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-            <span class="ad-sr">Search accounts</span>
-            <input id="ad-acct-search" type="search" placeholder="Search name or email" autocomplete="off">
+            <span class="ad-sr">Search students</span>
+            <input id="ad-acct-search" type="search" placeholder="Search name, email or source" autocomplete="off">
           </label>
+          <div class="ad-seg ad-seg-small" role="radiogroup" aria-label="Show" id="ad-acct-filter">
+            <button type="button" role="radio" data-f="all" aria-checked="true">All</button>
+            <button type="button" role="radio" data-f="new" aria-checked="false">New</button>
+            <button type="button" role="radio" data-f="active" aria-checked="false">Active</button>
+            <button type="button" role="radio" data-f="quiet" aria-checked="false">Going quiet</button>
+            <button type="button" role="radio" data-f="gone" aria-checked="false">Inactive</button>
+          </div>
           <button class="ad-btn-ghost" id="ad-acct-csv" type="button">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2v8m0 0L4.5 6.5M8 10l3.5-3.5M3 13h10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Accounts (CSV)
+            Students (CSV)
           </button>
         </div>
-        <div class="ad-table-wrap">
-          <table class="ad-table">
-            <thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Sign-in</th><th scope="col">Plan</th><th scope="col"><span class="ad-sr">Actions</span></th></tr></thead>
-            <tbody id="ad-acct-rows"><tr><td colspan="5" class="ad-none">Loading…</td></tr></tbody>
-          </table>
-        </div>
+        <div class="ad-table-wrap ad-students-wrap"><table class="ad-table ad-num-table ad-students" id="ad-users"><tbody><tr><td class="ad-none">Loading…</td></tr></tbody></table></div>
+        <button type="button" class="ad-more" id="ad-acct-more" hidden>Show more</button>
       </section>
 
       <section class="ad-group" id="plans" aria-labelledby="ad-plan-title">
@@ -185,7 +197,7 @@
       </section>
 
       <footer class="ad-foot">
-        <p>Sign-ups, sign-ins and AI use are counted by the server. Everything else is reported by the page when a student finishes something, so someone determined could inflate those numbers: read them as trends. Active accounts are stored as scrambled ids for 45 days; daily counts are kept for 400 days.</p>
+        <p>Sign-ups, sign-ins, first visits and AI use are counted by the server. Everything else is reported by the page, so someone determined could inflate it: read those numbers as trends. Daily totals are kept for 400 days; each student's activity record is deleted with their account.</p>
       </footer>
     </div>
   </main>

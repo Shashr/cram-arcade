@@ -744,7 +744,7 @@ $("ob-form").addEventListener("submit", (e) => {
   }
   const first = !player.profile?.onboarded;
   commitOb({ onboarded: player.profile?.onboarded || Date.now() });
-  if (first) trackEvent("setup_done", { grade: player.profile.grade, subjects: myCourses().map((c) => c.name) });
+  if (first) trackEvent("setup_done", { grade: player.profile.grade, ossd: player.profile.ossd === true, subjects: myCourses().map((c) => c.name) });
   $("onboard").close();
   renderTests();
   if (first) { fx.play("win"); goPage("home"); }

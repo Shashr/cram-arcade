@@ -1,8 +1,10 @@
 // Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
-// Usage counts for the developers: how many times each thing happened per day, and how
-// many different accounts were active. Totals only. Nothing here can be traced back to a
-// student: no names, emails, study material, marks or per-account histories are kept, and
-// "active accounts" are stored as scrambled ids that can't be turned back into accounts.
+// Usage counts for the developers: how many times each thing happened per day, how many
+// different accounts were active, and where new students came from. The daily totals use
+// scrambled ids. Separately, each account has a small activity record (how many times it used
+// each feature, when it joined and was last active, where it came from) that the developers'
+// Users table joins with the account's email. No study material, answers or marks are kept
+// here, and the record is deleted with the account.
 import crypto from "node:crypto";
 import { db } from "./_db.js";
 import { SECRET } from "./_session.js";
@@ -10,10 +12,10 @@ import { SECRET } from "./_session.js";
 const day = (offset = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date(Date.now() + offset * 86_400_000));
 // The hour of the day (0-23) in Toronto, for "when do people use it".
 const hourNow = () => Number(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto", hour: "numeric", hourCycle: "h23" }).format(new Date())) % 24;
-const KEEP_DAYS = 400, ACTIVE_DAYS = 45;
+const KEEP_DAYS = 400, ACTIVE_DAYS = 61;
 
 // Things the server sees itself (so they can't be faked from a browser) ...
-export const SERVER_EVENTS = ["signup", "signin", "ai_set", "ai_lesson", "ai_question", "ai_practice", "account_deleted"];
+export const SERVER_EVENTS = ["visit", "signup", "signin", "ai_set", "ai_lesson", "ai_question", "ai_practice", "account_deleted"];
 // ... and things only the page knows happened. These are reported by signed-in pages, so a
 // determined student could inflate them. They're good for trends, not for billing.
 // Pages opened and buttons pressed are counted the same way: how many times, and by how many
@@ -42,8 +44,9 @@ const hid = (sub) => crypto.createHmac("sha256", SECRET).update(`active:${sub}`)
 
 // Marks an account as active today, and remembers the first day it was ever active (which is
 // what retention is measured from).
-export async function seen(sub, feature = "") {
+export async function seen(sub, feature = "", tally = feature) {
   if (!sub || !SECRET) return;
+  await person(sub, tally);
   try {
     const key = `an:u:${day()}`;
     const who = hid(sub);
@@ -61,6 +64,81 @@ export async function seen(sub, feature = "") {
     console.error("analytics seen failed", err.message);
   }
 }
+// One account's activity record, for the developers' Users table: first and last day active,
+// how many different days, and how many times it did each thing. Kept until the account is
+// deleted (see forget).
+const pkey = (sub) => `an:p:${sub}`;
+export async function person(sub, event = "", extra = null) {
+  if (!sub) return;
+  try {
+    const today = day(), key = pkey(sub);
+    await db.hsetnx(key, "first", today);
+    await db.hset(key, "last", today);
+    // A different day than before: one more day active.
+    const dkey = `an:pd:${today}`;
+    if (Number(await db.hsetnx(dkey, sub, "1")) === 1) { await db.expire(dkey, 2 * 86400); await db.hincrby(key, "days", 1); }
+    if (event) await db.hincrby(key, `n:${event}`, 1);
+    for (const [k, v] of Object.entries(extra || {})) if (v != null && v !== "") await db.hset(key, k, String(v).slice(0, 60));
+  } catch (err) {
+    console.error("analytics person failed", err.message);
+  }
+}
+export async function forget(sub) {
+  if (!sub) return;
+  try { await db.del(pkey(sub)); } catch (err) { console.error("analytics forget failed", err.message); }
+}
+
+// Where a visitor came from, worked out once on their first visit and sent with their first
+// sign-in. A campaign tag (utm_source) wins; otherwise the site that linked here, grouped into
+// names a marketer would use; otherwise "Direct". Free text is cut short and kept to plain words.
+const SITES = [[/(^|\.)google\./, "Google search"], [/classroom\.google/, "Google Classroom"], [/(^|\.)bing\.|duckduckgo|yahoo\.|ecosia/, "Other search"],
+  [/instagram/, "Instagram"], [/tiktok/, "TikTok"], [/youtube|youtu\.be/, "YouTube"], [/reddit/, "Reddit"], [/facebook|fb\.com/, "Facebook"],
+  [/(^|\.)x\.com$|twitter|t\.co$/, "X (Twitter)"], [/discord/, "Discord"], [/whatsapp/, "WhatsApp"], [/snapchat/, "Snapchat"], [/linkedin/, "LinkedIn"],
+  [/brightspace|d2l|edsby|schoology|canvas/, "School site"], [/play\.google|android-app/, "Google Play"]];
+const tidy = (v, n = 32) => String(v || "").toLowerCase().replace(/[^a-z0-9 ._-]/g, "").trim().slice(0, n);
+export function sourceOf(src = {}, ua = "") {
+  const tag = tidy(src.s);
+  const host = tidy(src.r, 60).replace(/^www\./, "");
+  let source = "Direct";
+  if (tag) source = SITES.find(([re]) => re.test(tag))?.[1] || tag.replace(/(^|[ _-])([a-z])/g, (m, a, b) => `${a ? " " : ""}${b.toUpperCase()}`).trim();
+  else if (host) source = SITES.find(([re]) => re.test(host))?.[1] || host;
+  const platform = src.p === "android" ? "Android app" : "Website";
+  const device = /ipad|tablet/i.test(ua) ? "Tablet" : /mobi|iphone|android/i.test(ua) ? "Phone" : "Computer";
+  return { source, medium: tidy(src.m, 24), campaign: tidy(src.c, 40), platform, device };
+}
+const bump = async (key, fields) => {
+  for (const f of fields) if (Number(await db.hincrby(key, f, 1)) === 1) await db.expire(key, KEEP_DAYS * 86400);
+};
+// A first visit from a browser that has never been here (no account needed). Totals only.
+export async function countVisit(src, ua) {
+  try {
+    const w = sourceOf(src, ua);
+    await count("visit");
+    await bump(`an:sv:${day()}`, [`src:${w.source}`, `on:${w.platform}`, `dev:${w.device}`]);
+  } catch (err) { console.error("analytics visit failed", err.message); }
+}
+// A new account: where it came from goes on its record, and into the day's sign-up totals.
+export async function countSignupSource(sub, src, ua, via) {
+  try {
+    const w = sourceOf(src, ua);
+    await bump(`an:sg:${day()}`, [`src:${w.source}`, `on:${w.platform}`, `dev:${w.device}`, `via:${via}`, ...(w.campaign ? [`cmp:${w.campaign}`] : [])]);
+    await person(sub, "", { source: w.source, medium: w.medium, campaign: w.campaign, platform: w.platform, device: w.device, via });
+  } catch (err) { console.error("analytics signup source failed", err.message); }
+}
+
+// One account's activity record, shaped for the developers' accounts list (which adds the
+// name, email and plan). An account that hasn't been active since this was added has none.
+export async function activity(sub) {
+  const rec = (await db.hgetall(pkey(sub))) || {};
+  const n = (k) => Number(rec[`n:${k}`]) || 0;
+  return {
+    first: rec.first || "", last: rec.last || "", days: Number(rec.days) || 0,
+    source: rec.source || "", campaign: rec.campaign || "", platform: rec.platform || "", device: rec.device || "", grade: rec.grade || "", ossd: rec.ossd === "1",
+    sets: n("ai_set") + n("set_own"), tutor: n("ai_lesson"), practice: n("practice") + n("ai_practice"), exams: n("exam"),
+    games: n("game_cards") + n("game_quiz") + n("game_match") + n("game_boss"), opens: n("open"),
+  };
+}
+
 // The first day an account did any real studying (a lesson, practice, a mock exam, or made
 // an AI set). "Activated" means this happened within a week of the account's first day.
 export const STUDY_EVENTS = ["learn", "practice", "exam", "ai_set", "ai_lesson", "ai_practice"];
@@ -100,24 +178,48 @@ const numbers = (hash) => Object.fromEntries(Object.entries(hash || {}).map(([k,
 const addDays = (iso, n) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 
 export async function report(days = 30) {
-  const out = { days: [], grades: numbers(await db.hgetall("an:grades")), subjects: numbers(await db.hgetall("an:subjects")), totals: numbers(await db.hgetall("an:total")) };
+  const out = { period: days, days: [], grades: numbers(await db.hgetall("an:grades")), subjects: numbers(await db.hgetall("an:subjects")), totals: numbers(await db.hgetall("an:total")) };
   // Who was active on each of the last 45 days (hashed ids), for retention.
   const activeOn = new Map();
   for (let i = ACTIVE_DAYS - 1; i >= 0; i--) {
     const date = day(-i);
     activeOn.set(date, new Set(Object.keys((await db.hgetall(`an:u:${date}`)) || {})));
   }
-  const week = new Set(), month = new Set();
+  const week = new Set(), month = new Set(), periodIds = new Set();
+  for (let i = Math.max(days, 30) - 1; i >= 0; i--) {
+    const ids = activeOn.get(day(-i)) || new Set();
+    for (const id of ids) { if (i < 30) month.add(id); if (i < 7) week.add(id); if (i < days) periodIds.add(id); }
+  }
   for (let i = days - 1; i >= 0; i--) {
     const date = day(-i);
     const events = await db.hgetall(`an:d:${date}`);
     const ids = activeOn.get(date) || new Set();
-    for (const id of ids) { month.add(id); if (i < 7) week.add(id); }
     out.days.push({ date, active: ids.size, events: numbers(events) });
   }
-  out.active = { today: out.days.at(-1).active, week: week.size, month: month.size };
+  out.active = { today: out.days.at(-1).active, week: week.size, month: month.size, period: periodIds.size };
+  // The period before this one, for "up or down": event totals always, distinct accounts when we still know them.
+  const prevEvents = {}, prevIds = new Set();
+  for (let i = 2 * days - 1; i >= days; i--) {
+    const date = day(-i);
+    for (const [k, v] of Object.entries(numbers(await db.hgetall(`an:d:${date}`)))) prevEvents[k] = (prevEvents[k] || 0) + v;
+    for (const id of activeOn.get(date) || []) prevIds.add(id);
+  }
+  out.prev = { events: prevEvents, active: 2 * days <= ACTIVE_DAYS ? prevIds.size : null };
+  // Where visitors and new accounts came from, over the period.
+  const acq = { visits: {}, signups: {} };
+  for (let i = days - 1; i >= 0; i--) {
+    const date = day(-i);
+    for (const [which, key] of [["visits", `an:sv:${date}`], ["signups", `an:sg:${date}`]]) {
+      for (const [field, v] of Object.entries(numbers(await db.hgetall(key)))) {
+        const [kind, ...rest] = field.split(":"), name = rest.join(":");
+        acq[which][kind] ||= {};
+        acq[which][kind][name] = (acq[which][kind][name] || 0) + v;
+      }
+    }
+  }
+  out.acquisition = acq;
   out.kpis = await kpis(out, activeOn);
-  Object.assign(out, await usage(days, activeOn, month));
+  Object.assign(out, await usage(days, activeOn, periodIds));
   return out;
 }
 

@@ -1614,7 +1614,27 @@ function applyData(data) {
   showBest();
 }
 
+// Where this browser first came from (a campaign tag, or the site that linked here), worked out
+// once and kept on this device. It's counted as one visit now, and sent with the first sign-in so
+// the developers can see which places bring students who stay. Only the site's name is kept, never the full link.
+const SOURCE_KEY = "cram-source";
+function firstSource() {
+  try {
+    const kept = JSON.parse(safeGet(SOURCE_KEY) || "null");
+    if (kept) return kept;
+    const q = new URLSearchParams(location.search);
+    let r = "";
+    try { const h = document.referrer ? new URL(document.referrer).hostname : ""; r = h && h !== location.hostname ? h : ""; } catch { /* no referrer */ }
+    const src = { s: q.get("utm_source") || q.get("ref") || "", m: q.get("utm_medium") || "", c: q.get("utm_campaign") || "", r, p: NATIVE ? "android" : "web" };
+    safeSet(SOURCE_KEY, JSON.stringify(src));
+    if (!safeGet(SESSION_KEY)) fetch(API + "/api/admin", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "visit", src }), keepalive: true }).catch(() => {});
+    return src;
+  } catch { return {}; }
+}
+setTimeout(firstSource, 1200);
+
 async function accountApi(body) {
+  if (["signin", "signin-microsoft", "signup"].includes(body?.action)) body = { ...body, src: firstSource() };
   const session = safeGet(SESSION_KEY);
   const headers = { "content-type": "application/json" };
   if (session) headers.authorization = `Bearer ${session}`;

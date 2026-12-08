@@ -54,5 +54,19 @@ check("the funnel follows new accounts step by step", u.funnel.started === 5 && 
 await seen("someone-real", "view_home");
 const v = await report(30);
 check("a feature used through seen() is counted for that account", v.adoption.view_home === 1, JSON.stringify(v.adoption));
+// Each account's own record, where it came from, and that it goes with the account.
+const { sourceOf, countSignupSource, countVisit, activity, forget } = await import("../api/_analytics.js");
+check("sources are named the way a marketer would", sourceOf({ s: "tiktok" }).source === "TikTok" && sourceOf({ r: "www.google.ca" }).source === "Google search" && sourceOf({}).source === "Direct"
+  && sourceOf({ s: "Ms Lee's <class>" }).source === "Ms Lees Class" && sourceOf({}, "Mozilla (iPhone) Mobile").device === "Phone", JSON.stringify(sourceOf({ s: "Ms Lee's <class>" })));
+await db.set("user:p1:profile", JSON.stringify({ name: "Pat", email: "pat@example.test", provider: "email" }));
+await countVisit({ s: "tiktok" }, "");
+await countSignupSource("p1", { s: "tiktok", c: "exam-season" }, "", "email");
+await seen("p1", "practice"); await seen("p1", "practice"); await seen("p1", "game_quiz");
+const pat = await activity("p1");
+check("an account's record holds its source and activity", pat && pat.source === "TikTok" && pat.campaign === "exam-season" && pat.practice === 2 && pat.games === 1 && pat.days === 1, JSON.stringify(pat));
+const w = await report(7);
+check("visits and sign-ups are counted by source", w.acquisition.visits.src.TikTok === 1 && w.acquisition.signups.src.TikTok === 1 && w.acquisition.signups.via.email === 1, JSON.stringify(w.acquisition));
+await forget("p1");
+check("deleting an account removes its record", !Object.keys(await db.hgetall("an:p:p1")).length && (await activity("p1")).days === 0);
 console.log(`\n${n - failed} of ${n} analytics checks passed.`);
 process.exit(failed ? 1 : 0);

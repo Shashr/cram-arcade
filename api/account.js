@@ -27,7 +27,7 @@ import { cors } from "./_cors.js";
 import { SECRET, makeSession, readSession } from "./_session.js";
 import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
 import crypto from "node:crypto";
-import { count, seen, bumpTotal } from "./_analytics.js";
+import { count, seen, bumpTotal, countSignupSource, forget } from "./_analytics.js";
 import { planOf, publicPlans } from "./_plans.js";
 import { isAdmin, mailKey } from "./admin.js";
 
@@ -163,8 +163,8 @@ export default async function handler(req, res) {
       const isNew = !(await db.get(`${userKey(sub)}:profile`));
       await db.set(`${userKey(sub)}:profile`, JSON.stringify(profile));
       if (profile.email) await db.set(mailKey(profile.email), sub);
-      count(isNew ? "signup" : "signin"); seen(sub);
-      if (isNew) bumpTotal("accounts");
+      count(isNew ? "signup" : "signin"); seen(sub, "", isNew ? "signup" : "signin");
+      if (isNew) { bumpTotal("accounts"); countSignupSource(sub, body.src, req.headers?.["user-agent"], profile.provider); }
       const { data } = await loadUser(sub);
       return res.status(200).json({ session: makeSession(sub), profile, data, ...(await extras({ sub, iat: Date.now() })) });
     }
@@ -185,7 +185,8 @@ export default async function handler(req, res) {
       const profile = { name, email, picture: "", provider: "email" };
       await db.set(`${userKey(sub)}:profile`, JSON.stringify(profile));
       await db.set(mailKey(email), sub);
-      count("signup"); seen(sub); bumpTotal("accounts");
+      count("signup"); seen(sub, "", "signup"); bumpTotal("accounts");
+      countSignupSource(sub, body.src, req.headers?.["user-agent"], "email");
       return res.status(200).json({ session: makeSession(sub), profile, data: null, recoveryCode, ...(await extras({ sub, iat: Date.now() })) });
     }
 
@@ -219,7 +220,7 @@ export default async function handler(req, res) {
       const user = await loadUser(acct.sub);
       if (!user.profile) return res.status(401).json({ error: WRONG });
       await db.set(mailKey(email), acct.sub);
-      count("signin"); seen(acct.sub);
+      count("signin"); seen(acct.sub, "", "signin");
       return res.status(200).json({ session: makeSession(acct.sub), ...user, ...(await extras({ sub: acct.sub, iat: Date.now() })) });
     }
 
@@ -271,6 +272,7 @@ export default async function handler(req, res) {
       // also belong to a Google account, which is a different account).
       if (gone?.email && (await db.get(mailKey(gone.email))) === session.sub) await db.del(mailKey(gone.email));
       await db.del(`${userKey(session.sub)}:profile`, `${userKey(session.sub)}:data`, `${userKey(session.sub)}:plan`);
+      await forget(session.sub); // the developers' activity record for this account
       count("account_deleted"); bumpTotal("accounts", -1);
       return res.status(200).json({ ok: true });
     }
