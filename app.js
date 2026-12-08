@@ -1739,6 +1739,7 @@ async function signOut(expired = false) {
   if (expired) {
     account.error = "Your sign-in expired. Sign in again to keep syncing.";
     renderAccountChip();
+    if (typeof loadStreak === "function") loadStreak();
     if ($("account").open) renderAccount();
     return;
   }

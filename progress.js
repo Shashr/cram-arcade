@@ -22,6 +22,7 @@ function noteActivity(what) {
   for (const d of Object.keys(log)) if (daysUntil(d) < -35) delete log[d];
   safeSet(ACTIVITY_KEY, JSON.stringify(log));
   if (typeof trackEvent === "function") trackEvent(kind === "game" ? `game_${what}` : kind);
+  refreshStreakSoon();
 }
 function weekActivity() {
   const sum = { learn: 0, practice: 0, exam: 0, game: 0 };
@@ -452,3 +453,90 @@ $("hc-prev").addEventListener("click", () => { homeCal.month = new Date(homeCal.
 $("hc-next").addEventListener("click", () => { homeCal.month = new Date(homeCal.month.getFullYear(), homeCal.month.getMonth() + 1, 1); renderHomeCal(); });
 $("hc-today").addEventListener("click", () => { homeCal.month = null; renderHomeCal(); });
 $("hc-open").addEventListener("click", () => homeCalDay(todayISO()));
+
+/* ---------- Streaks and the global leaderboard ----------
+   A day counts when you finish a lesson, a practice session, a mock exam or a game round.
+   The server keeps the count (so it can't be edited here) and the leaderboard, which shows
+   only first names and streaks. Anyone can take themselves off it. */
+const streak = { data: null, timer: 0, error: "" };
+async function boardApi(body) {
+  const session = safeGet(SESSION_KEY);
+  if (!session) return null;
+  const headers = { authorization: `Bearer ${session}` };
+  if (body) headers["content-type"] = "application/json";
+  const res = await fetch(API + "/api/board", body ? { method: "POST", headers, body: JSON.stringify(body) } : { headers });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(data?.error || "Couldn't reach the leaderboard. Check your connection.");
+  return data;
+}
+async function loadStreak() {
+  if (!safeGet(SESSION_KEY)) { streak.data = null; paintStreak(); return; }
+  try { streak.data = await boardApi(); streak.error = ""; } catch (err) { streak.error = err.message; }
+  paintStreak();
+  if ($("board").open) renderBoard();
+}
+// After a finished activity: the report goes to the server first, so look a moment later.
+function refreshStreakSoon() { clearTimeout(streak.timer); streak.timer = setTimeout(loadStreak, 1800); }
+const dayWord = (n) => (n === 1 ? "day" : "days");
+function paintStreak() {
+  const chip = $("home-streak");
+  const me = streak.data?.me;
+  chip.hidden = !me;
+  $("set-board-group").hidden = !me;
+  if (!me) return;
+  $("streak-num").textContent = String(me.streak);
+  $("streak-word").textContent = me.streak ? "-day streak" : "Start a streak";
+  $("streak-num").hidden = !me.streak;
+  // Still alive from yesterday, but nothing yet today: say so before it's lost.
+  const atRisk = me.streak > 0 && !me.today;
+  chip.classList.toggle("is-cold", !me.streak);
+  chip.classList.toggle("is-risk", atRisk);
+  $("streak-sub").textContent = atRisk ? "Study today to keep it" : me.rank && !me.hidden ? `#${me.rank} on the leaderboard` : "Leaderboard";
+  chip.setAttribute("aria-label", `${me.streak ? `${me.streak}-day study streak` : "No study streak yet"}${atRisk ? ", study today to keep it" : ""}. Open the leaderboard`);
+  setSwitch("set-board", !me.hidden);
+  setSwitch("board-show", !me.hidden);
+}
+function renderBoard() {
+  const body = $("board-body");
+  body.replaceChildren();
+  const d = streak.data;
+  if (!d) { body.append(el("p", "status error", streak.error || "Sign in to see the leaderboard.")); return; }
+  const me = d.me;
+  // Your own numbers first.
+  const mine = el("div", "streak-mine");
+  const stat = (num, label) => { const b = el("div", "streak-stat"); b.append(el("strong", "", num), el("span", "", label)); return b; };
+  mine.append(stat(String(me.streak), `${dayWord(me.streak)} in a row`), stat(String(me.best), "best streak"), stat(me.hidden ? "Hidden" : me.rank ? `#${me.rank}` : "–", me.hidden ? "not on the board" : `of ${d.total}`));
+  body.append(mine);
+  body.append(el("p", "muted small streak-rule", me.today
+    ? "Today counts. Come back tomorrow to keep it going."
+    : me.streak ? "Finish a lesson, practice session, mock exam or game round today to keep your streak." : "Finish a lesson, practice session, mock exam or game round to start a streak. Days run midnight to midnight, Toronto time."));
+  if (!d.top.length) { body.append(el("p", "board-invite", "Nobody has a streak yet. Finish something today and you're first.")); return; }
+  const list = el("ol", "board");
+  const row = (p) => {
+    const li = el("li", p.me ? "board-row me" : "board-row");
+    li.append(el("span", `board-rank rank-${p.rank}`, String(p.rank)));
+    const who = el("span", "board-who");
+    const nameRow = el("span", "board-name-row");
+    nameRow.append(el("span", "board-name", p.name));
+    if (p.me) nameRow.append(el("span", "board-you", "You"));
+    who.append(nameRow);
+    const score = el("span", "board-score");
+    score.append(el("strong", "", String(p.streak)), el("span", "", dayWord(p.streak)));
+    li.append(who, score);
+    return li;
+  };
+  for (const p of d.top) list.append(row(p));
+  // Outside the top: your own row underneath, so you can see where you stand.
+  if (me.rank && !d.top.some((p) => p.me)) { list.append(el("li", "board-gap", "…")); list.append(row({ rank: me.rank, name: "You", streak: me.streak, me: true })); }
+  body.append(list);
+}
+async function setShown(show, status) {
+  try { streak.data = await boardApi({ action: "hide", hidden: !show }); streak.error = ""; }
+  catch (err) { streak.error = err.message; if (status) status.textContent = err.message; }
+  paintStreak();
+  if ($("board").open) renderBoard();
+}
+$("home-streak").addEventListener("click", () => { renderBoard(); openSheet("board"); loadStreak(); });
+$("board-show").addEventListener("click", () => setShown($("board-show").getAttribute("aria-pressed") !== "true"));
+$("set-board").addEventListener("click", () => setShown($("set-board").getAttribute("aria-pressed") !== "true"));
+setTimeout(loadStreak, 1600);

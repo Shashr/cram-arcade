@@ -30,6 +30,7 @@ import crypto from "node:crypto";
 import { count, seen, bumpTotal, countSignupSource, forget } from "./_analytics.js";
 import { planOf, publicPlans } from "./_plans.js";
 import { isAdmin, mailKey } from "./admin.js";
+import { forgetStreak } from "./_streak.js";
 
 const CLIENT_ID = process.env.GOOGLE_CLIENT_ID;
 const MS_CLIENT_ID = process.env.MICROSOFT_CLIENT_ID;
@@ -273,6 +274,7 @@ export default async function handler(req, res) {
       if (gone?.email && (await db.get(mailKey(gone.email))) === session.sub) await db.del(mailKey(gone.email));
       await db.del(`${userKey(session.sub)}:profile`, `${userKey(session.sub)}:data`, `${userKey(session.sub)}:plan`);
       await forget(session.sub); // the developers' activity record for this account
+      await forgetStreak(session.sub); // and its streak, and its row on the leaderboard
       count("account_deleted"); bumpTotal("accounts", -1);
       return res.status(200).json({ ok: true });
     }

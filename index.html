@@ -182,6 +182,13 @@
         <h3 class="set-group-title" id="sg-school">School</h3>
         <button class="set-row set-action" id="set-school" type="button"><span class="set-text"><span class="set-name">Grade, subjects and goals</span><span class="set-hint" id="set-school-hint"></span></span><span class="set-go" aria-hidden="true">›</span></button>
       </section>
+      <section class="set-group" aria-labelledby="sg-board" id="set-board-group" hidden>
+        <h3 class="set-group-title" id="sg-board">Streaks</h3>
+        <div class="set-row">
+          <div class="set-text"><span class="set-name" id="sn-board">Show me on the global leaderboard</span><span class="set-hint" id="set-board-hint">Only your first name and your streak are shown.</span></div>
+          <button id="set-board" class="switch-btn" type="button" aria-pressed="true" aria-labelledby="sn-board"><span class="switch-track" aria-hidden="true"></span><span class="switch-state">On</span></button>
+        </div>
+      </section>
       <section class="set-group" aria-labelledby="sg-help">
         <h3 class="set-group-title" id="sg-help">Help</h3>
         <button class="set-row set-action" id="set-tour" type="button"><span class="set-name">Show the tour again</span><span class="set-go" aria-hidden="true">›</span></button>
@@ -376,6 +383,18 @@
     <div id="shop-plates" class="shop-grid"></div>
   </dialog>
 
+  <dialog id="board" class="sheet" aria-labelledby="board-title">
+    <div class="sheet-head">
+      <h2 id="board-title">Streak leaderboard</h2>
+      <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
+    </div>
+    <div class="set-row board-optout">
+      <div class="set-text"><span class="set-name" id="bn-show">Show me on the leaderboard</span><span class="set-hint">Only your first name and your streak are shown, to everyone using Cram Arcade.</span></div>
+      <button id="board-show" class="switch-btn" type="button" aria-pressed="true" aria-labelledby="bn-show"><span class="switch-track" aria-hidden="true"></span><span class="switch-state">On</span></button>
+    </div>
+    <div id="board-body"></div>
+  </dialog>
+
   <dialog id="crew" class="sheet" aria-labelledby="crew-title">
     <div class="sheet-head">
       <h2 id="crew-title">Crew leaderboard</h2>
@@ -414,6 +433,11 @@
           <p class="page-sub" id="my-next">Make a study set, then learn it, practise it and test yourself.</p>
         </div>
         <div class="page-head-action">
+          <button class="streak-chip" id="home-streak" type="button" hidden aria-haspopup="dialog">
+            <svg class="streak-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 5 5.6 5 10.5A5 5 0 0 1 12 18a5 5 0 0 1-5-5.5c0-2 1-3.4 2-4.5.3 1.6 1.1 2.6 2.2 3C10.6 8.3 11 5 12 2z"/><path class="streak-flame-core" d="M12 11.5c.6 1.4 2 2.2 2 3.9a2 2 0 0 1-4 0c0-1 .5-1.7 1-2.2.2.6.5.9 1 1z"/></svg>
+            <span class="streak-text"><strong id="streak-num">0</strong><span id="streak-word">day streak</span></span>
+            <span class="streak-sub" id="streak-sub">Leaderboard</span>
+          </button>
           <button class="btn btn-small" id="home-progress" type="button" data-go="progress" hidden>See your progress</button>
         </div>
       </header>

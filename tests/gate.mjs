@@ -599,6 +599,9 @@ await step("the developer dashboard shows totals to a developer and one sentence
   await d.waitForFunction(() => /now on Premium/.test(document.getElementById("ad-plan-status").textContent), null, { timeout: 8000 });
   await d.close();
   await p.reload();
+  // The practice session finished earlier today started a streak, shown on Home with a place on the board.
+  await p.waitForFunction(() => !document.getElementById("home-streak").hidden && document.getElementById("streak-num").textContent === "1", null, { timeout: 8000 });
+  check(/1-day streak/.test(await p.textContent("#home-streak")) && /#\d+ on the leaderboard/.test(await p.textContent("#streak-sub")), `streak chip: ${await p.textContent("#home-streak")}`);
   await p.waitForFunction(() => typeof account !== "undefined" && account.plan === "premium", null, { timeout: 8000 });
   await p.waitForFunction(() => document.querySelector("#home-limit .ai-meter-num")?.textContent.includes("of 25"), null, { timeout: 8000 });
   await p.evaluate(() => openSheet("settings"));

@@ -118,6 +118,21 @@ try {
   check("students can't read the students list", (await api("/api/admin", null, session)).status === 403);
   check("it shows AI spending against the budget", rep.ai.todayUsd > 0 && rep.ai.dailyBudgetUsd > 0, JSON.stringify(rep.ai));
 
+  // Streaks and the global leaderboard: a finished session today starts a streak; rows carry a first name only.
+  check("the leaderboard needs a sign-in", (await api("/api/board")).status === 401);
+  const lb = (await api("/api/board", null, session)).data;
+  const myRow = lb.top?.find((r) => r.me);
+  check("a finished session today starts a streak and puts you on the board", lb.me?.streak === 1 && lb.me.today === true && lb.me.rank >= 1 && myRow?.streak === 1, JSON.stringify(lb).slice(0, 300));
+  check("a leaderboard row is a first name and a streak, nothing else", myRow && myRow.name === "Sam" && Object.keys(myRow).sort().join() === "me,name,rank,streak" && !/@|em:|example\.test/.test(JSON.stringify(lb)), JSON.stringify(myRow));
+  const hid = (await api("/api/board", { action: "hide", hidden: true }, session)).data;
+  check("opting out takes you off the board at once, and keeps your streak", hid.me.hidden === true && !hid.top.some((r) => r.me) && hid.me.rank === null && hid.me.streak === 1, JSON.stringify(hid.me));
+  const devView = (await api("/api/board", null, dev.session)).data;
+  check("others don't see someone who opted out", !devView.top.some((r) => r.name === "Sam"), JSON.stringify(devView.top));
+  await api("/api/admin", { action: "event", name: "exam" }, session);
+  check("finishing more doesn't put someone who opted out back on", !(await api("/api/board", null, dev.session)).data.top.some((r) => r.name === "Sam"));
+  const shownAgain = (await api("/api/board", { action: "hide", hidden: false }, session)).data;
+  check("opting back in puts you back", shownAgain.me.hidden === false && shownAgain.top.some((r) => r.me), JSON.stringify(shownAgain.me));
+
   // The numbers buyers ask for.
   await api("/api/admin", { action: "event", name: "result_added", change: 12.5 }, session);
   await api("/api/admin", { action: "event", name: "result_added", change: -4 }, session);
@@ -150,6 +165,7 @@ try {
 
   const gone = await account({ action: "delete" }, session);
   check("deleting the account works", gone.status === 200, JSON.stringify(gone.data));
+  check("deleting the account takes it off the leaderboard", !(await api("/api/board", null, dev.session)).data.top.some((r) => r.name === "Sam"));
   const other = `fresh${Date.now()}@example.test`;
   const again = await account({ action: "signup", email, password: pass1, name: "Sam" });
   check("after deleting, the email is free to use again", again.status === 200, JSON.stringify(again.data).slice(0, 120));

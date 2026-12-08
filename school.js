@@ -418,6 +418,7 @@ function passwordBox() {
 // Called by signIn() once someone is in.
 function afterSignIn() {
   paintVisitor();
+  if (typeof loadStreak === "function") loadStreak();
   renderTests();
   if (account.recoveryCode) return; // the sheet is showing the code; its button carries on from here
   enterApp(false);

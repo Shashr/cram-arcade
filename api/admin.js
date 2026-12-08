@@ -20,6 +20,7 @@ import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
 import { PAGE_EVENTS, STUDY_EVENTS, VIEWS, CLICKS, count, seen, person, studied, countSetup, countMarkChange, countVisit, activity, report } from "./_analytics.js";
 import { PLANS, PRICING, setPlan, planOf } from "./_plans.js";
 import { LIMITS } from "./_aiguard.js";
+import { STREAK_EVENTS, bumpStreak } from "./_streak.js";
 
 const admins = () => String(process.env.ADMIN_EMAILS || "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 export async function isAdmin(session) {
@@ -81,6 +82,7 @@ export default async function handler(req, res) {
       await person(session.sub, "", { grade: /^(6|7|8|9|10|11|12|college|other)$/.test(grade) ? grade : "", ossd: req.body.ossd === true ? "1" : "0" });
     }
     if (STUDY_EVENTS.includes(name)) await studied(session.sub);
+    if (STREAK_EVENTS.includes(name)) await bumpStreak(session.sub);
     if (name === "result_added" && req.body.change != null) await countMarkChange(req.body.change);
     return res.status(200).json({ ok: true });
   }
