@@ -1,15 +1,17 @@
--- Cram Arcade: account storage on Supabase (Postgres).
+-- Cram Arcade: account storage in PostgreSQL, on AWS (Aurora Serverless v2) or Supabase.
 --
--- Run this whole file once in the Supabase SQL editor (Dashboard → SQL Editor → New query →
--- paste → Run). It is safe to run again: nothing is dropped and no data is changed.
+-- AWS: the developer page's "Create the tables on AWS" button runs this file through the Data API.
+-- Supabase: run this whole file once in the SQL editor (Dashboard → SQL Editor → New query →
+-- paste → Run). Either way it is safe to run again: nothing is dropped and no data is changed.
 --
 -- What lives here: accounts (profile, plan, streak), each account's synced study data, the
 -- email sign-in records, and classes and crews. What stays in Redis: daily AI limits, rate
 -- limits, sessions that were ended, and the usage counters.
 --
--- Only the server can reach these tables. Row level security is on with no policies, so the
--- public ("anon") key can read nothing, and the functions below can only be run with the
--- service key, which is kept in the server's settings and never sent to a browser.
+-- Only the server can reach these tables. Row level security is on with no policies, so
+-- Supabase's public ("anon") key can read nothing, and the functions below can only be run with
+-- the service key. On AWS nothing is reachable from the internet except through the Data API,
+-- with the server's own key. Either key is kept in the server's settings, never in a browser.
 
 create table if not exists accounts (
   sub          text primary key,                 -- the account id (from Google, Microsoft, or made at sign-up)

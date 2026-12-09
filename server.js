@@ -42,8 +42,9 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://localhost");
   const api = apis[url.pathname];
   if (api) {
-    let body = "";
-    for await (const chunk of req) body += chunk;
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const body = Buffer.concat(chunks).toString("utf8"); // decoded whole, so a character split between chunks isn't garbled
     try { req.body = JSON.parse(body || "{}"); } catch { req.body = {}; }
     req.query = Object.fromEntries(url.searchParams);
     return api(req, res);

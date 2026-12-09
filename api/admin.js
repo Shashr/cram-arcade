@@ -13,7 +13,7 @@
 // the ADMIN_EMAILS setting. Email-and-password accounts never qualify, because nothing
 // proves who owns the address they were made with. Nothing in the page can grant this.
 import crypto from "node:crypto";
-import { db, storeStatus, switchToSupabase, catchUp } from "./_db.js";
+import { db, storeStatus, switchToSupabase, catchUp, setupTables } from "./_db.js";
 import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
 import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
@@ -133,14 +133,15 @@ export default async function handler(req, res) {
   // for you, so it can't be used to find out who the developers are.
   if (!(await isAdmin(session))) return res.status(403).json({ error: "This page is for the developers." });
 
-  // Where accounts are stored, and the one-time move to Supabase.
+  // Where accounts are stored, and the one-time move to Postgres (AWS or Supabase).
   if (req.method === "GET" && req.query?.view === "store") {
     if (await tooMany(req, "admin-store", 120, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
     return res.status(200).json(await storeStatus());
   }
-  if (req.method === "POST" && (req.body?.action === "store-switch" || req.body?.action === "store-catchup")) {
+  if (req.method === "POST" && ["store-switch", "store-catchup", "store-setup"].includes(req.body?.action)) {
     if (await tooMany(req, "admin-store-switch", 30, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
-    try { return res.status(200).json(await (req.body.action === "store-switch" ? switchToSupabase() : catchUp())); }
+    const act = { "store-switch": switchToSupabase, "store-catchup": catchUp, "store-setup": setupTables }[req.body.action];
+    try { return res.status(200).json(await act()); }
     catch (err) { console.error("store switch failed", err.message); return res.status(409).json({ error: String(err.message).slice(0, 300) }); }
   }
 

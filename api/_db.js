@@ -3,10 +3,13 @@
 //
 // Online: a Redis database (free on Upstash, one click from Vercel's Storage tab).
 // Vercel adds KV_REST_API_URL and KV_REST_API_TOKEN automatically when you connect it.
-// Accounts (profile, synced data, plan, streak, email sign-in) can live in Supabase (Postgres)
-// instead: see "Accounts in Supabase" at the end of this file and supabase/schema.sql.
+// Accounts (profile, synced data, plan, streak, email sign-in), classes and crews can live in
+// a PostgreSQL database instead: on AWS (Aurora, see _aws.js) or on Supabase. See "Accounts in
+// Postgres" below and db/schema.sql.
 // Test mode: without those, data is kept in memory so you can try things on your own
 // computer. Memory is wiped when the server restarts and isn't shared between Vercel servers.
+
+import { awsReady, awsCall, awsRunSchema } from "./_aws.js";
 
 const REDIS_URL = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
 const REDIS_TOKEN = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -82,7 +85,7 @@ const legacy = REDIS_URL && REDIS_TOKEN ? {
   async mget(...keys) { return keys.map((k) => { const v = memory.get(k); return typeof v === "string" ? v : null; }); },
 };
 
-/* ---------- Accounts in Supabase ----------
+/* ---------- Accounts in Postgres (AWS or Supabase) ----------
    Redis stays the home of everything short-lived or counted (daily limits, rate limits, ended
    sessions, classes, crews, usage counters). Once the developer page's "Switch" has been
    pressed, the keys that describe an account are kept in Postgres tables instead:
@@ -94,12 +97,18 @@ const legacy = REDIS_URL && REDIS_TOKEN ? {
      lb:streak (a hash)                                -> read straight from `accounts`
 
    The rest of the server keeps calling db.get / db.set with the same keys, so nothing else
-   had to change. SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set in the server's settings. */
+   had to change. The database's settings are in the server's settings (see _aws.js, or
+   SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY). */
 const SB_URL = String(process.env.SUPABASE_URL || "").replace(/\/+$/, "");
 const SB_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || "";
-export const supabaseReady = Boolean(SB_URL && SB_KEY);
+// Which Postgres holds them: AWS if its settings are there, otherwise Supabase if its are.
+// (The stored mode is still called "supabase"; it means "in Postgres", whichever one.)
+export const provider = awsReady ? "AWS" : SB_URL && SB_KEY ? "Supabase" : "";
+export const supabaseReady = Boolean(provider);
+const NONE = "The accounts database isn't set up on the server yet.";
 
 export async function sb(fn, p = {}) {
+  if (provider === "AWS") return awsCall(fn, p);
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 9000);
   try {
     const res = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, {
@@ -139,7 +148,7 @@ function route(key) {
 // Postgres can't hold a NUL character inside JSON text, so an escaped one is dropped.
 const clean = (value) => String(value).replace(/(^|[^\\])((?:\\\\)*)\\u0000/g, "$1$2");
 
-// Read routed keys from Supabase. Anything missing there but still in Redis (an account
+// Read routed keys from Postgres. Anything missing there but still in Redis (an account
 // that was created during the switch-over) is copied across on the spot.
 async function sbRead(keys, routes) {
   const got = await sb("cram_get", routes);
@@ -153,7 +162,7 @@ async function sbRead(keys, routes) {
   return got;
 }
 
-/* ----- Classes and crews in Supabase -----
+/* ----- Classes and crews in Postgres -----
    class:{code}:{part} and crew:{code}:{part} keys go to the group tables once their own switch
    is made. A group that is still only in Redis is brought across whole the first time it is
    touched, so nothing is lost if a class is used while the switch is happening. */
@@ -174,7 +183,7 @@ const STRING_PARTS = { class: new Set(["meta", "sets", "tasks"]), crew: new Set(
 const GROUP_TTL = { class: 365 * 86400, crew: 180 * 86400 };
 const groupExpired = new Map(); // "kind:code" -> when this server last set its date
 const groupChecked = new Map(); // "kind:code" -> when this server last made sure it was across
-// Copies one group from Redis if Supabase doesn't have it yet. Returns true if it copied.
+// Copies one group from Redis if Postgres doesn't have it yet. Returns true if it copied.
 async function bringGroup(kind, code) {
   const id = `${kind}:${code}`, seen = groupChecked.get(id);
   if (seen && (seen.here || Date.now() - seen.at < 30_000)) return false;
@@ -192,7 +201,7 @@ async function bringGroup(kind, code) {
   if (groupChecked.size > 5000) groupChecked.clear();
   return found;
 }
-// Runs one group operation in Supabase, or returns undefined if this key isn't a group's (or
+// Runs one group operation in Postgres, or returns undefined if this key isn't a group's (or
 // groups haven't been switched), so the caller falls through to Redis.
 async function group(key, op, extra = {}) {
   const r = routeGroup(key);
@@ -285,14 +294,14 @@ async function legacyAccountKeys() {
 }
 const tally = (keys) => { const n = Object.fromEntries(KINDS.map((k) => [k, 0])); for (const key of keys) n[route(key).k]++; return n; };
 
-const SCHEMA = 2; // what supabase/schema.sql reports once the current copy has been run
+const SCHEMA = 2; // what db/schema.sql reports once the current copy has been run
 async function legacyGroups() {
   const out = { class: new Set(), crew: new Set() };
   for (const key of [...(await legacy.keys("class:*")), ...(await legacy.keys("crew:*"))]) { const r = routeGroup(key); if (r) out[r.kind].add(r.code); }
   return out;
 }
 export async function storeStatus() {
-  const out = { configured: supabaseReady, mode: await storeMode(), groups: await groupMode(), reachable: false, schemaOk: false, error: "", supabase: null, redis: null, lastPing: Number(await legacy.get("store:ping")) || 0 };
+  const out = { provider, configured: supabaseReady, mode: await storeMode(), groups: await groupMode(), reachable: false, schemaOk: false, error: "", supabase: null, redis: null, lastPing: Number(await legacy.get("store:ping")) || 0 };
   const groups = await legacyGroups();
   out.redis = { ...tally(await legacyAccountKeys()), classes: groups.class.size, crews: groups.crew.size };
   if (!supabaseReady) return out;
@@ -300,18 +309,23 @@ export async function storeStatus() {
     const c = await sb("cram_ping");
     out.reachable = c?.ok === true;
     out.schemaOk = Number(c?.schema) >= SCHEMA;
+    out.schemaMissing = false;
     out.supabase = { profile: c.accounts, data: c.data, plan: c.plans, streak: c.streaks, emailacct: c.email_logins, acctmail: c.email_index, classes: c.classes ?? 0, crews: c.crews ?? 0 };
-  } catch (err) { out.error = String(err.message).slice(0, 300); }
+  } catch (err) {
+    out.error = String(err.message).slice(0, 300);
+    // On AWS the tables are made from the developer page; this tells it they aren't there yet.
+    out.schemaMissing = provider === "AWS" && /cram_ping.*does not exist|function cram_ping/i.test(out.error);
+  }
   return out;
 }
 
-// Copies every account record from Redis into Supabase. Safe to repeat before the switch.
-// After the switch Supabase holds the newer copy, so this refuses rather than overwrite it.
-// With gentle = true it only fills in what Supabase is missing (and replaces synced data only
+// Copies every account record from Redis into Postgres. Safe to repeat before the switch.
+// After the switch Postgres holds the newer copy, so this refuses rather than overwrite it.
+// With gentle = true it only fills in what Postgres is missing (and replaces synced data only
 // with a newer save), which is safe at any time and is how stragglers are caught up.
 export async function copyAccounts({ gentle = false } = {}) {
-  if (!supabaseReady) throw new Error("Supabase isn't set up on the server yet.");
-  if (!gentle && (await storeMode()) === "supabase") throw new Error("Accounts already live in Supabase. Copying again would overwrite newer data with old.");
+  if (!supabaseReady) throw new Error(NONE);
+  if (!gentle && (await storeMode()) === "supabase") throw new Error(`Accounts already live in ${provider}. Copying again would overwrite newer data with old.`);
   const keys = await legacyAccountKeys();
   const copied = Object.fromEntries(KINDS.map((k) => [k, 0]));
   let batch = [], size = 0;
@@ -323,7 +337,7 @@ export async function copyAccounts({ gentle = false } = {}) {
       if (v == null) continue;
       const r = route(chunk[n]);
       if (r.k !== "acctmail" && r.k !== "hide") { try { JSON.parse(v); } catch { continue; } } // a damaged record is left behind, not copied
-      if (size + v.length > 1_500_000) await flush();
+      if (size + v.length > (provider === "AWS" ? 600_000 : 1_500_000)) await flush();
       batch.push({ ...r, v: clean(v), ...(gentle ? { only: "missing" } : {}) }); size += v.length; copied[r.k]++;
     }
   }
@@ -331,7 +345,7 @@ export async function copyAccounts({ gentle = false } = {}) {
   return copied;
 }
 
-// Brings across every class and crew that Supabase doesn't have yet.
+// Brings across every class and crew that Postgres doesn't have yet.
 export async function copyGroups() {
   const groups = await legacyGroups(), copied = { classes: 0, crews: 0 };
   for (const kind of ["class", "crew"]) for (const code of groups[kind]) { groupChecked.delete(`${kind}:${code}`); if (await bringGroup(kind, code)) copied[kind === "class" ? "classes" : "crews"]++; }
@@ -341,15 +355,15 @@ export async function copyGroups() {
 // The switch. Accounts and groups each move once; pressing it again finishes whatever is left.
 export async function switchToSupabase() {
   const before = await storeStatus();
-  if (!before.configured) throw new Error("Supabase isn't set up on the server yet.");
-  if (!before.reachable) throw new Error(`Supabase can't be reached: ${before.error || "no answer"}`);
-  if (!before.schemaOk) throw new Error("The tables in Supabase are from an older copy of supabase/schema.sql. Run the newest one in the SQL editor, then try again.");
+  if (!before.configured) throw new Error(NONE);
+  if (!before.reachable) throw new Error(`${provider} can't be reached: ${before.error || "no answer"}`);
+  if (!before.schemaOk) throw new Error(`The tables in ${provider} are from an older copy of db/schema.sql. ${provider === "AWS" ? "Press Create or update the tables" : "Run the newest one in the SQL editor"}, then try again.`);
   if (before.mode === "supabase" && before.groups === "supabase") return { ...before, already: true };
   let copied = {};
   if (before.mode !== "supabase") {
     copied = await copyAccounts();
     const after = await storeStatus();
-    // Supabase must hold at least everything that was copied. (Redis may count a few more:
+    // Postgres must hold at least everything that was copied. (Redis may count a few more:
     // leftovers of deleted accounts, such as a streak with no profile, are copied as plain rows.)
     const short = ["profile", "data", "emailacct", "acctmail"].filter((k) => (after.supabase?.[k] ?? -1) < copied[k]);
     if (short.length) throw new Error(`The copy didn't add up for: ${short.join(", ")}. Nothing was switched.`);
@@ -379,4 +393,14 @@ export async function pingSupabase() {
   const c = await sb("cram_ping");
   await legacy.set("store:ping", String(Date.now()));
   return { ok: c?.ok === true };
+}
+
+// AWS only: makes (or brings up to date) the tables and functions from db/schema.sql. Safe to
+// repeat: the file never drops anything. On Supabase this is done in its SQL editor instead.
+export async function setupTables() {
+  if (provider !== "AWS") throw new Error("This button is for AWS. On Supabase, run db/schema.sql in its SQL editor.");
+  const { readFile } = await import("node:fs/promises");
+  const text = await readFile(new URL("../db/schema.sql", import.meta.url), "utf8");
+  const statements = await awsRunSchema(text);
+  return { ...(await storeStatus()), statements };
 }

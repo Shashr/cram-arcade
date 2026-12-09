@@ -1,5 +1,5 @@
 // Moving accounts from Redis to Supabase, tested against a real local PostgreSQL with
-// supabase/schema.sql loaded: accounts made before the switch are copied exactly, the app keeps
+// db/schema.sql loaded: accounts made before the switch are copied exactly, the app keeps
 // working after it, deleting an account removes its rows, and the daily ping works.
 //   node tests/supabase.mjs        (skips, saying so, where there is no local PostgreSQL)
 import { startStack } from "./stack.mjs";
@@ -141,8 +141,9 @@ try {
   const dev = (await post("/api/account", { action: "signin", credential: "good-dev" })).data;
   const st = (await post("/api/admin?view=store", null, dev.session)).data;
   const sw = await post("/api/admin", { action: "store-switch" }, dev.session);
-  check("a wrong key: reported as unreachable, the switch refuses, and accounts keep working", st.configured && !st.reachable && /401|Invalid/.test(st.error) && sw.status === 409 && (await post("/api/account", null, dev.session)).status === 200 && (await post("/api/admin?view=store", null, dev.session)).data.mode === "redis", JSON.stringify([st, sw]));
+  check("a wrong key: reported as unreachable, the switch refuses, and accounts keep working", st.configured && !st.reachable && /401|403|Invalid|signature/.test(st.error) && sw.status === 409 && (await post("/api/account", null, dev.session)).status === 200 && (await post("/api/admin?view=store", null, dev.session)).data.mode === "redis", JSON.stringify([st, sw]));
 } finally { bad.stop(); }
 
-console.log(failed ? `\n${failed} of ${n} Supabase checks failed.` : `\nAll ${n} Supabase checks passed.`);
+const through = stack.supabase.kind === "aws" ? "AWS" : "Supabase";
+console.log(failed ? `\n${failed} of ${n} ${through} checks failed.` : `\nAll ${n} ${through} checks passed.`);
 process.exit(failed ? 1 : 0);

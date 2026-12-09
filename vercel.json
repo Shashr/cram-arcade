@@ -75,6 +75,9 @@
     },
     "api/tutor.js": {
       "maxDuration": 60
+    },
+    "api/admin.js": {
+      "includeFiles": "db/schema.sql"
     }
   },
   "crons": [

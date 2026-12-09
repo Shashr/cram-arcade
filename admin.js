@@ -557,21 +557,31 @@ $("ad-plan").addEventListener("submit", async (e) => {
   if (reply.status === 200) { status.textContent = `Done. That account is now on ${reply.data.plan === "premium" ? "Premium" : "Free"}.`; loadAccounts(); }
   else { status.classList.add("error"); status.textContent = reply.data.error || "Couldn't save that. Try again."; }
 });
-// Where accounts live, and the one-time move from Redis to Supabase.
+// Where accounts live, and the one-time move from Redis to Postgres (on AWS or Supabase).
 const STORE_ROWS = [["profile", "Accounts"], ["data", "Synced study data"], ["emailacct", "Email sign-ins"], ["acctmail", "Email lookups"], ["plan", "Plans set"], ["streak", "Streaks"], ["classes", "Classes"], ["crews", "Crews"]];
+const AWS_SETTINGS = "CRAM_AWS_REGION, CRAM_AWS_DB_CLUSTER_ARN, CRAM_AWS_DB_SECRET_ARN, CRAM_AWS_ACCESS_KEY_ID and CRAM_AWS_SECRET_ACCESS_KEY";
 function renderStore(st) {
-  const note = $("ad-store-note"), table = $("ad-store-table"), go = $("ad-store-switch");
+  const note = $("ad-store-note"), table = $("ad-store-table"), go = $("ad-store-switch"), setup = $("ad-store-setup");
+  const where = st.provider || "Postgres", aws = st.provider === "AWS";
   const ping = st.lastPing ? ` The daily check last ran ${new Date(st.lastPing).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "";
   table.hidden = !st.configured;
+  table.querySelector("thead th:last-child").textContent = `In ${where}`;
   const done = st.mode === "supabase" && st.groups === "supabase";
   go.hidden = !(st.configured && st.reachable && st.schemaOk && !done);
-  go.textContent = st.mode === "supabase" ? "Move classes and crews to Supabase" : "Copy everything and switch to Supabase";
-  if (!st.configured) note.textContent = "Accounts are in Redis. Supabase isn't connected: add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to the server's settings, then redeploy.";
-  else if (!st.reachable) note.textContent = `Supabase is connected but didn't answer${st.error ? `: ${st.error}` : "."} Check the two settings, and that supabase/schema.sql has been run in the SQL editor.`;
-  else if (!st.schemaOk) note.textContent = "Supabase is connected, but its tables are from an older copy of supabase/schema.sql. Run the newest one in the SQL editor (it's safe to run again), then press Check again.";
-  else if (done) note.textContent = `Accounts, classes and crews live in Supabase. Daily limits and usage counts stay in Redis. The old Redis copies are kept as a backup and are no longer updated.${ping}`;
-  else if (st.mode === "supabase") note.textContent = "Accounts live in Supabase. Classes and crews are still in Redis: the button moves them too.";
-  else note.textContent = "Supabase is connected and ready. Accounts, classes and crews are still in Redis. The button copies everything across, checks the counts, then switches. It takes a few seconds and can't be undone from here. Best done when nobody is studying.";
+  go.textContent = st.mode === "supabase" ? `Move classes and crews to ${where}` : `Copy everything and switch to ${where}`;
+  setup.hidden = !(aws && (st.schemaMissing || (st.reachable && !st.schemaOk)));
+  setup.textContent = st.schemaMissing ? "Create the tables on AWS" : "Update the tables on AWS";
+  if (!st.configured) note.textContent = `Accounts are in Redis. No accounts database is connected: for AWS add ${AWS_SETTINGS} to the server's settings (or SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY for Supabase), then redeploy.`;
+  else if (st.schemaMissing) note.textContent = "AWS is connected, and the database is empty. Press Create the tables (it takes a few seconds; if the database was asleep, up to half a minute).";
+  else if (!st.reachable) note.textContent = aws
+    ? `AWS is connected but didn't answer${st.error ? `: ${st.error}` : "."} Check the settings, that the cluster's Data API is on, and that its first database is called cram.`
+    : `Supabase is connected but didn't answer${st.error ? `: ${st.error}` : "."} Check the two settings, and that db/schema.sql has been run in the SQL editor.`;
+  else if (!st.schemaOk) note.textContent = aws
+    ? "AWS is connected, but its tables are from an older copy of db/schema.sql. Press Update the tables (it's safe), then Check again."
+    : "Supabase is connected, but its tables are from an older copy of db/schema.sql. Run the newest one in the SQL editor (it's safe to run again), then press Check again.";
+  else if (done) note.textContent = `Accounts, classes and crews live in ${where}. Daily limits and usage counts stay in Redis. The old Redis copies are kept as a backup and are no longer updated.${ping}`;
+  else if (st.mode === "supabase") note.textContent = `Accounts live in ${where}. Classes and crews are still in Redis: the button moves them too.`;
+  else note.textContent = `${where} is connected and ready. Accounts, classes and crews are still in Redis. The button copies everything across, checks the counts, then switches. It takes a few seconds and can't be undone from here. Best done when nobody is studying.`;
   table.querySelector("tbody").replaceChildren(...STORE_ROWS.map(([k, label]) => {
     const tr = el("tr", "");
     tr.append(el("th", "", label), el("td", "", fmt(st.redis?.[k])), el("td", "", st.supabase ? fmt(st.supabase[k]) : "–"));
@@ -579,6 +589,14 @@ function renderStore(st) {
     return tr;
   }));
 }
+$("ad-store-setup").addEventListener("click", async () => {
+  const status = $("ad-store-status"), setup = $("ad-store-setup");
+  setup.disabled = true; status.className = "status"; status.textContent = "Making the tables… (up to half a minute if the database was asleep)";
+  const reply = await api({ action: "store-setup" }).catch(() => ({ status: 0, data: {} }));
+  setup.disabled = false;
+  if (reply.status === 200) { renderStore(reply.data); status.textContent = `Done: ${fmt(reply.data.statements)} steps ran. The tables are ready.`; }
+  else { status.classList.add("error"); status.textContent = reply.data.error || "The tables weren't made. Nothing was changed; try again."; }
+});
 async function loadStore() {
   const reply = await api(null, "?view=store").catch(() => ({ status: 0, data: {} }));
   if (reply.status === 200) renderStore(reply.data); else $("ad-store-note").textContent = "Couldn't check the storage. Try again.";
@@ -588,14 +606,14 @@ $("ad-store-check").addEventListener("click", async () => {
   status.className = "status"; status.textContent = "";
   await loadStore();
   // Once switched, checking also sweeps up anything still only in Redis. It is safe to repeat.
-  if (!$("ad-store-table").hidden && $("ad-store-switch").hidden && /live in Supabase/.test($("ad-store-note").textContent)) {
+  if (!$("ad-store-table").hidden && $("ad-store-switch").hidden && /^Accounts, classes and crews live in/.test($("ad-store-note").textContent)) {
     const again = await api({ action: "store-catchup" }).catch(() => ({ status: 0, data: {} }));
     if (again.status === 200) { renderStore(again.data); status.textContent = "Checked. Nothing is left behind in Redis."; }
   }
 });
 $("ad-store-switch").addEventListener("click", async () => {
   const status = $("ad-store-status"), go = $("ad-store-switch");
-  if (go.dataset.armed !== "yes") { go.dataset.armed = "yes"; go.textContent = "Yes, copy and switch now"; status.className = "status"; status.textContent = "This moves accounts, classes and crews to Supabase for good. Press again to confirm."; return; }
+  if (go.dataset.armed !== "yes") { go.dataset.armed = "yes"; go.textContent = "Yes, copy and switch now"; status.className = "status"; status.textContent = "This moves accounts, classes and crews out of Redis for good. Press again to confirm."; return; }
   go.disabled = true; status.className = "status"; status.textContent = "Copying…";
   const reply = await api({ action: "store-switch" }).catch(() => ({ status: 0, data: {} }));
   go.disabled = false; go.dataset.armed = "";
@@ -606,7 +624,7 @@ $("ad-store-switch").addEventListener("click", async () => {
     // Other servers may write to Redis for a few more seconds; sweep up after them once they've noticed.
     if (!reply.data.already) setTimeout(async () => {
       const again = await api({ action: "store-catchup" }).catch(() => ({ status: 0, data: {} }));
-      if (again.status === 200) { renderStore(again.data); status.textContent = "Done. Everything is in Supabase, and nothing was left behind."; }
+      if (again.status === 200) { renderStore(again.data); status.textContent = "Done. Everything has moved, and nothing was left behind."; }
       else { status.classList.add("error"); status.textContent = "Switched, but the final check didn't run. Press Check again in a minute; nothing is lost."; }
     }, 12_000);
   }

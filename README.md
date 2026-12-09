@@ -327,12 +327,42 @@ reviewed; it is not open source and may not be copied, modified, distributed or 
 written permission. See [LICENSE](LICENSE), and the app's [Terms of Use](terms.html) and
 [Privacy Policy](privacy.html).
 
-## Accounts in Supabase (optional)
+## Accounts in PostgreSQL: AWS or Supabase (optional)
 
-Accounts, classes and crews can be kept in a Supabase (Postgres) database instead of Redis.
+Accounts, classes and crews can be kept in a PostgreSQL database instead of Redis, on AWS or on
+Supabase. The same `db/schema.sql` runs on both. If both are set up, AWS is used.
 
-1. Create a Supabase project (region: Canada Central) and run `supabase/schema.sql` in its SQL editor.
+### On AWS (Aurora Serverless v2 + RDS Data API)
+
+The server talks to the database over the Data API (plain HTTPS), so there is no driver, no open
+connection and no database port open to the internet. The database pauses itself when nobody is
+using it; the first request after a pause waits up to about half a minute while it wakes.
+
+1. In the RDS console (region **Canada (Central) ca-central-1**) create an **Aurora PostgreSQL**
+   cluster: Serverless v2, capacity 0–2 ACU (0 lets it pause), **RDS Data API on**, credentials
+   managed in Secrets Manager, and **initial database name `cram`**.
+2. In IAM, create a user for the server with only this permission (put in your cluster's and secret's ARNs):
+   ```json
+   { "Version": "2012-10-17", "Statement": [
+     { "Effect": "Allow", "Action": ["rds-data:ExecuteStatement", "rds-data:BeginTransaction", "rds-data:CommitTransaction", "rds-data:RollbackTransaction"], "Resource": "CLUSTER_ARN" },
+     { "Effect": "Allow", "Action": "secretsmanager:GetSecretValue", "Resource": "SECRET_ARN" } ] }
+   ```
+   and make it an access key.
+3. Add to the server's environment variables, then redeploy: `CRAM_AWS_REGION` (ca-central-1),
+   `CRAM_AWS_DB_CLUSTER_ARN`, `CRAM_AWS_DB_SECRET_ARN`, `CRAM_AWS_ACCESS_KEY_ID`,
+   `CRAM_AWS_SECRET_ACCESS_KEY` (and `CRAM_AWS_DB_NAME` if it isn't `cram`). Vercel keeps the
+   `AWS_*` names for itself, hence the `CRAM_` prefix. The secret key must never be put in a
+   file that is committed or sent to a browser.
+4. Open the developer page → Storage, press **Create the tables on AWS**, then the switch.
+
+### On Supabase
+
+1. Create a Supabase project (region: Canada Central) and run `db/schema.sql` in its SQL editor.
 2. Add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the server's environment variables and redeploy. The service key must never be put in a file that is committed or sent to a browser.
-3. Open the developer page → Storage and press the switch. It copies everything, checks the counts, and then accounts, classes and crews live in Supabase. Daily limits and usage counts stay in Redis.
+3. Open the developer page → Storage and press the switch.
 
-`/api/ping` is called once a day by a Vercel cron (see `vercel.json`) so a free Supabase project is not paused for inactivity.
+Either way, the switch copies everything, checks the counts, and then accounts, classes and crews
+live in Postgres. Daily limits and usage counts stay in Redis.
+
+`/api/ping` is called once a day by a Vercel cron (see `vercel.json`): it keeps a free Supabase
+project from being paused and clears classes and crews past their date.

@@ -281,16 +281,17 @@ What was wrong, what caused it, and what changed. Tested with `tests/atlas.mjs` 
 | Not verified | Open | None of this has been run against the real voice model: whether it now speaks the answer aloud, how often the rescue is needed, and whether the larger tool list is accepted, can only be seen in a live lesson. |
 | Not built | Open | Listed per chapter in docs/chapter-matrix.md (for example mapping diagrams, spacetime diagrams, solenoids, three planes at once). Speech timing is still per sentence, not per word. |
 
-## Accounts, classes and crews in Supabase
+## Accounts, classes and crews in Postgres (AWS or Supabase)
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| Tables | Done | `supabase/schema.sql`: accounts (profile, plan, streak), account_data, email_logins, email_index; group_meta, group_values, group_fields for classes and crews, with the views class_students and crew_members. Row level security on, no policies; only the server's service key can run the functions. |
-| Adapter | Done | `api/_db.js` routes account, class and crew keys to Supabase once the switch is made; everything else stays in Redis. Without SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY the app behaves exactly as before. |
+| Tables | Done | `db/schema.sql`: accounts (profile, plan, streak), account_data, email_logins, email_index; group_meta, group_values, group_fields for classes and crews, with the views class_students and crew_members. Row level security on, no policies; only the server's service key can run the functions. |
+| Adapter | Done | `api/_db.js` routes account, class and crew keys to Postgres once the switch is made; everything else stays in Redis. Without database settings the app behaves exactly as before. |
+| AWS | Done | `api/_aws.js`: Aurora Serverless v2 through the RDS Data API, signed requests with no SDK. Long answers come back in pieces (the Data API allows 64 KB a row and 1 MiB an answer), read inside one repeatable-read transaction; a paused database is waited for up to 40 s. The developer page's button makes the tables. AWS is used if both it and Supabase are set up. |
 | Switch | Done | Developer page → Storage: copies everything, checks the counts, switches, then sweeps up anything other servers wrote to Redis in the following seconds. Refuses if Supabase can't be reached or the schema is an older copy. One way. |
 | Daily ping | Done | Vercel cron calls `/api/ping` once a day, so a free project isn't paused for inactivity; it also clears classes and crews past their date. |
-| Tests | Done | `tests/supabase.mjs` runs the move against a real local PostgreSQL; `CRAM_TEST_SUPABASE=on npm test` runs the whole suite with accounts, classes and crews in Postgres. |
-| Not verified | Open | The real Supabase API has not been called yet: the stand-in runs the same SQL but not Supabase's own REST layer. The developer page's status line is the first real check. |
+| Tests | Done | `tests/supabase.mjs` runs the move against a real local PostgreSQL; `CRAM_TEST_SUPABASE=on npm test` runs the whole suite with accounts, classes and crews in Postgres, and `CRAM_TEST_PG=aws` puts the Data API stand-in (`tests/fake-aws.mjs`, which keeps AWS's limits and checks signatures) in front of it. `tests/aws.mjs` covers table setup, ~820 KB of mixed-alphabet data, and a paused database. |
+| Not verified | Open | Neither real API has been called yet: the stand-ins run the same SQL but not Supabase's REST layer or AWS's Data API. AWS's request-size limit isn't documented; a save near the 900 KB cap is the case to watch. The developer page's status line is the first real check. |
 | Classes and crews are not fully relational | Open | Their records are stored as the app writes them (values and named fields) and exposed through views. Progress and history are JSON inside a field; a later pass could give them their own columns. |
 | Still in Redis | Open | Usage counters, including each account's activity record (`an:p:*`), plus limits and ended sessions. |
-| Old copies | Open | After the switch the Redis copies are kept as a backup and no longer updated; deleting an account, class or student removes both. They should be cleared once Supabase has run cleanly for a while. |
+| Old copies | Open | After the switch the Redis copies are kept as a backup and no longer updated; deleting an account, class or student removes both. They should be cleared once Postgres has run cleanly for a while. |
