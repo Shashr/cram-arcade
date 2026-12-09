@@ -1100,7 +1100,7 @@ await step("the tutor's board: exact graphs from formulas, colour pictures, and 
   // Courses
   // One bar per course, all closed to begin with; opening one shows that course and no other.
   const bars = await p.$$eval("#courses-bars .course-bar", (n) => n.map((x) => [x.dataset.course, x.getAttribute("aria-expanded"), x.textContent]));
-  check(bars.length === 3 && bars.every((b) => b[1] === "false") && /Advanced Functions.*MHF4U.*8 chapters/.test(bars[0][2]) && /Calculus and Vectors.*MCV4U.*8 chapters/.test(bars[1][2]) && /Physics.*SPH4U.*12 chapters/.test(bars[2][2]) && (await p.isHidden("#courses-panel")), `course bars: ${JSON.stringify(bars)}`);
+  check(bars.length === 4 && bars.every((b) => b[1] === "false") && /Advanced Functions.*MHF4U.*8 chapters/.test(bars[0][2]) && /Calculus and Vectors.*MCV4U.*8 chapters/.test(bars[1][2]) && /Physics.*SPH4U.*12 chapters/.test(bars[2][2]) && /Economics.*IB Econ.*11 chapters/.test(bars[3][2]) && (await p.isHidden("#courses-panel")), `course bars: ${JSON.stringify(bars)}`);
   await p.click('.course-bar[data-course="mhf4u"]');
   const chapters = await p.$$eval("#courses-chapters .course-ch", (n) => n.map((x) => x.textContent));
   check(chapters.length === 8 && chapters[2].includes("Rational Functions"), `chapters: ${chapters}`);
@@ -1130,9 +1130,9 @@ await step("the tutor's board: exact graphs from formulas, colour pictures, and 
   check((await p.getAttribute('#courses-chapters .course-ch >> nth=2', "aria-selected")) === "true", "going back to Advanced Functions should find chapter 3 still open");
   await p.click('.course-bar[data-course="mhf4u"]');
   check((await p.isHidden("#courses-panel")) && (await p.$$eval('.course-bar[aria-expanded="true"]', (n) => n.length)) === 0, "clicking the open course again should close it");
-  // every outline is complete and well formed, and every diagram it points to exists
-  const shape = await p.evaluate(() => COURSES.map((c) => ({ id: c.id, chapters: c.chapters.length, sections: c.chapters.reduce((t, ch) => t + ch.sections.length, 0), ok: c.chapters.every((ch, i) => ch.n === i + 1 && ch.sections.every((s, k) => s[0] === `${ch.n}.${k + 1}` && s[1].length > 3 && s[2].length > 30 && s[3].length > 15 && (!s[4] || window.diagrams.kinds().includes(s[4])))) })));
-  check(JSON.stringify(shape) === JSON.stringify([{ id: "mhf4u", chapters: 8, sections: 42, ok: true }, { id: "mcv4u", chapters: 8, sections: 43, ok: true }, { id: "sph4u", chapters: 12, sections: 72, ok: true }]), `course outlines: ${JSON.stringify(shape)}`);
+  // every outline is complete and well formed, and every diagram it points to exists (IB sections keep the IB guide's numbers, in its order)
+  const shape = await p.evaluate(() => COURSES.map((c) => ({ id: c.id, chapters: c.chapters.length, sections: c.chapters.reduce((t, ch) => t + ch.sections.length, 0), ok: (c.system !== "IB" || c.chapters.flatMap((ch) => ch.sections.map((s) => s[0].split(".").map(Number))).every((n, i, all) => !i || n[0] > all[i - 1][0] || (n[0] === all[i - 1][0] && n[1] === all[i - 1][1] + 1))) && c.chapters.every((ch, i) => ch.n === i + 1 && ch.sections.every((s, k) => (c.system === "IB" ? /^\d\.\d+$/.test(s[0]) : s[0] === `${ch.n}.${k + 1}`) && s[1].length > 3 && s[2].length > 30 && s[3].length > 15 && (!s[4] || window.diagrams.kinds().includes(s[4])))) })));
+  check(JSON.stringify(shape) === JSON.stringify([{ id: "mhf4u", chapters: 8, sections: 42, ok: true }, { id: "mcv4u", chapters: 8, sections: 43, ok: true }, { id: "sph4u", chapters: 12, sections: 72, ok: true }, { id: "ibecon", chapters: 11, sections: 31, ok: true }]), `course outlines: ${JSON.stringify(shape)}`);
 });
 
 await step("the tutor's checked diagrams: a wrong one is never drawn, a right one is drawn unstretched with its numbers handed back", async () => {

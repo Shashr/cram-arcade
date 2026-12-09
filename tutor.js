@@ -1415,7 +1415,7 @@ $("tutor-gotit").addEventListener("click", () => {
   endStudentMsg();
   addMsg("student", "Got it.", "tapped");
   voice.stop();
-  live.sendText(`[app: The student pressed "Got it": they feel they're following. Don't re-explain. Confirm it with one question that makes them use the idea (apply it to a new case, or predict and justify), a step harder than before. If they answer well, move on faster.] Got it.`);
+  live.sendText(`[app: The student pressed "Got it".] Got it.`); // short, like "I'm lost": what to do is in the instructions, and a long note here only makes the reply slower
   state.awaiting = true;
   showThinking();
 });
@@ -1810,7 +1810,9 @@ const RIPPLE_SETUPS = {
   double_gap: { label: "Two gaps", say: "a barrier with two narrow gaps, so the two spreading waves overlap and interfere" },
   edge: { label: "An edge", say: "a barrier with one edge: the wave bends round into the shadow behind it" },
 };
-const RIPPLE = { NX: 260, NY: 150, BX: 102, SX: 40, C2: 0.25, SPONGE: 30, STEPS: 3, VX0: 46, VX1: 244 }; // c = 0.5 cells a step; columns VX0–VX1 are shown
+// c = 0.5 cells a step. Only columns VX0–VX1 and rows VY0–VY1 are shown: the soaking edges sit off-screen, and they are
+// wide and gentle (a sharp one reflects waves back and the rings break up into a checkerboard).
+const RIPPLE = { NX: 300, NY: 210, BX: 102, SX: 40, C2: 0.25, SPONGE: 60, SPONGE_Y: 45, SOAK: 0.01, STEPS: 3, VX0: 46, VX1: 244, VY0: 30, VY1: 180 };
 function rippleRead(cfg) {
   const g = cfg.gapWl, s = cfg.setup;
   if (s === "open") return "Open water: nothing in the way, so every part of the wave keeps going straight.";
@@ -1822,7 +1824,7 @@ function rippleRead(cfg) {
 }
 function showRipple(args) {
   const paper = document.querySelector(".tutor-paper");
-  const { NX, NY, BX, SX, C2, SPONGE, STEPS, VX0, VX1 } = RIPPLE;
+  const { NX, NY, BX, SX, C2, SPONGE, SPONGE_Y, SOAK, STEPS, VX0, VX1, VY0, VY1 } = RIPPLE;
   const want = {
     setup: RIPPLE_SETUPS[args.setup] ? String(args.setup) : null,
     lambda: args.wavelength === "short" ? 12 : args.wavelength === "long" ? 22 : null,
@@ -1846,8 +1848,8 @@ function showRipple(args) {
       let k = 0;
       if (x < SX - 4) k = Math.max(k, (SX - 4 - x) / (SX - 4));
       if (x > NX - SPONGE) k = Math.max(k, (x - (NX - SPONGE)) / SPONGE);
-      if (!open && x > BX + 2) { if (y < SPONGE) k = Math.max(k, (SPONGE - y) / SPONGE); if (y > NY - 1 - SPONGE) k = Math.max(k, (y - (NY - 1 - SPONGE)) / SPONGE); }
-      damp[y * NX + x] = 1 - 0.12 * k * k;
+      if (!open && x > BX + 2) { if (y < SPONGE_Y) k = Math.max(k, (SPONGE_Y - y) / SPONGE_Y); if (y > NY - 1 - SPONGE_Y) k = Math.max(k, (y - (NY - 1 - SPONGE_Y)) / SPONGE_Y); }
+      damp[y * NX + x] = 1 - SOAK * k * k;
     }
     wall.fill(0); gaps = [];
     const lam = cfg.lambda, mid = NY / 2;
@@ -1860,7 +1862,8 @@ function showRipple(args) {
     }
     if (cfg.setup === "edge") gaps = [[Math.round(mid), Math.round(mid)]]; // the wavelets come from the edge itself
   };
-  const restart = () => { u0.fill(0); u1.fill(0); u2.fill(0); cur = u1; prev = u0; next = u2; t = 0; build(); };
+  const restart = () => { u0.fill(0); u1.fill(0); u2.fill(0); cur = u1; prev = u0; next = u2; t = 0; peak[0] = peak[1] = 1; build(); };
+  const MUR = (Math.sqrt(C2) - 1) / (Math.sqrt(C2) + 1);
   const step = () => {
     const w = (2 * Math.PI * Math.sqrt(C2)) / cfg.lambda, ramp = Math.min(1, t / 60);
     for (let y = 1; y < NY - 1; y++) {
@@ -1871,8 +1874,15 @@ function showRipple(args) {
         next[i] = (2 * cur[i] - prev[i] + C2 * (cur[i - 1] + cur[i + 1] + cur[i - NX] + cur[i + NX] - 4 * cur[i])) * damp[i];
       }
     }
-    // Top and bottom are mirror walls in front of the barrier, so the straight waves stay straight.
-    for (let x = 0; x < NX; x++) { if (x <= BX + 2 || cfg.setup === "open") { next[x] = next[NX + x]; next[(NY - 1) * NX + x] = next[(NY - 2) * NX + x]; } }
+    // The barrier's front face lets waves in rather than throwing them back. A real barrier reflects, but the echo
+    // bounces round the tank and hides the pattern; diagrams show only the waves coming in, so the face does too.
+    for (let y = 1; y < NY - 1; y++) { const i = y * NX + BX; if (wall[i]) next[i] = cur[i - 1] + MUR * (next[i - 1] - cur[i]); }
+    // The outer edges let waves leave (a one-way boundary), so the little that gets through the soaking strip doesn't bounce back.
+    for (let y = 1; y < NY - 1; y++) { const r = y * NX; next[r + NX - 1] = cur[r + NX - 2] + MUR * (next[r + NX - 2] - cur[r + NX - 1]); next[r] = cur[r + 1] + MUR * (next[r + 1] - cur[r]); }
+    for (let x = 0; x < NX; x++) {
+      if (x <= BX + 2 || cfg.setup === "open") { next[x] = next[NX + x]; next[(NY - 1) * NX + x] = next[(NY - 2) * NX + x]; continue; } // mirrors in front of the barrier keep the straight waves straight
+      const b = (NY - 1) * NX + x; next[x] = cur[NX + x] + MUR * (next[NX + x] - cur[x]); next[b] = cur[b - NX] + MUR * (next[b - NX] - cur[b]);
+    }
     // A "soft" source: it adds the wave in rather than pinning the water, so waves reflected off the barrier pass
     // straight back through it into the soaking edge instead of bouncing round the tank. Its height grows with the
     // wavelength, so dividing by it keeps the waves about the same size.
@@ -1881,23 +1891,30 @@ function showRipple(args) {
     const old = prev; prev = cur; cur = next; next = old; t++;
   };
   // Draw: light water is a crest, dark is a trough, with a little light from the left so it reads as a surface.
-  const canvas = el("canvas", "ripple-canvas"); canvas.width = (VX1 - VX0) * 3; canvas.height = NY * 3; // the source and the soaking edge on the right are cropped off
+  const VW = VX1 - VX0, VH = VY1 - VY0;
+  const canvas = el("canvas", "ripple-canvas"); canvas.width = VW * 3; canvas.height = VH * 3; // the source and the soaking edges are cropped off
   canvas.setAttribute("role", "img");
-  const ctx = canvas.getContext("2d"), small = document.createElement("canvas"); small.width = NX; small.height = NY;
-  const sctx = small.getContext("2d"), img = sctx.createImageData(NX, NY);
+  const ctx = canvas.getContext("2d"), small = document.createElement("canvas"); small.width = VW; small.height = VH;
+  const sctx = small.getContext("2d"), img = sctx.createImageData(VW, VH);
+  // Only a little of the wave gets through a narrow gap, so the far side gets its own brightness: the rings
+  // behind the barrier stay as easy to see as the waves in front of it. It adjusts slowly, so nothing flickers.
+  const peak = [1, 1];
   const paint = () => {
-    const d = img.data;
-    for (let i = 0; i < N; i++) {
-      const o = i * 4;
+    const d = img.data, seen = [0, 0];
+    for (let y = VY0; y < VY1; y++) for (let x = VX0; x < VX1; x++) {
+      const i = y * NX + x, o = ((y - VY0) * VW + (x - VX0)) * 4;
       if (wall[i]) { d[o] = 52; d[o + 1] = 50; d[o + 2] = 68; d[o + 3] = 255; continue; }
-      const x = i % NX, slope = x > 0 && x < NX - 1 ? cur[i + 1] - cur[i - 1] : 0;
-      const v = Math.tanh(2.6 * cur[i] - 1.6 * slope); // -1 trough … 1 crest
+      const side = x > BX + 2 && cfg.setup !== "open" ? 1 : 0, a = Math.abs(cur[i]);
+      if (a > seen[side]) seen[side] = a;
+      const g = 1 / Math.max(0.05, peak[side]), slope = (cur[i + 1] - cur[i - 1]) * g;
+      const v = Math.tanh(1.5 * cur[i] * g - 1.6 * slope); // -1 trough … 1 crest
       const k = (v + 1) / 2;
       d[o] = 14 + k * k * 190; d[o + 1] = 60 + k * 150; d[o + 2] = 112 + k * 128; d[o + 3] = 255;
     }
+    for (const s of [0, 1]) peak[s] += (Math.max(seen[s], 0.05) - peak[s]) * 0.08;
     sctx.putImageData(img, 0, 0);
     ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(small, VX0, 0, VX1 - VX0, NY, 0, 0, canvas.width, canvas.height);
+    ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
     if (cfg.wavelets && cfg.setup !== "open") {
       // Huygens' wavelets: rings from points across each gap, in step with the crests that reach the barrier.
       const sc = 3, ox = (BX + 3 - VX0) * sc, c = Math.sqrt(C2), lam = cfg.lambda, travelled = SX + c * t - lam / 4 - (BX + 3);
@@ -1905,8 +1922,8 @@ function showRipple(args) {
       for (const [a, b] of gaps) {
         const pts = cfg.setup === "edge" ? [a] : b - a <= lam ? [(a + b) / 2] : Array.from({ length: 4 }, (_, j) => a + ((j + 0.5) * (b - a)) / 4);
         for (const py of pts) {
-          for (let r = travelled % lam; r < travelled && r < NX; r += lam) if (r > 1) { ctx.beginPath(); ctx.arc(ox, py * sc, r * sc, -Math.PI / 2, Math.PI / 2); ctx.stroke(); }
-          ctx.beginPath(); ctx.arc(ox, py * sc, 4.5, 0, 2 * Math.PI); ctx.fill();
+          for (let r = travelled % lam; r < travelled && r < NX; r += lam) if (r > 1) { ctx.beginPath(); ctx.arc(ox, (py - VY0) * sc, r * sc, -Math.PI / 2, Math.PI / 2); ctx.stroke(); }
+          ctx.beginPath(); ctx.arc(ox, (py - VY0) * sc, 4.5, 0, 2 * Math.PI); ctx.fill();
         }
       }
       ctx.restore();
@@ -2324,8 +2341,11 @@ function wire(t) {
     endStudentMsg(); // the tutor has started acting, so the student's request is complete: note it before counting what the tutor does
     const responses = e.detail.map((fc) => {
       let response;
-      (state.turn || (state.turn = blankTurn())).tools.push(fc.name);
+      const turn = state.turn || (state.turn = blankTurn());
       try { response = runTool(fc.name, fc.args); } catch (err) { console.error("[tool]", fc.name, err); response = { ok: false, error: String(err?.message || err), note: "That tool failed inside the app. Nothing was changed on the board. Carry on in words or try once more." }; }
+      // Only what really reached the board counts as a kept promise: a diagram sent back for failing its checks
+      // isn't there, so "there it is" afterwards is still a broken promise and gets caught.
+      if (response?.ok !== false && response?.drawn !== false && response?.shown !== false && response?.written !== false) turn.tools.push(fc.name);
       if (fc.name === "write" && fc.args?.text) remember(`\n[board] ${fc.args.text}\n`);
       if (fc.name === "write_math" && fc.args?.latex) remember(`\n[board] \\(${fc.args.latex}\\)\n`);
       if (fc.name === "walk_through_question" && response.id) addChip(`Question ${response.number} is on the board`, response.id);
@@ -3290,7 +3310,7 @@ $("tutor-settings-form").addEventListener("submit", (e) => {
 // "Learn it with the AI teacher" on a study set, the study plan, and Review mistakes open Learn
 // with the request ready to send. Nothing starts (or uses tutor time) until the student presses Start.
 // The course section the student chose from Learn by chapter. It stays in force until they pick another or clear it.
-const courseLine = (c) => `Ontario ${c.grade} ${c.name} (${c.code})${c.unit ? `, unit: ${c.unit}` : ""}, chapter ${c.chapter}: ${c.chapterTitle}${c.section ? `, section ${c.section}: ${c.sectionTitle}` : ""}.${c.visuals?.length ? ` Checked diagrams for this chapter: ${c.visuals.join(", ")}.` : ""}`;
+const courseLine = (c) => `${c.system === "IB" ? "IB Diploma" : `Ontario ${c.grade}`} ${c.name} (${c.code})${c.unit ? `, unit: ${c.unit}` : ""}, chapter ${c.chapter}: ${c.chapterTitle}${c.section ? `, section ${c.section}: ${c.sectionTitle}` : ""}.${c.visuals?.length ? ` Checked diagrams for this chapter: ${c.visuals.join(", ")}.` : ""}`;
 function setCourse(c) {
   state.course = c && c.code ? { code: String(c.code), name: String(c.name || ""), grade: String(c.grade || ""), subject: String(c.subject || ""), unit: String(c.unit || ""), chapter: Number(c.chapter) || 0, chapterTitle: String(c.chapterTitle || ""), section: String(c.section || ""), sectionTitle: String(c.sectionTitle || ""), visuals: (Array.isArray(c.visuals) ? c.visuals : []).map(String).slice(0, 12) } : null;
   const chip = $("tutor-course");

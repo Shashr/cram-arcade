@@ -244,6 +244,65 @@ const COURSES = [
       ] },
     ],
   },
+  {
+    id: "ibecon", code: "IB Econ", name: "Economics", grade: "IB Diploma", subject: "Economics", system: "IB",
+    note: "IB Diploma Economics, SL and HL. Sections use the IB guide's numbering; topics marked HL are for Higher Level only.",
+    chapters: [
+      { n: 1, title: "Introduction to Economics", unit: "Unit 1: Introduction to economics", sections: [
+        ["1.1", "What is economics?", "Explain scarcity, choice and opportunity cost; the factors of production; and show them on a production possibilities curve (efficiency, growth, opportunity cost).", "Calling money a factor of production, or thinking a point inside the PPC is unattainable.", "ppc"],
+        ["1.2", "How do economists approach the world?", "Use ceteris paribus, positive and normative statements, models and the circular flow of income with leakages and injections; know the nine key concepts (scarcity, choice, efficiency, equity, economic well-being, sustainability, change, interdependence, intervention).", "Mixing up a positive statement (testable) with a normative one (a value judgement)."],
+      ] },
+      { n: 2, title: "Demand, Supply and Equilibrium", unit: "Unit 2: Microeconomics", sections: [
+        ["2.1", "Demand", "Explain the law of demand (income and substitution effects, diminishing marginal utility), movements along versus shifts of demand, and the non-price determinants; HL: use Qd = a − bP and plot it.", "Saying a price change shifts the demand curve instead of moving along it.", "market"],
+        ["2.2", "Supply", "Explain the law of supply, movements versus shifts, and the non-price determinants (costs, technology, taxes, subsidies, expectations, number of firms); HL: use Qs = c + dP.", "Thinking more demand shifts the supply curve.", "market"],
+        ["2.3", "Competitive market equilibrium", "Find equilibrium where Qd = Qs, show what happens after shifts, explain the price mechanism's signalling, incentive and rationing functions, and consumer and producer surplus; HL: solve for equilibrium from the equations.", "Moving both curves at once when only one determinant changed.", "market"],
+        ["2.4", "Critique of the maximising behaviour of consumers and producers", "Explain rational consumer choice and its limits (biases, bounded rationality, bounded self-control, bounded selfishness, imperfect information), nudges and choice architecture, and the other goals firms pursue besides profit.", "Treating behavioural economics as 'people are stupid' rather than as predictable patterns."],
+      ] },
+      { n: 3, title: "Elasticity", unit: "Unit 2: Microeconomics", sections: [
+        ["2.5", "Elasticity of demand", "Calculate and interpret PED (and its link to total revenue), YED (normal, inferior, necessity, luxury) and their determinants; know why PED changes along a straight demand line; HL: why primary products tend to have low PED and YED.", "Reading the slope of the demand curve as its elasticity.", "market"],
+        ["2.6", "Elasticity of supply", "Calculate and interpret PES and its determinants (time, spare capacity, stocks, mobility of factors); HL: why primary commodities have lower PES than manufactured goods.", "Forgetting that supply is more elastic in the long run."],
+      ] },
+      { n: 4, title: "Government Intervention", unit: "Unit 2: Microeconomics", sections: [
+        ["2.7", "Role of government in microeconomics", "Show and evaluate price ceilings, price floors (including minimum wages), indirect taxes (specific and ad valorem), subsidies and direct provision: effects on consumers, producers, government and welfare; HL: calculate tax incidence, revenue, subsidy cost and welfare loss.", "Putting a maximum price above the equilibrium and saying it causes a shortage.", "market"],
+      ] },
+      { n: 5, title: "Market Failure", unit: "Unit 2: Microeconomics", sections: [
+        ["2.8", "Externalities and common pool resources", "Show negative and positive externalities of production and consumption with MSC, MPC, MSB and MPB and the welfare loss; evaluate carbon taxes, tradable permits, regulation, education and subsidies; explain the tragedy of the commons and sustainability.", "Shading the wrong triangle for the welfare loss, or labelling only S and D.", "market"],
+        ["2.9", "Public goods", "Explain rivalry and excludability, the free-rider problem, and why governments provide public goods or contract them out.", "Calling anything the government provides a public good."],
+        ["2.10", "Asymmetric information (HL)", "Explain adverse selection and moral hazard, with responses such as screening, signalling, regulation and licensing.", "Mixing up adverse selection (before the deal) with moral hazard (after it)."],
+        ["2.11", "Market power (HL)", "Compare perfect competition, monopoly, oligopoly and monopolistic competition; explain why monopolies cause allocative inefficiency, and evaluate legislation, regulation, nationalisation and fines; use game theory for oligopoly.", "Assuming a monopolist charges the highest price it can rather than producing where MR = MC."],
+        ["2.12", "The market's inability to achieve equity (HL)", "Explain why free markets may not give a fair distribution of income and how that links to the macro topics on inequality.", "Treating equity and equality as the same thing."],
+      ] },
+      { n: 6, title: "Measuring the Economy and AD/AS", unit: "Unit 3: Macroeconomics", sections: [
+        ["3.1", "Measuring economic activity and illustrating its variations", "Measure GDP, GNI and their real and per capita forms by the output, income and expenditure methods; use the business cycle; know the limits of GDP as a measure of well-being and alternatives (OECD Better Life Index, Happy Planet Index); HL: calculate nominal and real GDP and use a price deflator.", "Comparing nominal GDP across years without adjusting for inflation."],
+        ["3.2", "Variations in economic activity: aggregate demand and aggregate supply", "Explain the components of AD (C + I + G + X − M) and their determinants, SRAS and LRAS, and macroeconomic equilibrium in the neoclassical and Keynesian models, with recessionary and inflationary gaps; HL: the Keynesian multiplier.", "Drawing a shift in AD as a movement along it, or mixing up the axis labels with a market diagram.", "ad_as"],
+      ] },
+      { n: 7, title: "Macroeconomic Objectives", unit: "Unit 3: Macroeconomics", sections: [
+        ["3.3", "Macroeconomic objectives", "Explain and measure unemployment (types and costs), inflation and deflation (CPI, causes and costs), economic growth and its costs, and the conflicts between objectives (Phillips curve); HL: calculate the unemployment rate and a weighted price index.", "Thinking deflation always means good news for consumers."],
+        ["3.4", "Economics of inequality and poverty", "Measure inequality with the Lorenz curve and Gini coefficient and poverty with absolute and relative measures; explain the causes and the role of taxes (progressive, regressive, proportional), transfer payments and spending; HL: calculate average and marginal tax rates.", "Reading a Lorenz curve that bows further out as more equal.", "lorenz"],
+      ] },
+      { n: 8, title: "Macroeconomic Policies", unit: "Unit 3: Macroeconomics", sections: [
+        ["3.5", "Demand management: monetary policy", "Explain the goals and tools of central banks (interest rates, open market operations, reserve requirements, quantitative easing) and how they shift AD; evaluate monetary policy's strengths and limits; HL: the money market and the real interest rate.", "Saying lower interest rates shift AS rather than AD.", "ad_as"],
+        ["3.6", "Demand management: fiscal policy", "Explain government revenue and spending, expansionary and contractionary fiscal policy, automatic stabilisers, and evaluate fiscal policy (time lags, crowding out, debt); HL: the multiplier.", "Mixing up a budget deficit with the national debt.", "ad_as"],
+        ["3.7", "Supply-side policies", "Explain market-based and interventionist supply-side policies, how they shift LRAS (and AD), and evaluate them, including their effects on equity.", "Showing only AD shifting for a supply-side policy.", "ad_as"],
+      ] },
+      { n: 9, title: "International Trade", unit: "Unit 4: The global economy", sections: [
+        ["4.1", "Benefits of international trade", "Explain the gains from trade, specialisation and absolute and comparative advantage (HL: calculate it from opportunity costs and show it on PPCs), and the role of the WTO.", "Thinking a country with an absolute advantage in everything gains nothing from trade.", "ppc"],
+        ["4.2", "Types of trade protection", "Show and evaluate tariffs, quotas, subsidies to domestic producers and administrative barriers, with their effects on consumers, producers, government and welfare; HL: calculate the effects.", "Forgetting that a tariff raises the domestic price for consumers too.", "market"],
+        ["4.3", "Arguments for and against trade control", "Weigh the arguments for protection (infant industries, jobs, national security, anti-dumping, the balance of payments) against its costs (retaliation, inefficiency, higher prices).", "Accepting 'it saves jobs' without asking whose jobs and at what cost."],
+        ["4.4", "Economic integration", "Explain preferential trade agreements, trading blocs (free trade areas, customs unions, common markets), monetary union, trade creation and trade diversion.", "Mixing up a free trade area with a customs union (the common external tariff)."],
+      ] },
+      { n: 10, title: "Exchange Rates and the Balance of Payments", unit: "Unit 4: The global economy", sections: [
+        ["4.5", "Exchange rates", "Show how a floating exchange rate is set by demand and supply of a currency, what shifts them, fixed and managed systems, and the effects of appreciation and depreciation; HL: calculate exchange rates and prices in other currencies.", "Saying a stronger currency helps exporters.", "market"],
+        ["4.6", "Balance of payments", "Explain the current, capital and financial accounts and how they balance; the causes and consequences of persistent current account deficits and surpluses; HL: the Marshall-Lerner condition and the J-curve.", "Thinking a current account deficit must mean the country is poor."],
+      ] },
+      { n: 11, title: "Development", unit: "Unit 4: The global economy", sections: [
+        ["4.7", "Sustainable development", "Explain sustainable development and the UN Sustainable Development Goals, and the links between poverty and environmental damage.", "Treating sustainability as only an environmental idea."],
+        ["4.8", "Measuring development", "Use single indicators (GDP per capita at PPP, health, education) and composite indicators (HDI, IHDI, GII, MPI), and explain why growth and development differ.", "Assuming higher GDP per capita always means higher development."],
+        ["4.9", "Barriers to economic growth and development", "Explain poverty traps, inequality, weak institutions, corruption, debt, geography, lack of infrastructure and reliance on primary commodities as barriers.", "Blaming a single cause when barriers reinforce each other."],
+        ["4.10", "Growth and development strategies", "Evaluate trade-led strategies, diversification, foreign direct investment, aid, microfinance, fair trade, targeted programmes and good governance.", "Judging a strategy without asking who gains and over what time."],
+      ] },
+    ],
+  },
 ];
 
 /* ----- What the app can draw exactly, chapter by chapter -----
@@ -285,6 +344,19 @@ const CHAPTER_VISUALS = {
     11: [["function_graph", "how the Lorentz factor γ grows with speed as a fraction of c", { functions: [{ expression: "1/sqrt(1 - x^2)", label: "γ = 1/√(1 − v²/c²)" }], x_min: 0, x_max: 0.99, y_min: 0, y_max: 8 }]],
     12: [["energy_levels", "an atom's allowed energy levels and the photon for each jump", { transitions: [{ from: 3, to: 2 }, { from: 2, to: 1 }] }], ["function_graph", "the photoelectric effect: maximum kinetic energy (eV) against frequency (×10¹⁵ Hz)", { functions: [{ expression: "4.136x - 2.3", label: "Eₖ = hf − W" }], x_min: 0, x_max: 2, y_min: -3, y_max: 6 }]],
   },
+  ibecon: {
+    1: [["ppc", "a production possibilities curve with efficient, inefficient and unattainable points and the opportunity cost of a move along it", { x_good: "Capital goods", y_good: "Consumer goods", x_max: 100, y_max: 80, points: [{ label: "A", x: 40, y: 73.3 }, { label: "B", x: 80, y: 48 }, { label: "C", x: 30, y: 30 }] }], ["ppc", "economic growth as an outward shift of the PPC", { x_good: "Capital goods", y_good: "Consumer goods", x_max: 100, y_max: 80, new_x_max: 120, new_y_max: 96 }]],
+    2: [["market", "demand and supply from IB's Qd = a − bP and Qs = c + dP, with the equilibrium worked out", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 } }], ["market", "a shift in demand or supply and the new equilibrium", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, new_demand: { a: 120, b: 10 } }], ["market", "consumer and producer surplus shaded", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, show_surplus: true }]],
+    3: [["market", "a demand line with two prices, to compare total revenue and PED at different points", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, new_supply: { c: -40, d: 10 } }]],
+    4: [["market", "an indirect tax: consumer and producer burden, government revenue and welfare loss", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, tax: 2 }], ["market", "a subsidy and what it costs the government", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, subsidy: 2 }], ["market", "a maximum price and the shortage it causes", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, price_ceiling: 4 }], ["market", "a minimum price and the surplus it causes", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, price_floor: 8 }]],
+    5: [["market", "a negative production externality: MSC above MPC, overproduction and the welfare loss", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, externality: { type: "negative_production", per_unit: 2 } }], ["market", "a positive consumption externality: MSB above MPB and underconsumption", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, externality: { type: "positive_consumption", per_unit: 2 } }]],
+    6: [["ad_as", "the neoclassical AD/AS model with LRAS at full employment, and a shift", { model: "neoclassical", start: "full_employment", shifts: [{ curve: "AD", direction: "right" }] }], ["ad_as", "the Keynesian AS curve and what an AD shift does in each part of it", { model: "keynesian", start: "recession", shifts: [{ curve: "AD", direction: "right" }] }]],
+    7: [["lorenz", "a Lorenz curve from income shares, with the Gini coefficient worked out", { shares: [5, 10, 15, 25, 45] }], ["lorenz", "income before and after taxes and transfers, to show redistribution", { shares: [5, 10, 15, 25, 45], label: "Before tax", compare: { shares: [8, 13, 17, 24, 38], label: "After tax" } }]],
+    8: [["ad_as", "expansionary demand-side policy closing a recessionary gap", { model: "neoclassical", start: "recessionary_gap", shifts: [{ curve: "AD", direction: "right" }] }], ["ad_as", "supply-side policy shifting LRAS right", { model: "neoclassical", start: "full_employment", shifts: [{ curve: "LRAS", direction: "right" }, { curve: "SRAS", direction: "right" }] }]],
+    9: [["ppc", "comparative advantage: one country's straight-line PPC", { x_good: "Wheat", y_good: "Cloth", x_max: 100, y_max: 50, shape: "straight", points: [{ label: "A", x: 60, y: 20 }] }], ["market", "a tariff on imports as a per-unit tax on supply", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, tax: 2, quantity_label: "Quantity of imports" }]],
+    10: [["market", "the market for a currency: demand and supply set the exchange rate, and a shift appreciates or depreciates it", { demand: { a: 100, b: 20 }, supply: { c: 10, d: 25 }, new_demand: { a: 127, b: 20 }, price_label: "Price of €1 in $", quantity_label: "Quantity of € (billions)" }]],
+    11: [["lorenz", "inequality as a barrier to development: two countries' Lorenz curves and Gini coefficients", { shares: [3, 7, 12, 20, 58], label: "Country A", compare: { shares: [8, 13, 17, 23, 39], label: "Country B" } }]],
+  },
 };
 window.CHAPTER_VISUALS = CHAPTER_VISUALS;
 const visualsFor = (course, ch) => (CHAPTER_VISUALS[course.id]?.[ch.n] || []);
@@ -294,19 +366,22 @@ const COURSE_KEY = "cram-course"; // the open chapter, remembered per course
 let courseOpen = ""; // which course's bar is open; every course is closed when the page loads
 function openChapter(course) { try { return Number(JSON.parse(safeGet(COURSE_KEY) || "{}")[course.id]) || 0; } catch { return 0; } }
 function setChapter(course, n) { let all = {}; try { all = JSON.parse(safeGet(COURSE_KEY) || "{}") || {}; } catch { all = {}; } if (typeof all !== "object") all = {}; all[course.id] = n; safeSet(COURSE_KEY, JSON.stringify(all)); }
+const where = (course) => (course.system === "IB" ? "IB Diploma" : `Ontario ${course.grade}`);
+// How an IB Economics class works, and how IB marks it. In our own words, from the IB guide's structure.
+const IB_WAY = "Teach it the way an IB Economics class would: IB definitions in precise words, the standard IB diagram for the idea (drawn with a checked kind, axes fully labelled), and a real-world example from a named country or firm. Use the IB command terms and say which one a question uses: define, outline, explain (cause and effect, with a diagram), analyse, discuss, evaluate (weigh both sides and reach a judgement). Exams: Paper 1 is extended response (a 10-mark explain question, then a 15-mark evaluate question with real-world examples); Paper 2 is data response on a text with calculations; Paper 3 (HL only) is a policy paper with calculations and a recommendation; the internal assessment is a portfolio of three commentaries on news articles, each using a key concept. For evaluation, help the student weigh short versus long run, stakeholders, assumptions and priorities, and end with a supported conclusion. Work one example fully, then check understanding with an exam-style question. ";
 function courseRequest(course, ch, sec) {
   // What the tutor is asked, and the outline it gets as background (our own wording).
   if (sec) {
     return {
       ask: `Teach me ${course.name} ${sec[0]}: ${sec[1]}.`,
       title: `${course.code} ${sec[0]} ${sec[1]}`,
-      material: `Course: Ontario ${course.grade} ${course.name} (${course.code}). ${ch.unit ? `Unit: ${ch.unit}. ` : ""}Chapter ${ch.n}: ${ch.title}. Section ${sec[0]}: ${sec[1]}.\nBy the end the student should be able to: ${sec[2]}\nCommon mistake to address: ${sec[3]}${sec[4] ? `\nThe app can draw this exactly: use draw_diagram with kind "${sec[4]}".` : ""}${visualsFor(course, ch).length ? `\nChecked visuals for this chapter (use them when a picture helps, not for every question):\n${visualsFor(course, ch).map(([k, what]) => `- ${k}: ${what}`).join("\n")}` : ""}\nTeach it the way an Ontario ${course.code} class would: use the course's notation and vocabulary, start from what earlier sections covered, work one example fully with every step, then check understanding. ${course.subject === "Physics" ? "Give units and directions with every quantity, and draw a diagram before calculating." : "Plot every function with its formula."}${course.id === "mcv4u" ? " Write Cartesian vectors in square brackets, [x, y] or [x, y, z]." : ""}`,
+      material: `Course: ${where(course)} ${course.name} (${course.code}). ${ch.unit ? `Unit: ${ch.unit}. ` : ""}Chapter ${ch.n}: ${ch.title}. Section ${sec[0]}: ${sec[1]}.\nBy the end the student should be able to: ${sec[2]}\nCommon mistake to address: ${sec[3]}${sec[4] ? `\nThe app can draw this exactly: use draw_diagram with kind "${sec[4]}".` : ""}${visualsFor(course, ch).length ? `\nChecked visuals for this chapter (use them when a picture helps, not for every question):\n${visualsFor(course, ch).map(([k, what]) => `- ${k}: ${what}`).join("\n")}` : ""}\n${course.system === "IB" ? IB_WAY : `Teach it the way an Ontario ${course.code} class would: use the course's notation and vocabulary, start from what earlier sections covered, work one example fully with every step, then check understanding. `}${course.subject === "Economics" ? "" : course.subject === "Physics" ? "Give units and directions with every quantity, and draw a diagram before calculating." : "Plot every function with its formula."}${course.id === "mcv4u" ? " Write Cartesian vectors in square brackets, [x, y] or [x, y, z]." : ""}`,
     };
   }
   return {
     ask: `Give me an overview of ${course.name} chapter ${ch.n}: ${ch.title}, then ask where I want to start.`,
     title: `${course.code} Chapter ${ch.n}: ${ch.title}`,
-    material: `Course: Ontario ${course.grade} ${course.name} (${course.code}). Chapter ${ch.n}: ${ch.title}.\nSections:\n${ch.sections.map((s) => `${s[0]} ${s[1]}: ${s[2]}`).join("\n")}\nGive a short map of the chapter and how the sections connect, then ask which section to start with.`,
+    material: `Course: ${where(course)} ${course.name} (${course.code}). Chapter ${ch.n}: ${ch.title}.\nSections:\n${ch.sections.map((s) => `${s[0]} ${s[1]}: ${s[2]}`).join("\n")}\nGive a short map of the chapter and how the sections connect, then ask which section to start with.`,
   };
 }
 // One bar per course. Opening a bar shows that course's chapters and nothing else;
@@ -369,7 +444,7 @@ function renderCourses() {
   const go = (sec) => {
     const r = courseRequest(course, ch, sec);
     if (typeof needAccount === "function" && !needAccount("learn with the AI tutor")) return;
-    window.tutor.teach(r.ask, { title: r.title, material: r.material, course: { code: course.code, name: course.name, grade: course.grade, subject: course.subject, unit: ch.unit || "", chapter: ch.n, chapterTitle: ch.title, section: sec ? sec[0] : "", sectionTitle: sec ? sec[1] : "", visuals: [...new Set(visualsFor(course, ch).map(([k]) => k))] } });
+    window.tutor.teach(r.ask, { title: r.title, material: r.material, course: { code: course.code, name: course.name, grade: course.grade, subject: course.subject, system: course.system || "", unit: ch.unit || "", chapter: ch.n, chapterTitle: ch.title, section: sec ? sec[0] : "", sectionTitle: sec ? sec[1] : "", visuals: [...new Set(visualsFor(course, ch).map(([k]) => k))] } });
   };
   const whole = el("button", "course-sec is-whole");
   whole.type = "button";

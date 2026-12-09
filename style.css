@@ -4089,7 +4089,7 @@ body.tutor-full { overflow: hidden; }
 .courses-lead { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin: 0 0 10px; }
 .courses-kicker { padding: 2px 10px; border-radius: 999px; background: var(--learn); color: #0d0726; font-size: 0.78rem; font-weight: 800; }
 .courses-hint { color: var(--carpet-muted); font-size: 0.92rem; }
-.courses-bars { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 8px; }
+.courses-bars { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-flow: row dense; gap: 8px; }
 .course-bar { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 10px 16px; border: 1px solid color-mix(in srgb, var(--learn) 40%, var(--edge)); border-radius: 14px; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; transition: border-color 140ms ease-out, background 140ms ease-out; }
 .course-bar-t { display: grid; gap: 2px; min-width: 0; }
 .course-bar-t strong { font-size: 1rem; line-height: 1.2; }
@@ -4102,6 +4102,7 @@ body.tutor-full { overflow: hidden; }
 @media (hover: hover) and (pointer: fine) { .course-bar:hover { border-color: var(--learn); } }
 .courses-panel { grid-column: 1 / -1; padding-top: 14px; border: 1px solid color-mix(in srgb, var(--learn) 40%, var(--edge)); border-radius: 14px; background: var(--panel); }
 .courses-panel[hidden] { display: none; }
+@media (max-width: 1100px) { .courses-bars { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 820px) { .courses-bars { grid-template-columns: minmax(0, 1fr); } .course-bar { min-height: 56px; } }
 @media (prefers-reduced-motion: reduce) { .course-bar, .course-bar::after { transition: none; } }
 .courses-note { margin: 0; padding: 0 18px 12px; color: var(--carpet-muted); font-size: 0.86rem; }
@@ -4167,7 +4168,8 @@ body.tutor-full { overflow: hidden; }
 .demo-final { margin: 0; font-size: 1.1rem; color: #1c6b2f; font-weight: 700; }
 .demo-final:empty { display: none; }
 /* Ripple tank: a live water simulation that fills the demo's middle row */
-.tutor-demo.ripple { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
+.tutor-demo.ripple { grid-template-rows: auto auto minmax(200px, 1fr) auto auto auto; } /* never squeezed under 200px: on a short board the panel scrolls instead of the tank spilling over its caption */
+.ripple .demo-read { min-height: 2.9em; } /* room for two lines, so the tank doesn't change size between set-ups */
 .ripple-stage { min-height: 0; display: grid; place-items: center; }
 .ripple-canvas { display: block; height: 100%; width: auto; max-width: 100%; min-height: 200px; max-height: 52vh; aspect-ratio: 198 / 150; border-radius: 12px; }
 .ripple-setups { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-body, system-ui, sans-serif); }
@@ -4180,8 +4182,8 @@ body.tutor-full { overflow: hidden; }
 .demo-check input { width: 18px; height: 18px; accent-color: #1f5fbf; color-scheme: light; }
 .demo-slider[hidden] { display: none; }
 /* The simulations in sims.js share the ripple tank's frame */
-.tutor-demo.sim { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
-.tutor-demo.sim:not(:has(.ripple-setups)) { grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
+.tutor-demo.sim { grid-template-rows: auto auto minmax(200px, 1fr) auto auto auto; }
+.tutor-demo.sim:not(:has(.ripple-setups)) { grid-template-rows: auto minmax(200px, 1fr) auto auto auto; }
 .sim-canvas { display: block; height: 100%; width: auto; max-width: 100%; min-height: 200px; max-height: 52vh; border-radius: 12px; touch-action: none; }
 .sim-legend { font-size: 1rem; font-weight: 400; color: #4a4860; }
 .sim-legend span { margin-right: 10px; font-weight: 700; }

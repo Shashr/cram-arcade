@@ -197,6 +197,10 @@ await test("Part 1. a promise with no action is caught: one firm reminder, then 
   // when the tool is called, nothing is flagged
   await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "Give me a practice question."); T.emit("tool-calls", [{ id: "x", name: "pose_problem", args: { topic: "Algebra", question: "Solve x + 2 = 9.", answer: "x = 7", steps: ["x = 9 − 2", "x = 7"] } }]); T.emit("tutor-text", "Here's a practice question for you. "); T.emit("turn-complete"); });
   ok(await p.evaluate(() => T.sent.length === 0), "a kept promise must not be nagged");
+  // a drawing the app turned away isn't on the board, so "here's the diagram" after it is still a broken promise
+  await p.evaluate(() => { window.tutor.state.rescues = 4; T.sent.length = 0; T.emit("student-text", "Can you draw it?"); T.emit("tool-calls", [{ id: "y", name: "draw_scene", args: { title: "Ripples", characters: [] } }]); T.emit("tutor-text", "Here's a diagram of the ripples. "); T.emit("turn-complete"); });
+  ok(await p.evaluate(() => T.sent.length === 1 && /Call draw_diagram/.test(T.sent[0])), `a refused drawing doesn't count as drawn: ${await p.evaluate(() => T.sent)}`);
+  await p.evaluate(() => { window.tutor.state.turn = null; window.tutor.state.rescues = 0; });
   await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "What is the capital of France?"); T.emit("tutor-text", "Paris. "); T.emit("turn-complete"); });
   ok(await p.evaluate(() => T.sent.length === 0), "an ordinary answer must not be nagged");
 });

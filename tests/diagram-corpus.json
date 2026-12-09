@@ -321,5 +321,22 @@
 ["function_graph", {"functions": [{"expression": "sin(x)"}], "show_derivative": true}],
 ["ray", {"optic": "refraction", "incident_deg": 30, "n1": 1, "n2": 1.33, "hide": ["angle_of_refraction_deg"]}],
 ["vectors", {"vectors": [{"label": "a", "components": [2, 3]}, {"label": "b", "components": [4, 1]}], "hide": ["resultant"]}],
-["circuit", {"voltage": 12, "layout": "R1=4 + R2=2", "hide_values": [6, 2]}]
+["circuit", {"voltage": 12, "layout": "R1=4 + R2=2", "hide_values": [6, 2]}],
+["market", {"demand": {"a": 100, "b": 10}, "supply": {"c": -20, "d": 10}}],
+["market", {"demand": {"a": 500, "b": 2}, "supply": {"c": 0, "d": 3}, "show_surplus": true, "good": "cinema tickets"}],
+["market", {"demand": {"a": 60, "b": 5}, "supply": {"c": -10, "d": 20}, "tax": 1.5}],
+["market", {"demand": {"a": 80, "b": 4}, "supply": {"c": 5, "d": 1}, "subsidy": 3}],
+["market", {"demand": {"a": 100, "b": 10}, "supply": {"c": -20, "d": 10}, "price_ceiling": 5.5}],
+["market", {"demand": {"a": 100, "b": 10}, "supply": {"c": -20, "d": 10}, "price_floor": 9, "price_label": "Wage ($ per hour)", "quantity_label": "Quantity of labour"}],
+["market", {"demand": {"a": 100, "b": 10}, "supply": {"c": -20, "d": 10}, "new_demand": {"a": 80, "b": 10}, "new_supply": {"c": 0, "d": 10}}],
+["market", {"demand": {"a": 100, "b": 10}, "supply": {"c": -20, "d": 10}, "externality": {"type": "negative_consumption", "per_unit": 3}}],
+["market", {"demand": {"a": 100, "b": 10}, "supply": {"c": -20, "d": 10}, "externality": {"type": "positive_production", "per_unit": 1}}],
+["ad_as", {"model": "neoclassical", "start": "inflationary_gap", "shifts": [{"curve": "AD", "direction": "left"}]}],
+["ad_as", {"model": "neoclassical", "shifts": [{"curve": "SRAS", "direction": "left"}]}],
+["ad_as", {"model": "keynesian", "start": "full", "shifts": [{"curve": "AD", "direction": "right"}]}],
+["ad_as", {"model": "keynesian", "start": "near_full", "shifts": [{"curve": "AS", "direction": "right"}]}],
+["ppc", {"x_good": "Healthcare services", "y_good": "Military goods", "x_max": 250, "y_max": 40, "points": [{"label": "A", "x": 0, "y": 40}, {"label": "B", "x": 150, "y": 32}, {"label": "C", "x": 250, "y": 0}, {"label": "D", "x": 200, "y": 35}]}],
+["ppc", {"x_max": 10, "y_max": 10, "new_x_max": 14, "shape": "straight"}],
+["lorenz", {"shares": [1, 2, 3, 4, 90]}],
+["lorenz", {"shares": [20, 20, 20, 20, 20], "compare": {"shares": [2, 4, 6, 8, 10, 12, 14, 14, 15, 15], "label": "Ten groups"}}]
 ]

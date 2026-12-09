@@ -1,4 +1,4 @@
-// All 28 chapters of the three Grade 12 courses: for each one, the checked visual the app offers is built from
+// All 39 chapters of the four courses (three Ontario Grade 12 courses and IB Economics): for each one, the checked visual the app offers is built from
 // its example, its numbers are compared with values worked out here by hand, and (where the chapter has a
 // numeric answer) a practice version is built and searched for the answer. Then every example is drawn on the
 // real whiteboard through the tutor's own tools, and a practice problem is posed in each chapter.
@@ -59,12 +59,27 @@ const EXPECT = {
     11: { check: (f) => { ok(f.curves[0].y_intercept === 1, `γ is 1 at rest: ${JSON.stringify(f.curves[0])}`); const g = fnOf("1/sqrt(1 - x^2)"); ok(near(g(0.6), 1.25) && near(g(0.8), 5 / 3), "γ(0.6c) = 1.25 and γ(0.8c) = 1.667"); } },
     12: { check: (f) => { const [a, b] = f.transitions; ok(near(a.photon_energy_eV, 13.6 * (1 / 4 - 1 / 9), 0.002) && near(a.wavelength_nm, 656.3, 0.5) && a.region === "visible" && a.type === "emission" && near(b.photon_energy_eV, 10.2) && near(b.wavelength_nm, 121.6, 0.2) && b.region === "ultraviolet", `hydrogen 3 → 2 and 2 → 1: ${JSON.stringify(f.transitions)}`); const pe = D.build(VIS.sph4u[12][1][0], VIS.sph4u[12][1][2]).facts.curves[0]; ok(near(pe.x_intercepts[0], 2.3 / 4.136, 0.002) && pe.y_intercept === -2.3, `threshold frequency W/h: ${JSON.stringify(pe)}`); }, answer: (f) => f.transitions[0].wavelength_nm },
   },
+
+  // IB Economics: every number worked out by hand from Qd = 100 − 10P and Qs = −20 + 10P (equilibrium P = 6, Q = 40)
+  ibecon: {
+    1: { check: (f) => { const st = Object.fromEntries(f.points.map((q) => [q.label, q.status])); ok(/^on/.test(st.A) && /^on/.test(st.B) && /^inside/.test(st.C), `PPC points: ${JSON.stringify(st)}`); ok(near(f.moves_along_the_curve[0].opportunity_cost_per_unit_of_x, (73.3 - 48) / 40), `opportunity cost A → B: ${JSON.stringify(f.moves_along_the_curve)}`); const g = D.build("ppc", VIS.ibecon[1][1][2]).facts; ok(/outward/.test(g.shift), `growth: ${g.shift}`); } },
+    2: { check: (f) => { ok(f.equilibrium_price === 6 && f.equilibrium_quantity === 40, `equilibrium: ${JSON.stringify(f)}`); const s = D.build("market", VIS.ibecon[2][1][2]).facts, cs = D.build("market", VIS.ibecon[2][2][2]).facts; ok(s.new_price === 7 && s.new_quantity === 50 && s.price === "rises" && /right/.test(s.demand_shift), `demand rises to Qd = 120 − 10P: ${JSON.stringify(s)}`); ok(cs.consumer_surplus === 80 && cs.producer_surplus === 80, `surpluses ½·40·4: ${JSON.stringify(cs)}`); }, answer: (f) => f.equilibrium_price },
+    3: { check: (f) => { ok(f.new_price === 7 && f.new_quantity === 30 && f.price === "rises", `supply falls to Qs = −40 + 10P, so P 6 → 7 and Q 40 → 30 (revenue 240 → 210: elastic there): ${JSON.stringify(f)}`); } },
+    4: { check: (f) => { ok(f.price_consumers_pay === 7 && f.price_producers_keep === 5 && f.quantity_after_tax === 30 && f.tax_revenue === 60 && f.deadweight_loss === 10 && f.consumer_share_of_tax === "50%", `tax of 2: ${JSON.stringify(f)}`); const s = D.build("market", VIS.ibecon[4][1][2]).facts, c = D.build("market", VIS.ibecon[4][2][2]).facts, fl = D.build("market", VIS.ibecon[4][3][2]).facts; ok(s.price_consumers_pay === 5 && s.price_producers_receive === 7 && s.government_spending === 100, `subsidy of 2: ${JSON.stringify(s)}`); ok(c.shortage === 40 && fl.surplus === 40, `price controls at 4 and 8: ${JSON.stringify([c, fl])}`); }, answer: (f) => f.tax_revenue },
+    5: { check: (f) => { ok(f.socially_optimal_quantity === 30 && f.socially_optimal_price === 7 && f.welfare_loss === 10 && /over/.test(f.market_failure), `negative production externality of 2: ${JSON.stringify(f)}`); const pc = D.build("market", VIS.ibecon[5][1][2]).facts; ok(pc.socially_optimal_quantity === 50 && /under/.test(pc.market_failure), `positive consumption externality: ${JSON.stringify(pc)}`); }, answer: (f) => f.socially_optimal_quantity },
+    6: { check: (f) => { ok(f.price_level === "rises" && f.real_output === "rises" && /inflationary/.test(f.output_gap_after), `AD right from full employment: ${JSON.stringify(f)}`); const k = D.build("ad_as", VIS.ibecon[6][1][2]).facts; ok(k.price_level === "unchanged" && k.real_output === "rises" && /flat/.test(k.section_of_AS), `Keynesian flat range: ${JSON.stringify(k)}`); } },
+    7: { check: (f) => { ok(near(f.gini, 0.38), `Gini of 5/10/15/25/45: ${f.gini}`); const c = D.build("lorenz", VIS.ibecon[7][1][2]).facts; ok(near(c.compare_gini, 1 - 0.2 * (0.08 + 0.29 + 0.59 + 1.0 + 1.62)) && c.more_equal === "After tax", `after tax: ${JSON.stringify(c)}`); }, answer: (f) => f.gini },
+    8: { check: (f) => { ok(f.real_output === "rises" && /recessionary/.test(f.output_gap_before), `expansionary policy: ${JSON.stringify(f)}`); } },
+    9: { check: (f) => { ok(/straight/.test(f.shape) && /^on/.test(f.points[0].status), `straight PPC: ${JSON.stringify(f)}`); } },
+    10: { check: (f) => { ok(f.equilibrium_price === 2 && f.equilibrium_quantity === 60 && near(f.new_price, 2.6) && f.new_quantity === 75 && f.price === "rises", `currency market: ${JSON.stringify(f)}`); } },
+    11: { check: (f) => { ok(f.gini > f.compare_gini && f.more_equal === "Country B", `two countries: ${JSON.stringify(f)}`); } },
+  },
 };
 
 // ---------- part 1: every chapter's visual exists, builds, and has the right numbers ----------
 const chapters = COURSES.flatMap((c) => c.chapters.map((ch) => ({ c, ch })));
 run(`the matrix covers all ${chapters.length} chapters, and every kind it names exists`, () => {
-  ok(chapters.length === 28, `there should be 28 chapters, found ${chapters.length}`);
+  ok(chapters.length === 39, `there should be 39 chapters, found ${chapters.length}`);
   for (const { c, ch } of chapters) { const vs = VIS[c.id]?.[ch.n] || []; ok(vs.length >= 1 && EXPECT[c.id]?.[ch.n], `${c.code} chapter ${ch.n} has no visual or no check`); for (const [kind, what] of vs) ok((kind === "show_demo" || D.kinds().includes(kind)) && what.length > 20, `${c.code} ${ch.n}: unknown kind ${kind}`); }
   for (const c of COURSES) for (const ch of c.chapters) for (const s of ch.sections) ok(!s[4] || D.kinds().includes(s[4]), `${c.code} ${s[0]} points to a diagram that does not exist: ${s[4]}`);
 });

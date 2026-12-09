@@ -569,10 +569,11 @@ const SAMPLES = {
   histogram: { data: [52, 55, 58, 61, 61, 64, 66, 67, 70, 71, 73, 75, 78, 82, 88, 91] }, scatter_plot: { points: [{ x: 1, y: 2 }, { x: 2, y: 4.1 }, { x: 3, y: 5.9 }, { x: 4, y: 8.2 }] }, circle_theorem: { theorem: "cyclic_quadrilateral" },
   diffraction_grating: { wavelength_nm: 633, lines_per_mm: 600 }, thin_film: { n_film: 1.33, wavelength_nm: 560, thickness_nm: 105.26 }, skeletal: { carbons: 3, groups: [{ carbon: 2, group: "OH" }] },
   function_graph: { functions: [{ expression: "sin(x)" }, { expression: "cos(x)" }] }, superposition: { amplitude_a: 2, amplitude_b: 2, phase_difference_deg: 90 }, diffraction: { wavelength: "long" },
+  market: { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, tax: 2 }, ad_as: { model: "keynesian", start: "near_full", shifts: [{ curve: "AD", direction: "left" }] }, ppc: { x_max: 10, y_max: 8, points: [{ x: 5, y: 3 }] }, lorenz: { shares: [10, 20, 30, 40] },
   concept_map: { layout: "cycle", nodes: [{ label: "Evaporation" }, { label: "Condensation" }, { label: "Precipitation" }, { label: "Collection" }] },
 };
-test("there is a sample for every kind of diagram, in all four subjects", () => {
-  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 52, `kinds: ${D.kinds().join(", ")}`);
+test("there is a sample for every kind of diagram, in all five subjects", () => {
+  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 56, `kinds: ${D.kinds().join(", ")}`);
   ok(["mathematics", "physics", "chemistry", "biology", "any"].every((s) => D.kinds().some((k) => D.subjectOf(k) === s)), "a subject has no diagrams");
 });
 test("nothing is cut off, no free label sits on another, and each says how true to scale it is", () => {
