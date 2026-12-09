@@ -554,6 +554,63 @@ test("concept maps: every link must join real boxes, cycles must close, hierarch
   good("concept_map", { layout: "comparison", columns: [{ title: "Mitosis", points: ["One division"] }, { title: "Meiosis", points: ["Two divisions"] }] });
 });
 
+section("Grade 12 biology");
+test("population growth is worked out from the model: exponential N₀e^(rt), logistic levelling off at K", () => {
+  const d = good("population_growth", { model: "both", initial: 10, rate: 0.5, carrying_capacity: 1000, time: 20 });
+  ok(close(d.facts.exponential_size_at_end, 10 * Math.exp(10), 0.001) && close(d.facts.logistic_size_at_end, 1000 / (1 + 99 * Math.exp(-10)), 0.001), JSON.stringify(d.facts));
+  ok(d.facts.fastest_growth_at_size === 500 && close(d.facts.fastest_growth_rate_per_time, 125) && close(d.facts.doubling_time_while_exponential, Math.LN2 / 0.5, 0.001) && close(d.facts.time_to_reach_half_K, Math.log(99) / 0.5, 0.001), JSON.stringify(d.facts));
+  ok(hasText(d, "Population size (N)") && hasText(d, "Time (years)") && hasText(d, "Carrying capacity, K = 1000"), "axes and K must be labelled");
+  // the logistic curve never goes above K, and starts at N₀
+  const blue = d.items.find((i) => i.t === "line" && i.c === "blue"), ys = blue.pts.map((q) => q[1]), kLine = d.items.find((i) => i.t === "line" && i.dash === "8 6");
+  ok(Math.min(...ys) >= kLine.pts[0][1] - 0.5, "the logistic curve rose above the carrying capacity");
+  bad("population_growth", { model: "logistic", initial: 500, rate: 0.5, carrying_capacity: 100, time: 10 }, /carrying_capacity/);
+  bad("population_growth", { initial: 0, rate: 0.5, time: 10 }, /initial/);
+  bad("population_growth", { initial: 10, rate: -1, time: 10 }, /rate/);
+  ok(/not data from a real population/.test(good("population_growth", { initial: 100, rate: 0.2, time: 15 }).caption), "example numbers must be flagged as examples");
+});
+test("an action potential rises through threshold to its peak and dips below rest; below threshold nothing fires", () => {
+  const d = good("action_potential", {}), curve = d.items.find((i) => i.t === "line" && i.c === "blue");
+  const top = curve.pts.reduce((a, b) => (b[1] < a[1] ? b : a)), low = curve.pts.reduce((a, b) => (b[1] > a[1] ? b : a));
+  ok(top[0] < low[0], "the peak must come before the undershoot");
+  ok(d.facts.fires && d.facts.resting_mV === -70 && d.facts.threshold_mV === -55 && d.facts.peak_mV === 40 && /sodium ions enter/.test(d.facts.order[1]) && /potassium ions leave/.test(d.facts.order[2]), JSON.stringify(d.facts));
+  ok(hasText(d, "Na⁺ channels") && hasText(d, "K⁺ leaves") && hasText(d, "Threshold (−55 mV)") && hasText(d, "refractory period"), "phase labels are missing");
+  const sub = good("action_potential", { stimulus: "subthreshold" });
+  ok(sub.facts.fires === false && hasText(sub, "all-or-none"), "a weak stimulus must not fire");
+  bad("action_potential", { resting_mV: 20 }, /resting potential/);
+});
+test("feedback loops are fixed: insulin lowers and glucagon raises; thyroxine and cortisol inhibit the glands above them", () => {
+  const g = good("feedback_loop", { system: "blood_glucose" });
+  ok(/insulin/.test(g.facts.when_it_rises[1]) && /falls/.test(g.facts.when_it_rises[3]) && /glucagon/.test(g.facts.when_it_falls[1]) && /rises/.test(g.facts.when_it_falls[3]), JSON.stringify(g.facts));
+  const w = good("feedback_loop", { system: "adh" });
+  ok(/more ADH/.test(w.facts.when_it_rises[1]) && /more water/.test(w.facts.when_it_rises[2]) && /less ADH/.test(w.facts.when_it_falls[1]) && w.facts.released_by === "posterior pituitary", JSON.stringify(w.facts));
+  for (const [sys, hormone, second] of [["thyroid", "thyroxine", "TSH"], ["cortisol", "cortisol", "ACTH"]]) {
+    const d = good("feedback_loop", { system: sys });
+    ok(new RegExp(`${hormone} inhibits the hypothalamus and the anterior pituitary`).test(d.facts.feedback) && d.facts.pathway[1].includes(second), JSON.stringify(d.facts));
+    ok(arrows(d, "green").length === 3 && arrows(d, "green").every((a) => a.y2 > a.y1) && arrows(d, "red").length === 2 && arrows(d, "red").every((a) => a.x2 < a.x1), "stimulating arrows must point down the chain and inhibiting ones back at the two glands");
+  }
+  good("feedback_loop", { system: "body_temperature" });
+  bad("feedback_loop", { system: "digestion" }, /blood_glucose/);
+});
+test("membrane transport: passive arrows run high to low, active runs low to high with ATP; the pump moves 3 Na⁺ out and 2 K⁺ in", () => {
+  const d = good("membrane_transport", {});
+  ok(d.facts.simple_diffusion.atp === false && d.facts.facilitated_diffusion.atp === false && d.facts.active_transport.atp === true && /low to high/.test(d.facts.active_transport.direction), JSON.stringify(d.facts));
+  const [simple, facil, active] = arrows(d).sort((a, b) => a.x1 - b.x1);
+  ok(simple.y2 > simple.y1 && facil.y2 > facil.y1 && active.y2 < active.y1, "outside is at the top: diffusion arrows point in, the active transport arrow points out against the gradient");
+  const pump = good("membrane_transport", { process: "sodium_potassium_pump" });
+  ok(pump.facts.sodium_ions_out_per_cycle === 3 && pump.facts.potassium_ions_in_per_cycle === 2 && pump.facts.atp_per_cycle === 1, JSON.stringify(pump.facts));
+  const na = arrows(pump, "#e0533d")[0], k = arrows(pump, "#3d8f4a")[0];
+  ok(na.y2 < na.y1 && k.y2 > k.y1 && pump.items.filter((i) => i.t === "circle" && i.fill === "#e0533d").length === 3 && pump.items.filter((i) => i.t === "circle" && i.fill === "#3d8f4a").length === 2, "3 sodium ions must go out (up) and 2 potassium ions in (down)");
+  const os = good("membrane_transport", { process: "osmosis" });
+  ok(/hypotonic side \(low solute\) to the hypertonic side/.test(os.facts.water_moves), JSON.stringify(os.facts));
+  bad("membrane_transport", { process: "teleport" }, /overview/);
+});
+test("the nephron names its parts in the order the filtrate flows, and each process where it happens", () => {
+  const d = good("nephron", {});
+  ok(d.facts.order_of_flow.join() === "glomerulus,Bowman's capsule,proximal tubule,loop of Henle (descending limb),loop of Henle (ascending limb),distal tubule,collecting duct", d.facts.order_of_flow.join());
+  ok(d.facts.blood_in === "afferent arteriole" && d.facts.blood_out === "efferent arteriole" && /glomerulus/.test(d.facts.filtration) && /back into the blood/.test(d.facts.reabsorption) && /into the tubule/.test(d.facts.secretion), JSON.stringify(d.facts));
+  for (const t of ["Glomerulus", "Bowman's capsule", "Proximal tubule", "Distal tubule", "Collecting duct", "Afferent arteriole (blood in)", "Efferent arteriole (blood out)"]) ok(hasText(d, t), `missing label: ${t}`);
+});
+
 section("Every diagram");
 const SAMPLES = {
   sign_chart: { expression: "(x + 2)(x - 1)(x - 3)", relation: ">= 0" }, motion_graphs: { initial_velocity: 0, segments: [{ duration: 4, acceleration: 2 }, { duration: 2, acceleration: -4 }] }, circular_motion: { radius: 2, speed: 4, mass: 0.5 },
@@ -570,10 +627,11 @@ const SAMPLES = {
   diffraction_grating: { wavelength_nm: 633, lines_per_mm: 600 }, thin_film: { n_film: 1.33, wavelength_nm: 560, thickness_nm: 105.26 }, skeletal: { carbons: 3, groups: [{ carbon: 2, group: "OH" }] },
   function_graph: { functions: [{ expression: "sin(x)" }, { expression: "cos(x)" }] }, superposition: { amplitude_a: 2, amplitude_b: 2, phase_difference_deg: 90 }, diffraction: { wavelength: "long" },
   market: { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, tax: 2 }, ad_as: { model: "keynesian", start: "near_full", shifts: [{ curve: "AD", direction: "left" }] }, ppc: { x_max: 10, y_max: 8, points: [{ x: 5, y: 3 }] }, lorenz: { shares: [10, 20, 30, 40] },
+  population_growth: { model: "both", initial: 10, rate: 0.5, carrying_capacity: 1000, time: 20 }, action_potential: {}, feedback_loop: { system: "blood_glucose" }, membrane_transport: { process: "sodium_potassium_pump" }, nephron: {},
   concept_map: { layout: "cycle", nodes: [{ label: "Evaporation" }, { label: "Condensation" }, { label: "Precipitation" }, { label: "Collection" }] },
 };
 test("there is a sample for every kind of diagram, in all five subjects", () => {
-  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 56, `kinds: ${D.kinds().join(", ")}`);
+  ok(D.kinds().every((k) => SAMPLES[k]) && D.kinds().length === 61, `kinds: ${D.kinds().join(", ")}`);
   ok(["mathematics", "physics", "chemistry", "biology", "any"].every((s) => D.kinds().some((k) => D.subjectOf(k) === s)), "a subject has no diagrams");
 });
 test("nothing is cut off, no free label sits on another, and each says how true to scale it is", () => {
@@ -621,7 +679,7 @@ test("the same specification always gives the same drawing", () => {
   for (const [kind, spec] of Object.entries(SAMPLES)) ok(JSON.stringify(D.build(kind, spec)) === JSON.stringify(D.build(kind, spec)), `${kind} changed between two builds`);
 });
 test("diagrams that aren't supported, or that break inside, are never drawn", () => {
-  const m = D.build("nephron", {});
+  const m = D.build("volcano", {});
   ok(!m.ok && m.unsupported && /words/.test(m.errors[0]) && !m.items, "an unsupported diagram must fall back to words");
   ok(!D.build("triangle", null).ok && !D.build("molecule", { atoms: "nonsense" }).ok && !D.build("", {}).ok, "bad input must be refused, not drawn");
 });

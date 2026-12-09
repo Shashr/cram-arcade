@@ -338,5 +338,21 @@
 ["ppc", {"x_good": "Healthcare services", "y_good": "Military goods", "x_max": 250, "y_max": 40, "points": [{"label": "A", "x": 0, "y": 40}, {"label": "B", "x": 150, "y": 32}, {"label": "C", "x": 250, "y": 0}, {"label": "D", "x": 200, "y": 35}]}],
 ["ppc", {"x_max": 10, "y_max": 10, "new_x_max": 14, "shape": "straight"}],
 ["lorenz", {"shares": [1, 2, 3, 4, 90]}],
-["lorenz", {"shares": [20, 20, 20, 20, 20], "compare": {"shares": [2, 4, 6, 8, 10, 12, 14, 14, 15, 15], "label": "Ten groups"}}]
+["lorenz", {"shares": [20, 20, 20, 20, 20], "compare": {"shares": [2, 4, 6, 8, 10, 12, 14, 14, 15, 15], "label": "Ten groups"}}],
+["population_growth", {"initial": 10, "rate": 0.5, "carrying_capacity": 1000, "time": 20}],
+["population_growth", {"model": "exponential", "initial": 100, "rate": 0.2, "time": 15}],
+["population_growth", {"model": "logistic", "initial": 50, "rate": 0.8, "carrying_capacity": 500, "time": 15, "time_unit": "weeks"}],
+["population_growth", {"model": "both", "initial": 2, "rate": 1.2, "carrying_capacity": 250000, "time": 14, "time_unit": "days"}],
+["action_potential", {}],
+["action_potential", {"stimulus": "subthreshold"}],
+["action_potential", {"resting_mV": -65, "threshold_mV": -50, "peak_mV": 30}],
+["feedback_loop", {"system": "blood_glucose"}],
+["feedback_loop", {"system": "body_temperature"}],
+["feedback_loop", {"system": "water_balance"}],
+["feedback_loop", {"system": "thyroid"}],
+["feedback_loop", {"system": "cortisol"}],
+["membrane_transport", {}],
+["membrane_transport", {"process": "sodium_potassium_pump"}],
+["membrane_transport", {"process": "osmosis"}],
+["nephron", {}]
 ]

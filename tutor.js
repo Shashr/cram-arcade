@@ -1711,6 +1711,7 @@ function problemCard(p) {
     p.status = right == null ? "revealed" : right ? "correct" : "wrong"; p.response = response;
     verdict.hidden = right == null; verdict.textContent = right == null ? "" : `${right ? "Correct." : "Not quite."} ${feedback}`.trim(); verdict.className = `pq-feedback ${right ? "good" : "bad"}`;
     form.hidden = true; showWork(); writeWorking(p); revealDiagram(p); setPhase(p, "solution"); setPhase(p, "completed"); scrollChat();
+    if (right != null && p.course?.section && typeof window.courseProgress === "function") window.courseProgress(p.course, right); // a real attempt at a problem from that course section
     if (right != null) { recordCheck(p.topic, right); state.session.asked++; if (right) state.session.correct++; if (typeof fx !== "undefined") fx.play(right ? "good" : "bad"); }
     tellTutor(right == null ? `[app: The student asked to see the working for problem ${p.id} without answering. The full working is now in the chat and on the board. Walk through it briefly, step by step, using exactly those numbers.]` : `[app: The student answered problem ${p.id} with "${safe(response).slice(0, 160)}". That is ${right ? "CORRECT" : `INCORRECT; the answer is ${safe(p.answer)}`}. The full working is now shown in the chat and on the board. ${right ? "Confirm in one sentence" : "Name the likely slip in one or two sentences, pointing at the step in the working where it happens"}, then offer another problem. Use only the numbers of this problem.]`);
   };

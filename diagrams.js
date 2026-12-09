@@ -1645,22 +1645,28 @@ const PROCESSES = {
   photosynthesis: { equation: "6CO₂ + 6H₂O + light energy → C₆H₁₂O₆ + 6O₂", where: "in the chloroplast", stages: [{ name: "Light reactions", at: "thylakoid membranes", ins: ["light", "H₂O"], outs: ["O₂"] }, { name: "Calvin cycle", at: "stroma", ins: ["CO₂"], outs: ["glucose"] }], links: ["ATP + NADPH"], back: "ADP + NADP⁺ go back" },
   cellular_respiration: { equation: "C₆H₁₂O₆ + 6O₂ → 6CO₂ + 6H₂O + energy (ATP)", where: "starts in the cytoplasm, finishes in the mitochondrion", stages: [{ name: "Glycolysis", at: "cytoplasm", ins: ["glucose"], outs: ["2 ATP"] }, { name: "Krebs cycle", at: "mitochondrial matrix", ins: [], outs: ["CO₂", "2 ATP"] }, { name: "Electron transport", at: "inner membrane", ins: ["O₂"], outs: ["H₂O", "most of the ATP"] }], links: ["pyruvate", "NADH + FADH₂"], back: "" },
 };
+// The Grade 12 course names every stage: pyruvate oxidation is its own step, and the two halves of photosynthesis carry their full names.
+const PROCESSES_12 = {
+  photosynthesis: { stages: [{ name: "Light-dependent reactions", at: "thylakoid membranes", ins: ["light", "H₂O"], outs: ["O₂"] }, { name: "Light-independent reactions", at: "stroma: the Calvin cycle", ins: ["CO₂"], outs: ["G3P → glucose"] }], links: ["ATP + NADPH"], back: "ADP + NADP⁺ go back" },
+  cellular_respiration: { stages: [{ name: "Glycolysis", at: "cytoplasm", ins: ["glucose"], outs: ["2 ATP"] }, { name: "Pyruvate oxidation", at: "mitochondrial matrix", ins: [], outs: ["CO₂"] }, { name: "Krebs cycle", at: "mitochondrial matrix", ins: [], outs: ["CO₂", "2 ATP"] }, { name: "Electron transport", at: "inner membrane", ins: ["O₂"], outs: ["H₂O", "most ATP"] }], links: ["pyruvate", "acetyl-CoA", "NADH + FADH₂"], back: "" },
+};
 function energyProcess(spec) {
   const key = word(spec.process).replace(/^respiration$|^aerobic_respiration$/, "cellular_respiration"), P0 = PROCESSES[key];
   need(P0, 'process must be "photosynthesis" or "cellular_respiration".');
   // A junior course sees one box: what goes in and what comes out. A senior one sees the stages.
-  const P = word(spec.level) === "basic" ? { ...P0, stages: [{ name: key === "photosynthesis" ? "Photosynthesis" : "Cellular respiration", at: key === "photosynthesis" ? "chloroplast" : "mitochondrion", ins: key === "photosynthesis" ? ["light", "CO₂", "H₂O"] : ["glucose", "O₂"], outs: key === "photosynthesis" ? ["glucose", "O₂"] : ["CO₂", "H₂O", "ATP"] }], links: [], back: "" } : P0;
-  const n = P.stages.length, p = pen(), bw = n > 2 ? 186 : n === 1 ? 300 : 200, bh = 76, gap = n > 2 ? 112 : 150;
+  const senior = ["grade12", "grade_12", "senior", "12"].includes(word(spec.level));
+  const P = word(spec.level) === "basic" ? { ...P0, stages: [{ name: key === "photosynthesis" ? "Photosynthesis" : "Cellular respiration", at: key === "photosynthesis" ? "chloroplast" : "mitochondrion", ins: key === "photosynthesis" ? ["light", "CO₂", "H₂O"] : ["glucose", "O₂"], outs: key === "photosynthesis" ? ["glucose", "O₂"] : ["CO₂", "H₂O", "ATP"] }], links: [], back: "" } : senior ? { ...P0, ...PROCESSES_12[key] } : P0;
+  const n = P.stages.length, p = pen(), bw = senior ? (n > 2 ? 214 : 256) : n > 2 ? 186 : n === 1 ? 300 : 200, bh = 76, gap = n > 2 ? 112 : 150;
   p.text(((n - 1) * (bw + gap)) / 2, -150, P.equation, { anchor: "middle", size: 23, bold: true });
   P.stages.forEach((s, i) => {
     const x = i * (bw + gap);
     p.line(rrect(x - bw / 2, -bh / 2, bw, bh, 12), { close: true, fill: key === "photosynthesis" ? "#cfe9c0" : "#fde3cf", op: 0.9, w: 2.5 });
-    p.text(x, -4, s.name, { anchor: "middle", size: 20, bold: true, free: true }); p.text(x, 20, `(${s.at})`, { anchor: "middle", size: 14, c: "#4a4860", free: true });
+    p.text(x, -4, s.name, { anchor: "middle", size: senior ? 17 : 20, bold: true, free: true }); p.text(x, 20, `(${s.at})`, { anchor: "middle", size: 14, c: "#4a4860", free: true });
     s.ins.forEach((t, k) => { const ax = x + (k - (s.ins.length - 1) / 2) * 84; p.arrow(ax, -bh / 2 - 56, ax, -bh / 2 - 4, { w: 3, c: "#1f5fbf" }); p.text(ax, -bh / 2 - 64, t, { anchor: "middle", size: 18, c: "#1f5fbf", bold: true, free: true }); });
     s.outs.forEach((t, k) => { const ax = x + (k - (s.outs.length - 1) / 2) * 104; p.arrow(ax, bh / 2 + 4, ax, bh / 2 + 56, { w: 3, c: "#cf3434" }); p.text(ax, bh / 2 + 78, t, { anchor: "middle", size: 18, c: "#cf3434", bold: true, free: true }); });
     if (i) { p.arrow(x - bw / 2 - gap + 6, -8, x - bw / 2 - 6, -8, { w: 3, c: "#6a3fb0" }); p.text(x - bw / 2 - gap / 2, -18, P.links[i - 1], { anchor: "middle", size: n > 2 ? 13 : 15, c: "#6a3fb0", bold: true, free: true }); if (P.back) { p.arrow(x - bw / 2 - 6, 18, x - bw / 2 - gap + 6, 18, { w: 2, c: "#9a98ab", dash: "6 5" }); p.text(x - bw / 2 - gap / 2, 38, P.back, { anchor: "middle", size: 12.5, c: "#6b6880", free: true }); } }
   });
-  return finish(p, { scale: "schematic", note: `Blue arrows go in, red arrows come out. It happens ${P.where}.${key === "cellular_respiration" ? " The total ATP per glucose is given as about 30 to 38, depending on the textbook." : ""}`, facts: { process: key.replace("_", " "), equation: P.equation, where: P.where, stages: P.stages.map((s) => ({ stage: s.name, where: s.at, takes_in: s.ins, gives_out: s.outs })), opposite_of: key === "photosynthesis" ? "cellular respiration (its equation runs the other way)" : "photosynthesis (its equation runs the other way)" } });
+  return finish(p, { scale: "schematic", note: `Blue arrows go in, red arrows come out. It happens ${P.where}.${key === "cellular_respiration" ? " The total ATP per glucose is given as about 30 to 38, depending on the textbook." : ""}${senior && key === "cellular_respiration" ? " NADH made in glycolysis and pyruvate oxidation also feeds the electron transport chain, where most of the ATP is made by chemiosmosis." : ""}`, facts: { process: key.replace("_", " "), equation: P.equation, where: P.where, stages: P.stages.map((s) => ({ stage: s.name, where: s.at, takes_in: s.ins, gives_out: s.outs })), opposite_of: key === "photosynthesis" ? "cellular respiration (its equation runs the other way)" : "photosynthesis (its equation runs the other way)" } });
 }
 
 for (const [name, subject, fn] of [["sector", "mathematics", sector], ["solid", "mathematics", solid], ["box_plot", "mathematics", boxPlot], ["collision", "physics", collision], ["torque", "physics", torque], ["electric_field", "physics", electricField], ["interference", "physics", interference], ["orbitals", "chemistry", orbitals], ["periodic_table", "chemistry", periodicTable], ["titration", "chemistry", titration], ["meiosis", "biology", meiosis], ["body_system", "biology", bodySystem], ["energy_process", "biology", energyProcess]]) diagrams._add(name, subject, fn);
@@ -2517,4 +2523,210 @@ function lorenz(spec) {
 }
 
 for (const [name, fn] of [["market", market], ["ad_as", adas], ["ppc", ppc], ["lorenz", lorenz]]) diagrams._add(name, "economics", fn);
+})();
+
+/* ======================================================================================
+   GRADE 12 BIOLOGY: population growth, the action potential, feedback loops,
+   transport across a membrane and the nephron. Every curve is worked out from the model's
+   own equation; every other picture is a fixed drawing whose labels and arrows cannot be
+   moved by the request, so a direction can never come out backwards.
+   ====================================================================================== */
+(() => {
+"use strict";
+const { pen, finish, need, num, has, fmt, list, word } = diagrams._kit;
+const L = { free: true, quiet: true };
+const sig = (v, n = 4) => Number(Number(v).toPrecision(n));
+const big = (v) => (Math.abs(v) >= 10000 ? Math.round(v).toLocaleString("en-CA") : String(sig(v, 3))).replace("-", "−");
+const rrect = (x, y, w, h, r) => { const pts = []; for (const [cx, cy, a0] of [[x + w - r, y + r, 0], [x + r, y + r, 90], [x + r, y + h - r, 180], [x + w - r, y + h - r, 270]]) for (let a = a0; a <= a0 + 90; a += 15) pts.push([cx + r * Math.cos((a * Math.PI) / 180), cy - r * Math.sin((a * Math.PI) / 180)]); return pts; };
+const box = (p, x, y, w, h, lines, fill, size = 16) => { p.line(rrect(x - w / 2, y - h / 2, w, h, 10), { close: true, fill, op: 0.92, w: 2.2 }); const ls = [].concat(lines); ls.forEach((s, i) => p.text(x, y + size * 0.36 + (i - (ls.length - 1) / 2) * (size + 3), s, { anchor: "middle", size, bold: i === 0, ...L })); };
+const wrap = (s, n) => { const out = [""]; for (const w of String(s).split(" ")) { if ((out[out.length - 1] + " " + w).trim().length <= n) out[out.length - 1] = (out[out.length - 1] + " " + w).trim(); else out.push(w); } return out; };
+const nice = (v) => { const e = 10 ** Math.floor(Math.log10(v)), m = v / e; return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 2.5 ? 2.5 : m <= 5 ? 5 : 10) * e; };
+
+// ---- Population growth: N = N₀e^(rt), and N = K / (1 + ((K − N₀)/N₀)e^(−rt)) ----
+function populationGrowth(spec) {
+  const model = word(spec.model) || (has(spec.carrying_capacity) ? "both" : "exponential");
+  need(["exponential", "logistic", "both"].includes(model), 'model must be "exponential", "logistic" or "both".');
+  const N0 = num(spec.initial), r = num(spec.rate), T = num(spec.time), K = num(spec.carrying_capacity), unit = String(spec.time_unit || "years").trim().slice(0, 14) || "years";
+  need(N0 > 0 && Number.isFinite(N0), "Give initial, the starting population size (more than 0).");
+  need(r > 0 && r <= 5, "Give rate, the growth rate r per unit of time as a decimal (for example 0.5), between 0 and 5.");
+  need(T > 0 && r * T <= 40, "Give time, how long to show, so that rate × time is no more than 40.");
+  const logi = model !== "exponential", expo = model !== "logistic";
+  if (logi) need(K > N0, "A logistic curve needs carrying_capacity, larger than the initial population.");
+  const E = (t) => N0 * Math.exp(r * t), G = (t) => K / (1 + ((K - N0) / N0) * Math.exp(-r * t));
+  const top = logi ? K * 1.25 : E(T), yStep = nice(top / 5), yMax = Math.ceil(top / yStep - 1e-9) * yStep, xStep = nice(T / 6);
+  const W = 520, H = 300, X = (t) => (t / T) * W, Y = (n) => -(n / yMax) * H, p = pen();
+  for (let v = 0; v <= yMax + 1e-9; v += yStep) { if (v) p.line([[0, Y(v)], [W, Y(v)]], { w: 1, c: "#dcd9e8", bg: true }); p.text(-10, Y(v) + 6, big(v), { anchor: "end", size: 15, ...L, given: true }); }
+  for (let v = 0; v <= T + 1e-9; v += xStep) { if (v) p.line([[X(v), 0], [X(v), -H]], { w: 1, c: "#dcd9e8", bg: true }); p.text(X(v), 22, String(sig(v, 3)), { anchor: "middle", size: 15, ...L, given: true }); }
+  p.line([[0, 0], [0, -H - 14]], { w: 2.5 }); p.line([[0, 0], [W + 14, 0]], { w: 2.5 });
+  p.text(-58, -H - 26, "Population size (N)", { size: 17, bold: true, ...L }); p.text(W / 2, 48, `Time (${unit})`, { anchor: "middle", size: 17, bold: true, ...L });
+  const curve = (f) => { const pts = []; for (let i = 0; i <= 200; i++) { const t = (T * i) / 200, n = f(t); if (n > yMax) { const t0 = (T * (i - 1)) / 200, n0 = f(t0), tt = t0 + ((yMax - n0) / (n - n0)) * (t - t0); pts.push([X(tt), Y(yMax)]); break; } pts.push([X(t), Y(n)]); } return pts; };
+  const facts = { model, initial: N0, rate_per_time: r, time_shown: T, time_unit: unit, doubling_time_while_exponential: sig(Math.LN2 / r) };
+  let note = "";
+  if (logi) {
+    p.line([[0, Y(K)], [W, Y(K)]], { w: 2, dash: "8 6", c: "#6b6880" }); p.text(W - 4, Y(K) - 9, `Carrying capacity, K = ${big(K)}`, { anchor: "end", size: 16, c: "#6b6880", bold: true, ...L });
+    p.line(curve(G), { c: "blue", w: 3.5 });
+    const tHalf = Math.log((K - N0) / N0) / r;
+    if (tHalf > 0 && tHalf < T) { p.dot(X(tHalf), Y(K / 2), { c: "blue" }); p.text(X(tHalf) + 12, Y(K / 2) + 20, `fastest growth at N = K/2`, { size: 15, c: "blue", ...L }); }
+    p.text(W + 22, Y(G(T)) + 20, "Logistic (S-shaped)", { size: 16, c: "blue", bold: true, ...L });
+    Object.assign(facts, { carrying_capacity: K, logistic_size_at_end: sig(G(T)), fastest_growth_at_size: sig(K / 2), fastest_growth_rate_per_time: sig((r * K) / 4), time_to_reach_half_K: tHalf > 0 ? sig(tHalf) : 0 });
+    note = "Logistic growth: dN/dt = rN(K − N)/K. Growth is slow at first, fastest at half the carrying capacity, then slows as N nears K.";
+  }
+  if (expo) {
+    const pts = curve(E), end = pts[pts.length - 1];
+    p.line(pts, { c: "red", w: 3.5 });
+    p.text(Math.min(end[0] + 12, W + 22), end[1] + (logi ? -6 : 6), "Exponential (J-shaped)", { size: 16, c: "red", bold: true, ...L });
+    facts.exponential_size_at_end = sig(E(T));
+    note = `Exponential growth: dN/dt = rN, with no limit on resources.${note ? " " + note : ""}`;
+  }
+  return finish(p, { scale: "scale", note: `${note} The numbers are the ones given for this example, not data from a real population.`, facts });
+}
+
+// ---- The action potential: membrane potential against time at one point on an axon ----
+function actionPotential(spec) {
+  const rest = has(spec.resting_mV) ? num(spec.resting_mV) : -70, thr = has(spec.threshold_mV) ? num(spec.threshold_mV) : -55, peak = has(spec.peak_mV) ? num(spec.peak_mV) : 40;
+  need(rest >= -95 && rest <= -55 && thr > rest && thr <= -40 && peak >= 20 && peak <= 60, "Use a resting potential between −95 and −55 mV, a threshold above it (up to −40 mV) and a peak between +20 and +60 mV. The usual values are −70, −55 and +40.");
+  const sub = word(spec.stimulus) === "subthreshold", under = rest - 10;
+  const W = 520, H = 300, lo = -100, hi = 60, X = (t) => (t / 6) * W, Y = (v) => -((v - lo) / (hi - lo)) * H, p = pen();
+  const ease = (u) => (1 - Math.cos(Math.PI * u)) / 2;
+  // 0–1 ms rest, 1–1.5 the stimulus lifts it to threshold, 1.5–2 depolarization, 2–3 repolarization, 3–3.6 undershoot, 3.6–5 back to rest
+  const V = (t) => sub ? (t < 1 ? rest : t < 1.5 ? rest + (thr - rest) * 0.6 * ease((t - 1) / 0.5) : t < 2.5 ? rest + (thr - rest) * 0.6 * (1 - ease((t - 1.5) / 1)) : rest)
+    : t < 1 ? rest : t < 1.5 ? rest + (thr - rest) * ease((t - 1) / 0.5) : t < 2 ? thr + (peak - thr) * ease((t - 1.5) / 0.5) : t < 3 ? peak + (under - peak) * ease((t - 2) / 1) : t < 5 ? under + (rest - under) * ease((t - 3) / 2) : rest;
+  for (let v = lo; v <= hi; v += 20) { if (v > lo) p.line([[0, Y(v)], [W, Y(v)]], { w: 1, c: "#dcd9e8", bg: true }); p.text(-10, Y(v) + 6, (v > 0 ? "+" : "") + String(v).replace("-", "−"), { anchor: "end", size: 15, ...L, given: true }); }
+  for (let t = 0; t <= 6; t++) p.text(X(t), 22, String(t), { anchor: "middle", size: 15, ...L, given: true });
+  p.line([[0, 0], [0, -H - 14]], { w: 2.5 }); p.line([[0, 0], [W + 14, 0]], { w: 2.5 });
+  p.text(-58, -H - 26, "Membrane potential (mV)", { size: 17, bold: true, ...L }); p.text(W / 2, 48, "Time (ms)", { anchor: "middle", size: 17, bold: true, ...L });
+  p.line([[0, Y(thr)], [W, Y(thr)]], { w: 1.8, dash: "7 6", c: "#d9781f" }); p.text(W + 10, Y(thr) + 6, `Threshold (${String(thr).replace("-", "−")} mV)`, { size: 15, c: "#d9781f", bold: true, ...L });
+  p.line([[0, Y(rest)], [W, Y(rest)]], { w: 1.4, dash: "3 6", c: "#6b6880" }); p.text(W + 10, Y(rest) + 6, `Resting potential (${String(rest).replace("-", "−")} mV)`, { size: 15, c: "#6b6880", bold: true, ...L });
+  p.line(Array.from({ length: 241 }, (_, i) => [X(i / 40), Y(V(i / 40))]), { c: "blue", w: 3.5 });
+  p.arrow(X(1), Y(lo) - 4, X(1), Y(rest) + 14, { w: 2.5, c: "#2b2a3a" }); p.text(X(1) + 8, Y(lo) - 10, "stimulus", { size: 15, ...L });
+  if (sub) {
+    p.text(X(2.6), Y(-20), "No action potential:", { size: 17, bold: true, c: "red", ...L }); p.text(X(2.6), Y(-20) + 22, "the stimulus did not reach threshold", { size: 16, c: "red", ...L }); p.text(X(2.6), Y(-20) + 44, "(all-or-none response)", { size: 16, c: "red", ...L });
+    return finish(p, { scale: "schematic", note: "An action potential is all-or-none. A stimulus too weak to bring the membrane to threshold gives only a small local change that dies away.", facts: { fires: false, resting_mV: rest, threshold_mV: thr, reason: "stimulus below threshold: all-or-none" } });
+  }
+  p.text(X(0.12), Y(22), "1 Depolarization", { size: 15, bold: true, c: "red", ...L }); p.text(X(0.12), Y(22) + 19, "Na⁺ channels", { size: 15, c: "red", ...L }); p.text(X(0.12), Y(22) + 38, "open: Na⁺ enters", { size: 15, c: "red", ...L });
+  p.text(X(2.75), Y(10), "2 Repolarization:", { size: 16, bold: true, c: "green", ...L }); p.text(X(2.75), Y(10) + 20, "Na⁺ channels close, K⁺ channels", { size: 15, c: "green", ...L }); p.text(X(2.75), Y(10) + 39, "open, K⁺ leaves", { size: 15, c: "green", ...L });
+  p.text(X(3.45), Y(-26), "3 Hyperpolarization:", { size: 15, bold: true, c: "purple", ...L }); p.text(X(3.45), Y(-26) + 19, "the Na⁺/K⁺ pump and leak", { size: 15, c: "purple", ...L }); p.text(X(3.45), Y(-26) + 38, "channels restore rest", { size: 15, c: "purple", ...L });
+  p.line([[X(2), Y(peak) - 12], [X(4.6), Y(peak) - 12]], { w: 2, c: "#6b6880" }); p.line([[X(2), Y(peak) - 18], [X(2), Y(peak) - 6]], { w: 2, c: "#6b6880" }); p.line([[X(4.6), Y(peak) - 18], [X(4.6), Y(peak) - 6]], { w: 2, c: "#6b6880" }); p.text(X(3.3), Y(peak) - 20, "refractory period", { anchor: "middle", size: 15, c: "#6b6880", ...L });
+  return finish(p, { scale: "schematic", note: "The shape is the standard one; exact times and voltages vary between neurons. The potential is the inside of the axon measured against the outside.", facts: { fires: true, resting_mV: rest, threshold_mV: thr, peak_mV: peak, order: ["resting potential", "depolarization (sodium ions enter)", "repolarization (potassium ions leave)", "hyperpolarization", "resting potential restored (sodium-potassium pump)"], rule: "all-or-none: every action potential in a neuron is the same size" } });
+}
+
+// ---- Negative feedback. The loops are fixed, so a hormone can never be drawn doing the opposite of its job. ----
+const TWO_WAY = {
+  blood_glucose: { name: "Blood glucose", set: ["Normal blood", "glucose"], up: ["Blood glucose rises", "(after a meal)"], upSense: ["Beta cells of the", "pancreas release insulin"], upDo: ["Cells take up glucose; liver", "and muscle store glycogen"], upEnd: "Blood glucose falls", down: ["Blood glucose falls", "(between meals, exercise)"], downSense: ["Alpha cells of the", "pancreas release glucagon"], downDo: ["Liver breaks glycogen", "down into glucose"], downEnd: "Blood glucose rises", facts: { raises: "glucagon (alpha cells)", lowers: "insulin (beta cells)" } },
+  body_temperature: { name: "Body temperature", set: ["Normal body", "temperature (~37 °C)"], up: ["Body temperature rises"], upSense: ["Hypothalamus detects", "the rise"], upDo: ["Skin blood vessels dilate;", "sweat glands release sweat"], upEnd: "Heat is lost; temperature falls", down: ["Body temperature falls"], downSense: ["Hypothalamus detects", "the fall"], downDo: ["Skin blood vessels constrict;", "muscles shiver"], downEnd: "Heat is kept and made; it rises", facts: { control_centre: "hypothalamus" } },
+  water_balance: { name: "Water balance (osmoregulation)", set: ["Normal blood", "concentration"], up: ["Blood too concentrated", "(too little water)"], upSense: ["Hypothalamus signals the", "posterior pituitary: more ADH"], upDo: ["Distal tubule and collecting duct", "reabsorb more water"], upEnd: "Less, more concentrated urine", down: ["Blood too dilute", "(too much water)"], downSense: ["Hypothalamus signals the", "posterior pituitary: less ADH"], downDo: ["Distal tubule and collecting duct", "reabsorb less water"], downEnd: "More, dilute urine", facts: { hormone: "ADH (antidiuretic hormone)", released_by: "posterior pituitary", acts_on: "distal tubule and collecting duct" } },
+};
+const AXES = {
+  thyroid: { name: "Thyroid hormone", chain: [["Hypothalamus", "TRH (releasing hormone)"], ["Anterior pituitary", "TSH"], ["Thyroid gland", "Thyroxine (T₄)"]], effect: ["Body cells: metabolic", "rate goes up"], hormone: "thyroxine" },
+  cortisol: { name: "Long-term stress response", chain: [["Hypothalamus", "CRH (releasing hormone)"], ["Anterior pituitary", "ACTH"], ["Adrenal cortex", "Cortisol"]], effect: ["Liver and other cells:", "blood glucose goes up"], hormone: "cortisol" },
+};
+function feedbackLoop(spec) {
+  const key = word(spec.system).replace(/^glucose$|^blood_sugar$/, "blood_glucose").replace(/^temperature$|^thermoregulation$/, "body_temperature").replace(/^water$|^adh$|^osmoregulation$/, "water_balance").replace(/^thyroxine$/, "thyroid").replace(/^stress$/, "cortisol");
+  const p = pen();
+  if (AXES[key]) {
+    const A = AXES[key], bw = 250, bh = 50, gap = 118;
+    A.chain.forEach(([gland, hormone], i) => { const y = i * gap; box(p, 0, y, bw, bh, gland, "#c9d8f0", 18); p.arrow(0, y + bh / 2 + 3, 0, y + gap - bh / 2 - 3, { w: 3, c: "green" }); p.text(14, y + gap / 2 + 5, hormone, { size: 16, c: "green", bold: true, ...L }); p.text(-14, y + gap / 2 + 5, "stimulates", { anchor: "end", size: 14, c: "green", ...L }); });
+    box(p, 0, 3 * gap, bw, 58, A.effect, "#cfe9c0", 16);
+    // the hormone travels back up in the blood and turns the first two glands down
+    const x = bw / 2 + 112, yFrom = 2 * gap + gap / 2;
+    p.line([[5, yFrom + 24], [x, yFrom + 24], [x, 0]], { w: 2.6, c: "red", dash: "8 6" });
+    p.arrow(x, gap, bw / 2 + 5, gap, { w: 2.6, c: "red" }); p.arrow(x, 0, bw / 2 + 5, 0, { w: 2.6, c: "red" });
+    p.text(x + 10, gap / 2 - 8, "Negative feedback:", { size: 15, bold: true, c: "red", ...L }); p.text(x + 10, gap / 2 + 11, `high ${A.hormone} inhibits`, { size: 15, c: "red", ...L }); p.text(x + 10, gap / 2 + 30, "both glands", { size: 15, c: "red", ...L });
+    p.text(-bw / 2, -bh / 2 - 22, A.name, { size: 21, bold: true, ...L });
+    return finish(p, { scale: "schematic", note: "Solid green arrows stimulate; dashed red arrows inhibit. When the final hormone is high, less of the first two is released, so its level stays steady.", facts: { system: key, pathway: A.chain.map(([g, h]) => `${g} releases ${h.replace(/ \(.*\)/, "")}`), feedback: `${A.hormone} inhibits the hypothalamus and the anterior pituitary (negative feedback)` } });
+  }
+  const S = TWO_WAY[key];
+  need(S, 'system must be "blood_glucose", "body_temperature", "water_balance", "thyroid" or "cortisol" (the long-term stress response). Other loops are not drawn yet: explain them in words, or use concept_map with layout "cycle".');
+  const bw = 268, bh = 56, dx = 300, dy = 104;
+  box(p, 0, 0, 220, 58, S.set, "#fff3b8", 17);
+  const half = (sgn, a, b, c, end, col, fill) => {
+    const y = sgn * dy;
+    box(p, -dx, y, bw, bh, a, fill); box(p, 0, y + sgn * 8, bw, bh, b, fill); box(p, dx, y, bw, bh, c, fill);
+    // out from the set point to the disturbance, along the row, and back to the set point
+    p.arrow(-112, sgn * 16, -dx + 60, y - sgn * (bh / 2 + 3), { w: 2.8, c: col });
+    p.arrow(-dx + bw / 2 + 2, y + sgn * 4, -bw / 2 - 3, y + sgn * 6, { w: 2.8, c: col }); p.arrow(bw / 2 + 2, y + sgn * 6, dx - bw / 2 - 3, y + sgn * 4, { w: 2.8, c: col });
+    p.arrow(dx - 60, y - sgn * (bh / 2 + 3), 112, sgn * 16, { w: 2.8, c: col });
+    p.text(dx - 40, sgn * 44 + 5, end, { size: 15, bold: true, c: col, ...L });
+  };
+  half(-1, S.up, S.upSense, S.upDo, S.upEnd, "red", "#f6c9c9"); half(1, S.down, S.downSense, S.downDo, S.downEnd, "blue", "#c9d8f0");
+  p.text(-dx - bw / 2, -dy - bh / 2 - 24, `${S.name}: negative feedback`, { size: 21, bold: true, ...L });
+  return finish(p, { scale: "schematic", note: "Each loop undoes the change that started it, so the value returns to its set point. That is what makes the feedback negative.", facts: { system: key, when_it_rises: [S.up.join(" "), S.upSense.join(" "), S.upDo.join(" "), S.upEnd], when_it_falls: [S.down.join(" "), S.downSense.join(" "), S.downDo.join(" "), S.downEnd], ...S.facts } });
+}
+
+// ---- Transport across the cell membrane. Outside the cell is always at the top. ----
+function bilayer(p, x0, x1, skip = []) {
+  for (let x = x0; x <= x1; x += 17) { if (skip.some(([a, b]) => x > a - 9 && x < b + 9)) continue; for (const s of [-1, 1]) { p.circle(x, s * 30, 7, { fill: "#f2b84b", op: 1, w: 1.2 }); p.line([[x - 3, s * 23], [x - 3, s * 4]], { w: 1.3, c: "#8a6a3a" }); p.line([[x + 3, s * 23], [x + 3, s * 4]], { w: 1.3, c: "#8a6a3a" }); } }
+}
+const dots = (p, pts, col, r = 6) => pts.forEach(([x, y]) => p.circle(x, y, r, { fill: col, op: 1, w: 1 }));
+function membraneTransport(spec) {
+  const mode = word(spec.process || spec.show).replace(/^na_k_pump$|^sodium_potassium$/, "sodium_potassium_pump") || "overview";
+  need(["overview", "sodium_potassium_pump", "osmosis"].includes(mode), 'process must be "overview" (simple diffusion, facilitated diffusion and active transport side by side), "sodium_potassium_pump" or "osmosis".');
+  const p = pen();
+  if (mode === "osmosis") {
+    // a selectively permeable membrane down the middle; water moves towards the side with more solute
+    const W = 440, H = 240;
+    p.line(rrect(0, 0, W, H, 8), { close: true, w: 2.5 }); p.line([[W / 2, 0], [W / 2, H]], { w: 3, dash: "5 7", c: "#8a6a3a" });
+    p.line(rrect(1, 60, W / 2 - 2, H - 61, 6), { close: true, fill: "#c9e3f6", op: 0.8, w: 0 }); p.line(rrect(W / 2 + 1, 60, W / 2 - 2, H - 61, 6), { close: true, fill: "#c9e3f6", op: 0.8, w: 0 });
+    dots(p, [[60, 120], [150, 190]], "#7a4fd0", 9); dots(p, [[260, 95], [300, 150], [350, 100], [390, 180], [280, 205], [340, 200], [400, 125], [250, 160]], "#7a4fd0", 9);
+    p.arrow(W / 2 - 70, 140, W / 2 + 70, 140, { w: 4.5, c: "blue" }); p.text(W / 2, 126, "net movement of water", { anchor: "middle", size: 16, bold: true, c: "blue", ...L });
+    p.text(W / 4, -34, "Low solute concentration", { anchor: "middle", size: 16, bold: true, ...L }); p.text(W / 4, -14, "(hypotonic: more free water)", { anchor: "middle", size: 15, ...L });
+    p.text((3 * W) / 4, -34, "High solute concentration", { anchor: "middle", size: 16, bold: true, ...L }); p.text((3 * W) / 4, -14, "(hypertonic: less free water)", { anchor: "middle", size: 15, ...L });
+    p.text(W / 2, H + 24, "Selectively permeable membrane: water passes, the solute (purple) cannot", { anchor: "middle", size: 15, c: "#8a6a3a", ...L });
+    return finish(p, { scale: "model", note: "Osmosis is the diffusion of water across a selectively permeable membrane, from where solute is less concentrated to where it is more concentrated. It needs no ATP.", facts: { process: "osmosis", water_moves: "from the hypotonic side (low solute) to the hypertonic side (high solute)", energy: "passive: no ATP" } });
+  }
+  if (mode === "sodium_potassium_pump") {
+    bilayer(p, -260, 260, [[-62, 62]]);
+    p.line(rrect(-60, -52, 120, 104, 22), { close: true, fill: "#9cc4f0", op: 0.95, w: 2.5 }); p.text(0, -2, "Na⁺/K⁺", { anchor: "middle", size: 16, bold: true, ...L }); p.text(0, 17, "pump", { anchor: "middle", size: 16, bold: true, ...L });
+    p.text(-260, -142, "Outside the cell: high Na⁺, low K⁺", { size: 17, bold: true, ...L }); p.text(-260, 150, "Inside the cell (cytoplasm): low Na⁺, high K⁺", { size: 17, bold: true, ...L });
+    p.arrow(-44, 66, -44, -66, { w: 3.5, c: "#e0533d" }); dots(p, [[-66, -84], [-46, -102], [-26, -84]], "#e0533d", 8); p.text(-84, -86, "3 Na⁺ pumped out", { anchor: "end", size: 16, bold: true, c: "#e0533d", ...L });
+    p.arrow(44, -66, 44, 66, { w: 3.5, c: "#3d8f4a" }); dots(p, [[32, 86], [56, 102]], "#3d8f4a", 8); p.text(76, 100, "2 K⁺ pumped in", { size: 16, bold: true, c: "#3d8f4a", ...L });
+    p.text(-78, 102, "ATP → ADP + Pᵢ", { anchor: "end", size: 16, bold: true, c: "#d9781f", ...L }); p.arrow(-74, 92, -58, 58, { w: 2.2, c: "#d9781f" });
+    return finish(p, { scale: "model", note: "Active transport: both ions are moved against their concentration gradients, which is why one ATP is used for each cycle. Three positive charges leave for every two that enter, so the inside ends up more negative.", facts: { process: "sodium-potassium pump", sodium_ions_out_per_cycle: 3, potassium_ions_in_per_cycle: 2, atp_per_cycle: 1, type: "active transport (against both gradients)", net_charge: "one positive charge leaves the cell each cycle" } });
+  }
+  const cols = [-250, 0, 250];
+  bilayer(p, -372, 372, [[-18, 18], [232, 268]]);
+  p.text(-372, -150, "Outside the cell", { size: 17, bold: true, ...L }); p.text(-372, 126, "Inside the cell (cytoplasm)", { size: 17, bold: true, ...L });
+  // simple diffusion: small non-polar molecules straight through the bilayer, high to low
+  dots(p, [[-290, -84], [-262, -100], [-234, -82], [-270, -64], [-214, -104]], "#7a4fd0"); dots(p, [[-250, 84]], "#7a4fd0");
+  p.arrow(cols[0], -52, cols[0], 62, { w: 4, c: "#7a4fd0" });
+  // facilitated diffusion: through a channel protein, still high to low
+  p.line(rrect(-18, -50, 13, 100, 6), { close: true, fill: "#9cc4f0", op: 0.95, w: 2 }); p.line(rrect(5, -50, 13, 100, 6), { close: true, fill: "#9cc4f0", op: 0.95, w: 2 });
+  dots(p, [[-40, -84], [-12, -100], [16, -82], [40, -100], [-20, -66]], "#e0533d"); dots(p, [[10, 86]], "#e0533d");
+  p.arrow(cols[1], -60, cols[1], 68, { w: 4, c: "#e0533d" });
+  // active transport: a carrier protein (pump) moves the substance from low to high, using ATP
+  p.line(rrect(232, -50, 36, 100, 14), { close: true, fill: "#f2a7c3", op: 0.95, w: 2 });
+  dots(p, [[244, -86]], "#3d8f4a"); dots(p, [[200, 92], [226, 108], [318, 92], [300, 112], [252, 76]], "#3d8f4a");
+  p.arrow(cols[2], 44, cols[2], -70, { w: 4, c: "#3d8f4a" }); p.text(cols[2] + 28, 62, "ATP", { size: 16, bold: true, c: "#d9781f", ...L });
+  [["Simple diffusion", "high → low concentration", "no protein, no ATP"], ["Facilitated diffusion", "high → low concentration", "channel or carrier protein, no ATP"], ["Active transport", "low → high concentration", "carrier protein (pump), uses ATP"]].forEach((t, i) => t.forEach((s, k) => p.text(cols[i], 168 + k * 20, s, { anchor: "middle", size: k ? 14.5 : 17, bold: !k, ...L })));
+  return finish(p, { scale: "model", note: "The dots show concentration: many on one side, few on the other. Passive transport runs down the gradient; active transport runs up it and costs energy.", facts: { simple_diffusion: { direction: "high to low concentration", protein: false, atp: false }, facilitated_diffusion: { direction: "high to low concentration", protein: "channel or carrier", atp: false }, active_transport: { direction: "low to high concentration", protein: "carrier (pump)", atp: true } } });
+}
+
+// ---- The nephron: a fixed drawing. Labels only ever point at the part that was drawn. ----
+function nephron(spec) {
+  const p = pen(), tube = { w: 9, c: "#e0a53d" };
+  const squig = (x0, x1, y, n) => Array.from({ length: n * 12 + 1 }, (_, i) => [x0 + ((x1 - x0) * i) / (n * 12), y + 16 * Math.sin((i * Math.PI) / 6)]);
+  // blood side
+  p.arrow(-150, -70, -52, -16, { w: 5, c: "#d9342b" }); p.arrow(-46, 22, -150, 78, { w: 5, c: "#2f5fb8" });
+  for (let a = 0; a < 360; a += 45) p.circle(26 * Math.cos((a * Math.PI) / 180) * 0.7, 26 * Math.sin((a * Math.PI) / 180) * 0.7, 9, { fill: "#e0533d", op: 0.95, w: 1 });
+  p.circle(0, 0, 9, { fill: "#e0533d", op: 0.95, w: 1 });
+  // Bowman's capsule: a cup open towards the arterioles
+  p.line(Array.from({ length: 31 }, (_, i) => { const a = (-118 + (236 * i) / 30) * (Math.PI / 180); return [46 * Math.cos(a), 46 * Math.sin(a)]; }), tube);
+  // proximal tubule → descending limb → hairpin → ascending limb → distal tubule → collecting duct
+  const prox = squig(46, 190, 0, 3); p.line(prox, tube);
+  p.line([[190, 0], [214, 0], [214, 250]], tube); p.line(Array.from({ length: 13 }, (_, i) => { const a = (i * Math.PI) / 12; return [244 - 30 * Math.cos(a), 250 + 30 * Math.sin(a)]; }), tube); p.line([[274, 250], [274, -70]], tube);
+  p.line(squig(274, 410, -70, 3), tube); p.line([[410, -70], [440, -70], [440, 330]], { w: 12, c: "#c98a2a" });
+  p.arrow(440, 334, 440, 372, { w: 4, c: "#c98a2a" });
+  p.line([[-190, 150], [560, 150]], { w: 1.6, dash: "9 7", c: "#9a98ab" }); p.text(-190, 140, "Cortex", { size: 15, c: "#6b6880", ...L }); p.text(-190, 170, "Medulla", { size: 15, c: "#6b6880", ...L });
+  // the three processes, each with its own arrow in its own colour
+  p.arrow(14, -4, 40, -28, { w: 3, c: "purple" }); p.text(-30, -92, "1 Filtration: water and small solutes are", { size: 15, bold: true, c: "purple", ...L }); p.text(-30, -73, "forced out of the blood into the capsule", { size: 15, c: "purple", ...L });
+  p.arrow(130, 20, 130, 58, { w: 3, c: "green" }); ["2 Reabsorption:", "glucose, ions and", "water return to", "the blood"].forEach((t, k) => p.text(72, 78 + k * 19, t, { size: 15, bold: !k, c: "green", ...L }));
+  p.arrow(342, -128, 342, -90, { w: 3, c: "red" }); p.text(290, -156, "3 Secretion: H⁺, K⁺ and some drugs", { size: 15, bold: true, c: "red", ...L }); p.text(290, -137, "move from the blood into the tubule", { size: 15, c: "red", ...L });
+  const lab = (x, y, s, tx, ty, anchor = "start") => { p.line([[tx + (anchor === "end" ? 4 : -4), ty - 5], [x, y]], { w: 1.3, c: "#6b6880" }); p.text(tx, ty, s, { anchor, size: 15, ...L }); };
+  lab(-104, -45, "Afferent arteriole (blood in)", -160, -84, "end"); lab(-104, 54, "Efferent arteriole (blood out)", -160, 100, "end");
+  lab(-24, 3, "Glomerulus", -166, 8, "end"); lab(12, 46, "Bowman's capsule", 44, 92, "end");
+  lab(150, -14, "Proximal tubule", 120, -40); lab(214, 210, "Loop of Henle: descending limb", 196, 300, "end"); lab(274, 190, "ascending limb", 292, 214);
+  lab(380, -56, "Distal tubule", 372, -22); lab(440, 250, "Collecting duct", 458, 256); p.text(458, 368, "Urine to the renal pelvis", { size: 15, bold: true, ...L });
+  return finish(p, { scale: "schematic", note: "One nephron, simplified. Filtrate flows from Bowman's capsule through the proximal tubule, the loop of Henle and the distal tubule into the collecting duct. The descending limb lets water out; the ascending limb moves salt out and is impermeable to water.", facts: { order_of_flow: ["glomerulus", "Bowman's capsule", "proximal tubule", "loop of Henle (descending limb)", "loop of Henle (ascending limb)", "distal tubule", "collecting duct"], filtration: "in the glomerulus, from blood into Bowman's capsule", reabsorption: "from the tubule back into the blood (most of it in the proximal tubule)", secretion: "from the blood into the tubule (mainly the distal tubule)", blood_in: "afferent arteriole", blood_out: "efferent arteriole" } });
+}
+for (const [name, fn] of [["population_growth", populationGrowth], ["action_potential", actionPotential], ["feedback_loop", feedbackLoop], ["membrane_transport", membraneTransport], ["nephron", nephron]]) diagrams._add(name, "biology", fn);
 })();

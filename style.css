@@ -4033,6 +4033,30 @@ body.tutor-full { overflow: hidden; }
 @media (max-width: 820px) { .courses-bars { grid-template-columns: minmax(0, 1fr); } .course-bar { min-height: 56px; } }
 @media (prefers-reduced-motion: reduce) { .course-bar, .course-bar::after { transition: none; } }
 .courses-note { margin: 0; padding: 0 18px 12px; color: var(--carpet-muted); font-size: 0.86rem; }
+/* A course that follows a named book says which one, under its code. */
+.course-bar-t .course-bar-book { font-size: 0.74rem; opacity: 0.85; }
+/* Courses shown by unit (Biology 12): a row per unit; the open one shows its chapters underneath. */
+.courses-progress { margin: 0; padding: 0 18px 12px; color: var(--text); font-size: 0.86rem; }
+.course-unit { display: flex; align-items: center; gap: 12px; width: calc(100% - 36px); margin: 0 18px 8px; min-height: 52px; padding: 10px 14px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; }
+.course-unit:last-child { margin-bottom: 18px; }
+.course-unit-t { display: grid; gap: 2px; min-width: 0; }
+.course-unit-t strong { font-size: 0.98rem; line-height: 1.25; }
+.course-unit-t span { color: var(--carpet-muted); font-size: 0.8rem; }
+.course-unit::after { content: ""; flex: none; margin-left: auto; width: 7px; height: 7px; border-right: 2px solid var(--carpet-muted); border-bottom: 2px solid var(--carpet-muted); transform: translateY(-2px) rotate(45deg); transition: transform 0.16s ease; }
+.course-unit[aria-expanded="true"] { border-color: var(--learn); background: color-mix(in srgb, var(--learn) 12%, var(--panel-2)); }
+.course-unit[aria-expanded="true"]::after { border-color: var(--learn); transform: translateY(2px) rotate(-135deg); }
+.course-unit[aria-expanded="true"] + .courses-chapters { padding-top: 4px; }
+.course-unit:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) { .course-unit:hover { border-color: var(--learn); } }
+@media (prefers-reduced-motion: reduce) { .course-unit::after { transition: none; } }
+.courses-chapters[hidden] { display: none; }
+/* Under a section: the page it starts on, and how far the student has got. */
+.course-sec-t .course-sec-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: 0.8rem; }
+.course-sec-meta .course-sec-page { color: var(--carpet-muted); font-size: inherit; }
+.course-sec-meta .course-sec-status { font-size: inherit; font-weight: 700; color: var(--carpet-muted); }
+.course-sec-meta .course-sec-status.is-going { color: var(--yellow); }
+.course-sec-meta .course-sec-status.is-done { color: var(--practice, #4ade80); }
+.course-sec[data-status="done"] .course-sec-n::after { content: " ✓"; }
 .courses-chapters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 18px 16px; }
 .course-ch { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--edge); border-radius: 12px; background: var(--panel-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; touch-action: manipulation; transition: border-color 120ms ease-out, background-color 120ms ease-out; }
 .course-ch-n { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: color-mix(in srgb, var(--learn) 22%, transparent); color: var(--learn); font-family: var(--sign); }

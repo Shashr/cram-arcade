@@ -7,8 +7,9 @@
    should be able to do by the end of each (from Ontario's curriculum expectations for the
    course), and the mistakes worth watching for. No textbook text is stored or shown; the
    tutor teaches every topic itself. Chapter and section numbers match the books most Ontario
-   schools use (McGraw-Hill Ryerson "Advanced Functions 12" and "Calculus and Vectors 12",
-   Nelson "Physics 12"), so they line up with homework.
+   schools use (McGraw-Hill Ryerson "Advanced Functions 12", "Calculus and Vectors 12" and
+   "Biology 12", Nelson "Physics 12"), so they line up with homework. Biology 12 also carries
+   its units and the printed page each section starts on (from the table of contents only).
 
    A section is [number, topic, what the student should be able to do, the mistake to watch
    for, and optionally the checked diagram that suits it]. */
@@ -245,6 +246,73 @@ const COURSES = [
     ],
   },
   {
+    id: "sbi4u", code: "SBI4U", name: "Biology 12", grade: "Grade 12", subject: "Biology", byUnit: true,
+    book: "McGraw-Hill Ryerson Biology 12 (2011)",
+    note: "Ontario Grade 12, university preparation. Units, chapters and sections follow McGraw-Hill Ryerson Biology 12 (2011), with the page each section starts on. Lessons are taught in the tutor's own words; the book's text is not stored here.",
+    // The printed page each section starts on, as listed in the book's table of contents.
+    pages: { "1.1": 10, "1.2": 18, "1.3": 32, "2.1": 58, "2.2": 72, "3.1": 114, "3.2": 122, "3.3": 134, "4.1": 156, "4.2": 166, "5.1": 204, "5.2": 219, "6.1": 244, "6.2": 251, "6.3": 257, "6.4": 267, "7.1": 286, "7.2": 301, "8.1": 344, "8.2": 349, "8.3": 363, "8.4": 370, "9.1": 390, "9.2": 396, "9.3": 404, "9.4": 414, "10.1": 444, "10.2": 449, "10.3": 456, "11.1": 498, "11.2": 509, "11.3": 520, "12.1": 550, "12.2": 557 },
+    chapters: [
+      { n: 1, title: "The Molecules of Life", unit: "Unit 1: Biochemistry", sections: [
+        ["1.1", "Chemistry in Living Systems", "Explain how electronegativity makes bonds polar or non-polar, why water is polar and forms hydrogen bonds, and how that accounts for water's properties; tell intramolecular bonds from intermolecular forces; recognise the main functional groups.", "Calling a hydrogen bond a bond inside one water molecule, when it is the attraction between molecules.", "molecule"],
+        ["1.2", "Biologically Important Molecules", "For carbohydrates, lipids, proteins and nucleic acids: name the monomer, the bond that joins monomers (glycosidic, ester, peptide, phosphodiester), draw or recognise the structure, and link structure to function, including the four levels of protein structure.", "Calling lipids polymers of a repeating monomer, or mixing up which linkage belongs to which macromolecule."],
+        ["1.3", "Biochemical Reactions", "Describe neutralization, redox, condensation (dehydration synthesis) and hydrolysis reactions; explain how enzymes lower activation energy, the induced-fit model, and how temperature, pH, concentration and competitive or non-competitive inhibitors change enzyme activity.", "Saying an enzyme is used up in the reaction, or that it changes how much energy the reaction releases overall.", "energy_profile"],
+      ] },
+      { n: 2, title: "The Cell and Its Components", unit: "Unit 1: Biochemistry", sections: [
+        ["2.1", "Structures and Functions of Eukaryotic Cells", "Identify the organelles of animal and plant cells and say what each does; follow a protein through the endomembrane system from rough ER to the Golgi apparatus to a vesicle; describe the cytoskeleton and the fluid mosaic model of the membrane.", "Giving an organelle's name without its job, or treating the membrane as a rigid wall rather than a fluid layer of phospholipids and proteins.", "cell"],
+        ["2.2", "The Transport of Substances Across a Cell Membrane", "Compare simple diffusion, osmosis, facilitated diffusion and active transport by direction, need for a protein and need for ATP; predict water movement in hypotonic, isotonic and hypertonic solutions; describe the sodium-potassium pump, endocytosis and exocytosis.", "Saying water moves towards the lower solute concentration, or that facilitated diffusion uses ATP because a protein is involved.", "membrane_transport"],
+      ] },
+      { n: 3, title: "Energy and Cellular Respiration", unit: "Unit 2: Metabolic Processes", sections: [
+        ["3.1", "Metabolism and Energy", "Tell anabolic from catabolic pathways; apply the first and second laws of thermodynamics to cells; explain how ATP couples exergonic to endergonic reactions, and the roles of NAD⁺ and FAD as electron carriers in redox reactions.", "Saying energy is 'made' in respiration; it is transferred from glucose to ATP, with much of it lost as heat."],
+        ["3.2", "Aerobic Respiration", "Follow glucose through glycolysis, pyruvate oxidation, the Krebs cycle and the electron transport chain: where each happens, what goes in and comes out, and how chemiosmosis uses the proton gradient to make ATP; account for the ATP yield.", "Placing glycolysis in the mitochondrion, or saying oxygen reacts with glucose directly; oxygen is the final electron acceptor at the end of the chain.", "energy_process"],
+        ["3.3", "Anaerobic Respiration and Fermentation", "Explain how cells regenerate NAD⁺ without oxygen so glycolysis can continue; compare lactate and ethanol fermentation with aerobic respiration by products and ATP yield; give uses of fermentation.", "Thinking fermentation itself makes extra ATP; its job is to recycle NAD⁺, and the only ATP comes from glycolysis."],
+      ] },
+      { n: 4, title: "Photosynthesis", unit: "Unit 2: Metabolic Processes", sections: [
+        ["4.1", "Capturing Solar Energy: The Light-Dependent Reactions", "Describe the chloroplast (thylakoids, grana, stroma) and how pigments absorb light; follow electrons from water through photosystem II and photosystem I; explain how the proton gradient makes ATP and how NADPH forms; say where the oxygen comes from.", "Saying the oxygen released comes from carbon dioxide; it comes from splitting water.", "energy_process"],
+        ["4.2", "Fixing Carbon Dioxide: The Light-Independent Reactions", "Follow the Calvin cycle in the stroma through carbon fixation by rubisco, reduction using ATP and NADPH, and regeneration of RuBP; link the two sets of reactions; compare how C3, C4 and CAM plants limit photorespiration.", "Calling these the 'dark reactions' and concluding they happen at night; they depend on ATP and NADPH from the light-dependent reactions.", "energy_process"],
+      ] },
+      { n: 5, title: "The Structure and Function of DNA", unit: "Unit 3: Molecular Genetics", sections: [
+        ["5.1", "DNA Structure and Organization in the Cell", "Describe the experiments that showed DNA is the hereditary material; build a nucleotide; explain the double helix with antiparallel strands, complementary base pairing and Chargaff's rule; compare how DNA is packaged in prokaryotes and eukaryotes.", "Pairing A with G or C with T, or drawing both strands running in the same 5′ to 3′ direction.", "dna"],
+        ["5.2", "DNA Replication", "Explain semi-conservative replication and the evidence for it; give the job of helicase, primase, DNA polymerase and ligase; explain why one strand is made continuously and the other in Okazaki fragments; describe proofreading and repair.", "Saying DNA polymerase can build in either direction; it only adds nucleotides to a 3′ end, so new strands grow 5′ to 3′.", "dna"],
+      ] },
+      { n: 6, title: "Gene Expression", unit: "Unit 3: Molecular Genetics", sections: [
+        ["6.1", "The Transfer of Information from DNA", "State the central dogma, explain the one-gene/one-polypeptide idea, compare DNA with RNA and the kinds of RNA, and use the genetic code: triplet codons, start and stop codons, and why the code is redundant but not ambiguous.", "Reading codons from the DNA template strand instead of from the mRNA."],
+        ["6.2", "Transcription: Synthesizing RNA from DNA", "Describe initiation at the promoter, elongation by RNA polymerase and termination; write the mRNA made from a template strand; describe eukaryotic processing: the 5′ cap, the poly-A tail, and splicing out introns.", "Writing T in an RNA sequence, or copying the coding strand's complement instead of the template's.", "dna"],
+        ["6.3", "Translation: Synthesizing Proteins from mRNA", "Explain how tRNA anticodons match codons at the ribosome through initiation, elongation and termination; translate an mRNA into an amino acid sequence; predict the effect of substitution, insertion and deletion mutations.", "Starting translation at the first base rather than at the start codon AUG, or treating a stop codon as an amino acid.", "dna"],
+        ["6.4", "Regulation of Gene Expression", "Explain how the lac and trp operons switch genes on and off in prokaryotes, and describe the levels at which eukaryotes control expression, from chromatin and transcription factors to mRNA processing and protein breakdown.", "Mixing up the two operons: lactose switches the lac operon on, while tryptophan switches the trp operon off."],
+      ] },
+      { n: 7, title: "Genetic Research and Biotechnology", unit: "Unit 3: Molecular Genetics", sections: [
+        ["7.1", "Techniques for Producing and Analyzing DNA", "Explain how restriction enzymes and ligase make recombinant DNA, how plasmids clone a gene in bacteria, how PCR copies DNA, how gel electrophoresis separates fragments by size, and what DNA sequencing and profiling are used for.", "Reading a gel backwards: the smallest fragments travel farthest, towards the positive electrode."],
+        ["7.2", "Production and Regulation of Genetically Modified Organisms", "Describe how transgenic bacteria, plants and animals are made and used in medicine, farming and industry; weigh benefits against risks; outline how such products are assessed and regulated in Canada, and the social and ethical questions they raise.", "Arguing only one side; an assessment needs the benefit, the risk and who is affected by each."],
+      ] },
+      { n: 8, title: "The Nervous System and Homeostasis", unit: "Unit 4: Homeostasis", sections: [
+        ["8.1", "Human Body Systems and Homeostasis", "Define homeostasis; identify the sensor, control centre and effector in a feedback system; tell negative feedback, which reverses a change, from positive feedback, which amplifies it, with examples.", "Thinking negative feedback means a harmful result; it means the response opposes the change.", "feedback_loop"],
+        ["8.2", "Structures and Processes of the Nervous System", "Label a neuron; explain the resting membrane potential, then depolarization, repolarization and the refractory period of an action potential, the all-or-none principle, saltatory conduction along myelinated axons, and transmission across a synapse.", "Saying a stronger stimulus makes a bigger action potential; it makes more of them per second, each the same size.", "action_potential"],
+        ["8.3", "The Central Nervous System", "Describe the spinal cord and the main regions of the brain and what each controls; explain how the meninges, cerebrospinal fluid and blood-brain barrier protect the central nervous system.", "Swapping the cerebellum (balance and coordination) with the cerebrum (thought, voluntary movement, senses)."],
+        ["8.4", "The Peripheral Nervous System", "Tell the somatic from the autonomic system, and the sympathetic from the parasympathetic division by their effects on the body; trace a reflex arc from receptor to effector.", "Saying a reflex has to go through the brain first; the arc passes through the spinal cord, and the brain is told afterwards.", "body_system"],
+      ] },
+      { n: 9, title: "The Endocrine System", unit: "Unit 4: Homeostasis", sections: [
+        ["9.1", "The Glands and Hormones of the Endocrine System", "Locate the main endocrine glands and name their hormones; compare how steroid and water-soluble (protein) hormones act on target cells; explain how the hypothalamus controls the anterior and posterior pituitary.", "Saying a hormone affects every cell; it acts only on cells that have a receptor for it."],
+        ["9.2", "Hormonal Regulation of Growth, Development, and Metabolism", "Explain the roles of human growth hormone, thyroxine, calcitonin and parathyroid hormone, the negative feedback that keeps thyroxine and blood calcium steady, and what too much or too little of each hormone does.", "Mixing up calcitonin, which lowers blood calcium, with parathyroid hormone, which raises it.", "feedback_loop"],
+        ["9.3", "Hormonal Regulation of the Stress Response and Blood Sugar", "Compare the short-term stress response (epinephrine and norepinephrine from the adrenal medulla) with the long-term one (cortisol from the adrenal cortex); explain how insulin and glucagon control blood glucose, and the causes and effects of type 1 and type 2 diabetes.", "Mixing up glucagon, the hormone, with glycogen, the stored carbohydrate.", "feedback_loop"],
+        ["9.4", "Hormonal Regulation of the Reproductive System", "Explain how GnRH, FSH and LH control testosterone and sperm production in males; follow the ovarian and uterine cycles through the changes in FSH, LH, estrogen and progesterone; identify where feedback is negative and where it is positive.", "Missing that the mid-cycle LH surge is positive feedback from high estrogen, unlike most of the cycle."],
+      ] },
+      { n: 10, title: "Excretion and the Interaction of Systems", unit: "Unit 4: Homeostasis", sections: [
+        ["10.1", "Overview of the Excretory System", "Name the organs of the excretory system and their jobs; identify the nitrogenous wastes (ammonia, urea, uric acid) and where they come from; describe the regions of the kidney and the parts of a nephron and its blood supply.", "Mixing up the ureter (kidney to bladder) with the urethra (bladder to outside).", "nephron"],
+        ["10.2", "Urine Formation in the Nephron", "Explain glomerular filtration, tubular reabsorption, tubular secretion and water reabsorption: where along the nephron each happens, what moves, and how the loop of Henle and the collecting duct concentrate urine.", "Saying urine is simply filtered blood; most of the filtrate is reabsorbed, and some substances are secreted into it.", "nephron"],
+        ["10.3", "Other Functions and Disorders of the Excretory System", "Explain how ADH and aldosterone adjust water and salt balance and so blood volume and pressure; describe the kidney's part in keeping blood pH steady; describe disorders such as kidney stones and renal failure, dialysis and transplants.", "Saying ADH makes the body produce more urine; it makes the kidney reabsorb more water, so there is less.", "feedback_loop"],
+      ] },
+      { n: 11, title: "Describing Populations and Their Growth", unit: "Unit 5: Population Dynamics", sections: [
+        ["11.1", "Characteristics of Populations", "Calculate population density; estimate population size from quadrat and mark-recapture samples; recognise uniform, random and clumped distribution; read survivorship curves and link them to life history.", "Applying mark-recapture without checking its assumptions, such as marked animals mixing back in and no births, deaths or migration between samples."],
+        ["11.2", "Changes in Population Size", "Use births, deaths, immigration and emigration to find the change in population size and the growth rate; compare exponential (J-shaped) and logistic (S-shaped) growth and explain carrying capacity; compare r-selected and K-selected strategies.", "Treating carrying capacity as a fixed ceiling that a population can never pass, or reading the steep part of an S-curve as exponential growth that continues.", "population_growth"],
+        ["11.3", "Factors that Regulate Natural Populations", "Tell density-dependent factors (competition, predation, disease, parasitism) from density-independent ones (weather, natural disasters); explain predator-prey cycles, competition and the forms of symbiosis.", "Calling a harsh winter density-dependent; it affects the same fraction of a population whatever its density."],
+      ] },
+      { n: 12, title: "Human Populations", unit: "Unit 5: Population Dynamics", sections: [
+        ["12.1", "Human Population Growth", "Describe how the human population has grown and why it sped up; explain the demographic transition; read age-structure pyramids to predict whether a population will grow, hold steady or shrink.", "Reading an age pyramid's wide base as a large population, rather than as a young one that is set to grow.", "population_growth"],
+        ["12.2", "Managing Growth and Resources", "Explain ecological footprint and Earth's carrying capacity for humans; assess how population growth affects food, water, energy and biodiversity; evaluate ways of using resources sustainably.", "Counting population alone; impact depends on how many people there are and on how much each one consumes."],
+      ] },
+    ],
+  },
+  {
     id: "ibecon", code: "IB Econ", name: "Economics", grade: "IB Diploma", subject: "Economics", system: "IB",
     note: "IB Diploma Economics, SL and HL. Sections use the IB guide's numbering; topics marked HL are for Higher Level only.",
     chapters: [
@@ -344,6 +412,20 @@ const CHAPTER_VISUALS = {
     11: [["function_graph", "how the Lorentz factor γ grows with speed as a fraction of c", { functions: [{ expression: "1/sqrt(1 - x^2)", label: "γ = 1/√(1 − v²/c²)" }], x_min: 0, x_max: 0.99, y_min: 0, y_max: 8 }]],
     12: [["energy_levels", "an atom's allowed energy levels and the photon for each jump", { transitions: [{ from: 3, to: 2 }, { from: 2, to: 1 }] }], ["function_graph", "the photoelectric effect: maximum kinetic energy (eV) against frequency (×10¹⁵ Hz)", { functions: [{ expression: "4.136x - 2.3", label: "Eₖ = hf − W" }], x_min: 0, x_max: 2, y_min: -3, y_max: 6 }]],
   },
+  sbi4u: {
+    1: [["molecule", "a small molecule with every bond checked: water, to show polarity", { atoms: [{ el: "O" }, { el: "H" }, { el: "H" }], bonds: [{ a: 1, b: 2 }, { a: 1, b: 3 }], formula: "H2O" }], ["concept_map", "the four kinds of biological macromolecule side by side", { layout: "comparison", columns: [{ title: "Carbohydrates", points: ["Monomer: monosaccharide", "Bond: glycosidic linkage", "Energy and structure"] }, { title: "Proteins", points: ["Monomer: amino acid", "Bond: peptide bond", "Enzymes, transport, support"] }, { title: "Nucleic acids", points: ["Monomer: nucleotide", "Bond: phosphodiester bond", "Store and pass on information"] }] }], ["energy_profile", "how an enzyme lowers the activation energy without changing the overall energy change", { reactants_energy: 40, products_energy: 15, activation_energy: 70, catalysed_activation_energy: 30 }]],
+    2: [["cell", "an animal cell with its organelles labelled where they are drawn", { cell: "animal" }], ["cell", "a plant cell, to compare", { cell: "plant" }], ["membrane_transport", "simple diffusion, facilitated diffusion and active transport side by side, each arrow in the right direction", { process: "overview" }], ["membrane_transport", "the sodium-potassium pump: 3 Na⁺ out, 2 K⁺ in, one ATP", { process: "sodium_potassium_pump" }], ["membrane_transport", "osmosis across a selectively permeable membrane", { process: "osmosis" }]],
+    3: [["energy_process", "the stages of aerobic cellular respiration and where each happens", { process: "cellular_respiration", level: "grade12" }], ["concept_map", "aerobic respiration against the two kinds of fermentation", { layout: "comparison", columns: [{ title: "Aerobic respiration", points: ["Needs oxygen", "Ends with CO₂ and H₂O", "Most ATP per glucose"] }, { title: "Lactate fermentation", points: ["No oxygen needed", "Pyruvate becomes lactate", "2 ATP, from glycolysis"] }, { title: "Ethanol fermentation", points: ["No oxygen needed", "Makes ethanol and CO₂", "2 ATP, from glycolysis"] }] }]],
+    4: [["energy_process", "the two stages of photosynthesis, where each happens and what links them", { process: "photosynthesis", level: "grade12" }], ["concept_map", "the light-dependent and light-independent reactions compared", { layout: "comparison", columns: [{ title: "Light-dependent", points: ["In the thylakoid membranes", "Uses light and water", "Makes ATP, NADPH and O₂"] }, { title: "Light-independent", points: ["In the stroma (Calvin cycle)", "Uses CO₂, ATP and NADPH", "Makes G3P, then glucose"] }] }]],
+    5: [["dna", "both strands with complementary bases and antiparallel 5′ and 3′ ends", { sequence: "ATGCCGTA", process: "structure" }], ["dna", "replication: each old strand as the template for a new one", { sequence: "ATGCCGTA", process: "replication" }]],
+    6: [["dna", "transcription: the mRNA made from the template strand", { sequence: "ATGGCCTGA", process: "transcription" }], ["dna", "translation: codons read into amino acids from the start codon", { sequence: "ATGGCCAAGTGA", process: "translation" }]],
+    7: [["concept_map", "the steps for making recombinant DNA and cloning a gene", { layout: "sequence", nodes: [{ label: "Cut gene and plasmid" }, { label: "Sticky ends pair" }, { label: "Ligase joins them" }, { label: "Bacteria take up plasmid" }, { label: "Select and clone" }] }], ["concept_map", "one cycle of PCR: denature, anneal, extend", { layout: "cycle", nodes: [{ label: "Denature (heat)" }, { label: "Primers anneal" }, { label: "Polymerase extends" }] }]],
+    8: [["action_potential", "membrane potential against time: resting, depolarization, repolarization and the refractory period", {}], ["action_potential", "a stimulus below threshold: no action potential (all-or-none)", { stimulus: "subthreshold" }], ["body_system", "a reflex arc from receptor to effector", { system: "nervous" }], ["feedback_loop", "a negative feedback loop with sensor, control centre and effector: body temperature", { system: "body_temperature" }]],
+    9: [["feedback_loop", "insulin and glucagon keeping blood glucose steady", { system: "blood_glucose" }], ["feedback_loop", "hypothalamus, anterior pituitary and thyroid, with thyroxine feeding back", { system: "thyroid" }], ["feedback_loop", "the long-term stress response: ACTH and cortisol", { system: "cortisol" }]],
+    10: [["nephron", "one nephron with filtration, reabsorption and secretion shown where they happen", {}], ["body_system", "the organs of the excretory system in order", { system: "urinary" }], ["feedback_loop", "ADH and water balance", { system: "water_balance" }]],
+    11: [["population_growth", "exponential (J-shaped) and logistic (S-shaped) growth on one graph, with the carrying capacity", { model: "both", initial: 10, rate: 0.5, carrying_capacity: 1000, time: 20 }], ["population_growth", "logistic growth on its own, fastest at half the carrying capacity", { model: "logistic", initial: 50, rate: 0.8, carrying_capacity: 500, time: 15 }]],
+    12: [["population_growth", "the shape of exponential growth, with example numbers (not real census data)", { model: "exponential", initial: 100, rate: 0.2, time: 15 }]],
+  },
   ibecon: {
     1: [["ppc", "a production possibilities curve with efficient, inefficient and unattainable points and the opportunity cost of a move along it", { x_good: "Capital goods", y_good: "Consumer goods", x_max: 100, y_max: 80, points: [{ label: "A", x: 40, y: 73.3 }, { label: "B", x: 80, y: 48 }, { label: "C", x: 30, y: 30 }] }], ["ppc", "economic growth as an outward shift of the PPC", { x_good: "Capital goods", y_good: "Consumer goods", x_max: 100, y_max: 80, new_x_max: 120, new_y_max: 96 }]],
     2: [["market", "demand and supply from IB's Qd = a − bP and Qs = c + dP, with the equilibrium worked out", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 } }], ["market", "a shift in demand or supply and the new equilibrium", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, new_demand: { a: 120, b: 10 } }], ["market", "consumer and producer surplus shaded", { demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, show_surplus: true }]],
@@ -366,6 +448,47 @@ const COURSE_KEY = "cram-course"; // the open chapter, remembered per course
 let courseOpen = ""; // which course's bar is open; every course is closed when the page loads
 function openChapter(course) { try { return Number(JSON.parse(safeGet(COURSE_KEY) || "{}")[course.id]) || 0; } catch { return 0; } }
 function setChapter(course, n) { let all = {}; try { all = JSON.parse(safeGet(COURSE_KEY) || "{}") || {}; } catch { all = {}; } if (typeof all !== "object") all = {}; all[course.id] = n; safeSet(COURSE_KEY, JSON.stringify(all)); }
+// Which unit is open, for courses shown by unit (Biology 12). Remembered per course.
+const UNIT_KEY = "cram-course-unit";
+function openUnit(course) { try { return String(JSON.parse(safeGet(UNIT_KEY) || "{}")[course.id] || ""); } catch { return ""; } }
+function setUnit(course, unit) { let all = {}; try { all = JSON.parse(safeGet(UNIT_KEY) || "{}") || {}; } catch { all = {}; } if (typeof all !== "object") all = {}; all[course.id] = unit; safeSet(UNIT_KEY, JSON.stringify(all)); }
+const unitsOf = (course) => [...new Set(course.chapters.map((ch) => ch.unit))];
+const sectionCount = (course) => course.chapters.reduce((n, ch) => n + ch.sections.length, 0);
+
+/* ----- Progress through a course's sections, from real activity only -----
+   Opening a section makes it "In progress". It becomes "Completed" once the student has
+   answered two of that section's practice problems correctly (hints allowed, but a problem
+   whose solution was revealed without an answer does not count). Nothing is ever marked
+   complete just for being opened. Saved with the rest of the study data, so it follows
+   the account. */
+const PROGRESS_KEY = "cram-course-progress", DONE_AT = 2;
+function courseProgressAll() { try { const v = JSON.parse(safeGet(PROGRESS_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } }
+function sectionState(course, sec) {
+  const v = courseProgressAll()[course.id]?.[sec] || {};
+  return { asked: Number(v.asked) || 0, right: Number(v.right) || 0, status: (Number(v.right) || 0) >= DONE_AT ? "done" : v.opened || v.asked ? "going" : "new" };
+}
+function noteSection(course, sec, change) {
+  const all = courseProgressAll();
+  const mine = (all[course.id] ||= {}), v = (mine[sec] ||= { opened: 0, asked: 0, right: 0 });
+  change(v);
+  safeSet(PROGRESS_KEY, JSON.stringify(all));
+  if (typeof scheduleSync === "function") scheduleSync();
+}
+// Called by the tutor when the student answers a practice problem that belongs to a course section.
+window.courseProgress = (c, right) => {
+  const course = COURSES.find((x) => x.code === c?.code);
+  if (!course || !c.section || !course.chapters.some((ch) => ch.sections.some((s) => s[0] === c.section))) return;
+  noteSection(course, c.section, (v) => { v.opened ||= Date.now(); v.asked = (v.asked || 0) + 1; if (right) v.right = (v.right || 0) + 1; });
+  renderCourses();
+};
+const STATUS_WORD = { done: "Completed", going: "In progress", new: "Not started" };
+const doneIn = (course, chapters) => chapters.reduce((n, ch) => n + ch.sections.filter((s) => sectionState(course, s[0]).status === "done").length, 0);
+// For a course that follows a named book: where the section sits in it, and what the tutor may and may not say about it.
+function sourceLine(course, ch, sec) {
+  if (!course.book || !course.pages) return "";
+  const all = course.chapters.flatMap((c) => c.sections.map((s) => `${s[0]} ${s[1]} (p. ${course.pages[s[0]]})`)).join("; ");
+  return `\nBook: this course follows ${course.book}. ${sec ? `Section ${sec[0]} starts on printed page ${course.pages[sec[0]]}.` : `Chapter ${ch.n} starts on printed page ${course.pages[ch.sections[0][0]]}.`} You have the book's table of contents only, NOT its text, figures or questions. So: teach from your own knowledge at this course's level, using the section's title and outline as the scope; when it helps, tell the student where to read ("In your textbook this is ${course.name}, Section ${sec ? sec[0] : ch.sections[0][0]}, starting on page ${course.pages[sec ? sec[0] : ch.sections[0][0]]}"); never quote the book, never say "the textbook says", never cite a figure, table, question number or any page other than a section's starting page, and never claim a detail is or is not in the book. If asked where a topic is covered, answer from this list of every section and its starting page, and if the topic is not in the list say it is outside this course's sections and that what follows is general knowledge: ${all}. The book is from ${(course.book.match(/\d{4}/) || [""])[0]}: where the science has moved on since (for example in genetic technology or population figures), teach the current understanding and say that it is newer than the book. Never invent statistics; use round example numbers and say they are examples. Make every practice question yourself; never reproduce the book's review questions.`;
+}
 const where = (course) => (course.system === "IB" ? "IB Diploma" : `Ontario ${course.grade}`);
 // How an IB Economics class works, and how IB marks it. In our own words, from the IB guide's structure.
 const IB_WAY = "Teach it the way an IB Economics class would: IB definitions in precise words, the standard IB diagram for the idea (drawn with a checked kind, axes fully labelled), and a real-world example from a named country or firm. Use the IB command terms and say which one a question uses: define, outline, explain (cause and effect, with a diagram), analyse, discuss, evaluate (weigh both sides and reach a judgement). Exams: Paper 1 is extended response (a 10-mark explain question, then a 15-mark evaluate question with real-world examples); Paper 2 is data response on a text with calculations; Paper 3 (HL only) is a policy paper with calculations and a recommendation; the internal assessment is a portfolio of three commentaries on news articles, each using a key concept. For evaluation, help the student weigh short versus long run, stakeholders, assumptions and priorities, and end with a supported conclusion. Work one example fully, then check understanding with an exam-style question. ";
@@ -375,13 +498,13 @@ function courseRequest(course, ch, sec) {
     return {
       ask: `Teach me ${course.name} ${sec[0]}: ${sec[1]}.`,
       title: `${course.code} ${sec[0]} ${sec[1]}`,
-      material: `Course: ${where(course)} ${course.name} (${course.code}). ${ch.unit ? `Unit: ${ch.unit}. ` : ""}Chapter ${ch.n}: ${ch.title}. Section ${sec[0]}: ${sec[1]}.\nBy the end the student should be able to: ${sec[2]}\nCommon mistake to address: ${sec[3]}${sec[4] ? `\nThe app can draw this exactly: use draw_diagram with kind "${sec[4]}".` : ""}${visualsFor(course, ch).length ? `\nChecked visuals for this chapter (use them when a picture helps, not for every question):\n${visualsFor(course, ch).map(([k, what]) => `- ${k}: ${what}`).join("\n")}` : ""}\n${course.system === "IB" ? IB_WAY : `Teach it the way an Ontario ${course.code} class would: use the course's notation and vocabulary, start from what earlier sections covered, work one example fully with every step, then check understanding. `}${course.subject === "Economics" ? "" : course.subject === "Physics" ? "Give units and directions with every quantity, and draw a diagram before calculating." : "Plot every function with its formula."}${course.id === "mcv4u" ? " Write Cartesian vectors in square brackets, [x, y] or [x, y, z]." : ""}`,
+      material: `Course: ${where(course)} ${course.name} (${course.code}). ${ch.unit ? `Unit: ${ch.unit}. ` : ""}Chapter ${ch.n}: ${ch.title}. Section ${sec[0]}: ${sec[1]}.\nBy the end the student should be able to: ${sec[2]}\nCommon mistake to address: ${sec[3]}${sec[4] ? `\nThe app can draw this exactly: use draw_diagram with kind "${sec[4]}".` : ""}${visualsFor(course, ch).length ? `\nChecked visuals for this chapter (use them when a picture helps, not for every question):\n${visualsFor(course, ch).map(([k, what]) => `- ${k}: ${what}`).join("\n")}` : ""}\n${course.system === "IB" ? IB_WAY : `Teach it the way an Ontario ${course.code} class would: use the course's notation and vocabulary, start from what earlier sections covered, work one example fully with every step, then check understanding. `}${course.subject === "Economics" ? "" : course.subject === "Physics" ? "Give units and directions with every quantity, and draw a diagram before calculating." : course.subject === "Biology" ? "Use the precise term for each structure and process and say where in the cell or body it happens; for any process, give the stages in order with what goes in and what comes out of each; draw structures and pathways with a checked kind instead of describing them (in a diagram, every label must name the part it points at and every arrow must run the way the substance or signal really moves); answer a request for a definition with the definition, not a whole lesson." : "Plot every function with its formula."}${sourceLine(course, ch, sec)}${course.id === "mcv4u" ? " Write Cartesian vectors in square brackets, [x, y] or [x, y, z]." : ""}`,
     };
   }
   return {
     ask: `Give me an overview of ${course.name} chapter ${ch.n}: ${ch.title}, then ask where I want to start.`,
     title: `${course.code} Chapter ${ch.n}: ${ch.title}`,
-    material: `Course: ${where(course)} ${course.name} (${course.code}). Chapter ${ch.n}: ${ch.title}.\nSections:\n${ch.sections.map((s) => `${s[0]} ${s[1]}: ${s[2]}`).join("\n")}\nGive a short map of the chapter and how the sections connect, then ask which section to start with.`,
+    material: `Course: ${where(course)} ${course.name} (${course.code}). Chapter ${ch.n}: ${ch.title}.\nSections:\n${ch.sections.map((s) => `${s[0]} ${s[1]}: ${s[2]}`).join("\n")}\nGive a short map of the chapter and how the sections connect, then ask which section to start with.${sourceLine(course, ch, null)}`,
   };
 }
 // One bar per course. Opening a bar shows that course's chapters and nothing else;
@@ -412,7 +535,8 @@ function renderCourses() {
     b.setAttribute("aria-expanded", String(c === course));
     b.setAttribute("aria-controls", "courses-panel");
     const text = el("span", "course-bar-t");
-    text.append(el("strong", "", c.name), el("span", "", `${c.code} · ${c.grade} · ${c.chapters.length} chapters`));
+    text.append(el("strong", "", c.name), el("span", "", `${c.code} · ${c.grade} · ${c.byUnit ? `${unitsOf(c).length} units · ` : ""}${c.chapters.length} chapters`));
+    if (c.book) text.append(el("span", "course-bar-book", c.book));
     b.append(text);
     b.addEventListener("click", () => { courseOpen = c === course ? "" : c.id; renderCourses(); });
     bars.append(b);
@@ -425,8 +549,34 @@ function renderCourses() {
   panel.setAttribute("aria-label", `${course.name} chapters`);
   $("courses-note").textContent = course.note;
   const tabs = $("courses-chapters");
+  const list = $("courses-sections");
+  // A course shown by unit lists its units; the open unit shows its chapters, and the open chapter its sections.
+  panel.querySelectorAll(".course-unit, .courses-progress").forEach((n) => n.remove());
+  const unit = course.byUnit ? openUnit(course) : "";
+  const shown = course.byUnit ? course.chapters.filter((ch) => ch.unit === unit) : course.chapters;
+  if (course.byUnit) {
+    const total = sectionCount(course), done = doneIn(course, course.chapters);
+    const sum = el("p", "courses-progress", `${done} of ${total} sections completed. A section is completed once you've answered two of its practice problems correctly.`);
+    sum.id = "courses-progress";
+    $("courses-note").after(sum);
+    let after = sum;
+    for (const u of unitsOf(course)) {
+      const chs = course.chapters.filter((ch) => ch.unit === u), n = chs.reduce((k, ch) => k + ch.sections.length, 0);
+      const b = el("button", "course-unit");
+      b.type = "button";
+      b.dataset.unit = u;
+      b.setAttribute("aria-expanded", String(u === unit));
+      const t = el("span", "course-unit-t");
+      t.append(el("strong", "", u), el("span", "", `${chs.length} chapters · ${doneIn(course, chs)} of ${n} sections completed`));
+      b.append(t);
+      b.addEventListener("click", () => { setUnit(course, u === unit ? "" : u); setChapter(course, 0); renderCourses(); });
+      after.after(b); after = b;
+      if (u === unit) { b.after(tabs, list); after = list; }
+    }
+  } else if (tabs.previousElementSibling !== $("courses-note")) $("courses-note").after(tabs, list);
+  tabs.hidden = course.byUnit && !unit;
   tabs.setAttribute("aria-label", `${course.name} chapters`);
-  tabs.replaceChildren(...course.chapters.map((ch) => {
+  tabs.replaceChildren(...shown.map((ch) => {
     const b = el("button", "course-ch");
     b.type = "button";
     b.setAttribute("role", "tab");
@@ -436,14 +586,14 @@ function renderCourses() {
     b.addEventListener("click", () => { setChapter(course, ch.n === open ? 0 : ch.n); renderCourses(); });
     return b;
   }));
-  const list = $("courses-sections");
-  const ch = course.chapters.find((c) => c.n === open);
+  const ch = shown.find((c) => c.n === open);
   list.hidden = !ch;
   list.replaceChildren();
   if (!ch) return;
   const go = (sec) => {
     const r = courseRequest(course, ch, sec);
     if (typeof needAccount === "function" && !needAccount("learn with the AI tutor")) return;
+    if (sec) noteSection(course, sec[0], (v) => { v.opened ||= Date.now(); });
     window.tutor.teach(r.ask, { title: r.title, material: r.material, course: { code: course.code, name: course.name, grade: course.grade, subject: course.subject, system: course.system || "", unit: ch.unit || "", chapter: ch.n, chapterTitle: ch.title, section: sec ? sec[0] : "", sectionTitle: sec ? sec[1] : "", visuals: [...new Set(visualsFor(course, ch).map(([k]) => k))] } });
   };
   const whole = el("button", "course-sec is-whole");
@@ -457,7 +607,12 @@ function renderCourses() {
     const text = el("span", "course-sec-t");
     text.append(el("strong", "", sec[1]), el("span", "", sec[2]));
     b.append(el("span", "course-sec-n", sec[0]), text);
-    b.addEventListener("click", () => go(sec));
+    const st = sectionState(course, sec[0]), meta = el("span", "course-sec-meta");
+    b.dataset.status = st.status;
+    if (course.pages?.[sec[0]]) meta.append(el("span", "course-sec-page", `p. ${course.pages[sec[0]]}`));
+    if (st.status !== "new" || course.byUnit) meta.append(el("span", `course-sec-status is-${st.status}`, st.status === "going" && st.right ? `In progress · ${st.right} of ${DONE_AT} correct` : STATUS_WORD[st.status]));
+    if (meta.childNodes.length) text.append(meta);
+    b.addEventListener("click", () => { go(sec); renderCourses(); });
     return b;
   }));
 }

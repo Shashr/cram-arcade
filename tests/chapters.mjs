@@ -1,4 +1,4 @@
-// All 39 chapters of the four courses (three Ontario Grade 12 courses and IB Economics): for each one, the checked visual the app offers is built from
+// All 51 chapters of the five courses (four Ontario Grade 12 courses and IB Economics): for each one, the checked visual the app offers is built from
 // its example, its numbers are compared with values worked out here by hand, and (where the chapter has a
 // numeric answer) a practice version is built and searched for the answer. Then every example is drawn on the
 // real whiteboard through the tutor's own tools, and a practice problem is posed in each chapter.
@@ -74,12 +74,28 @@ const EXPECT = {
     10: { check: (f) => { ok(f.equilibrium_price === 2 && f.equilibrium_quantity === 60 && near(f.new_price, 2.6) && f.new_quantity === 75 && f.price === "rises", `currency market: ${JSON.stringify(f)}`); } },
     11: { check: (f) => { ok(f.gini > f.compare_gini && f.more_equal === "Country B", `two countries: ${JSON.stringify(f)}`); } },
   },
+
+  // Biology 12: facts checked against the biology itself, not against what the app says
+  sbi4u: {
+    1: { check: (f) => { ok(f.formula === "H2O" && f.valence_electrons === 8 && f.shape_around_central_atom.shape === "bent" && f.lone_pairs[0].pairs === 2, `water: ${JSON.stringify(f)}`); const e = D.build(VIS.sbi4u[1][2][0], VIS.sbi4u[1][2][2]).facts; ok(e.delta_H === -25 && e.activation_energy_forward === 70 && /exothermic/.test(e.type), `enzyme energy profile: ${JSON.stringify(e)}`); const m = D.build(VIS.sbi4u[1][1][0], VIS.sbi4u[1][1][2]).facts.columns; ok(/amino acid/.test(m[1].points[0]) && /peptide/.test(m[1].points[1]) && /glycosidic/.test(m[0].points[1]) && /phosphodiester/.test(m[2].points[1]), "monomers and linkages"); } },
+    2: { check: (f) => { ok(f.labelled.includes("Mitochondrion") && f.labelled.includes("Lysosome") && f.not_in_this_cell.includes("Cell wall") && f.not_in_this_cell.includes("Chloroplast"), `animal cell: ${JSON.stringify(f)}`); const pl = D.build("cell", VIS.sbi4u[2][1][2]).facts; ok(pl.labelled.includes("Chloroplast") && pl.labelled.includes("Cell wall") && pl.not_in_this_cell.includes("Centrioles"), "plant cell"); const t = D.build("membrane_transport", VIS.sbi4u[2][2][2]).facts, pump = D.build("membrane_transport", VIS.sbi4u[2][3][2]).facts; ok(!t.facilitated_diffusion.atp && t.active_transport.atp && pump.sodium_ions_out_per_cycle === 3 && pump.potassium_ions_in_per_cycle === 2, "transport directions and the pump's 3:2"); } },
+    3: { check: (f) => ok(f.stages.map((s) => `${s.stage}@${s.where}`).join("|") === "Glycolysis@cytoplasm|Pyruvate oxidation@mitochondrial matrix|Krebs cycle@mitochondrial matrix|Electron transport@inner membrane" && f.stages[3].takes_in.includes("O₂") && f.stages[3].gives_out.includes("H₂O") && f.stages[0].takes_in.includes("glucose"), `respiration: ${JSON.stringify(f.stages)}`) },
+    4: { check: (f) => ok(f.stages.map((s) => `${s.stage}@${s.where}`).join("|") === "Light-dependent reactions@thylakoid membranes|Light-independent reactions@stroma: the Calvin cycle" && f.stages[0].takes_in.join() === "light,H₂O" && f.stages[0].gives_out.join() === "O₂" && f.stages[1].takes_in.join() === "CO₂", `photosynthesis: ${JSON.stringify(f.stages)}`) },
+    5: { check: (f) => ok(f.coding_strand_5_to_3 === "ATGCCGTA" && f.template_strand_3_to_5 === "TACGGCAT" && f.hydrogen_bonds === 4 * 2 + 4 * 3 && /antiparallel/.test(f.strands), `base pairing: ${JSON.stringify(f)}`) },
+    6: { check: (f) => { ok(f.template_strand_3_to_5 === "TACCGGACT" && f.mRNA_5_to_3 === "AUGGCCUGA", `transcription: ${JSON.stringify(f)}`); const t = D.build("dna", VIS.sbi4u[6][1][2]).facts; ok(t.amino_acids.join() === "Met,Ala,Lys" && /UGA = STOP/.test(t.codons[3]), `translation: ${JSON.stringify(t)}`); } },
+    7: { check: (f) => { ok(f.order.length === 5 && /^Cut/.test(f.order[0]) && /Ligase/.test(f.order[2]) && /clone/.test(f.order[4]), `recombinant DNA steps: ${JSON.stringify(f.order)}`); const pcr = D.build("concept_map", VIS.sbi4u[7][1][2]).facts; ok(pcr.order.map((s) => s.split(" ")[0]).join() === "Denature,Primers,Polymerase" && /^Denature/.test(pcr.returns_to), "PCR order"); } },
+    8: { check: (f, b) => { ok(f.fires && f.resting_mV === -70 && f.threshold_mV === -55 && f.peak_mV === 40 && /sodium/.test(f.order[1]) && /potassium/.test(f.order[2]), `action potential: ${JSON.stringify(f)}`); const r = D.build("body_system", VIS.sbi4u[8][2][2]).facts.order; ok(r.join("|") === "Stimulus|Receptor|Sensory neuron|Interneuron in the spinal cord|Motor neuron|Effector (muscle)", `reflex arc: ${r.join("|")}`); ok(D.build("action_potential", VIS.sbi4u[8][1][2]).facts.fires === false, "below threshold nothing fires"); } },
+    9: { check: (f) => { ok(/insulin/.test(f.when_it_rises[1]) && /glucagon/.test(f.when_it_falls[1]) && /glycogen/.test(f.when_it_falls[2]), `glucose: ${JSON.stringify(f)}`); const t = D.build("feedback_loop", VIS.sbi4u[9][1][2]).facts, c = D.build("feedback_loop", VIS.sbi4u[9][2][2]).facts; ok(/TSH/.test(t.pathway[1]) && /thyroxine inhibits/.test(t.feedback) && /ACTH/.test(c.pathway[1]) && /Adrenal cortex/.test(c.pathway[2]), "hormone axes"); } },
+    10: { check: (f) => { ok(f.order_of_flow.indexOf("proximal tubule") < f.order_of_flow.indexOf("loop of Henle (descending limb)") && f.order_of_flow.indexOf("distal tubule") < f.order_of_flow.indexOf("collecting duct") && f.order_of_flow[0] === "glomerulus" && f.blood_in === "afferent arteriole", `nephron: ${JSON.stringify(f)}`); const w = D.build("feedback_loop", VIS.sbi4u[10][2][2]).facts; ok(/more ADH/.test(w.when_it_rises[1]) && /more water/.test(w.when_it_rises[2]), "ADH"); ok(D.build("body_system", VIS.sbi4u[10][1][2]).facts.order.join() === "Renal arteries,Kidneys,Ureters,Bladder,Urethra", "ureter before bladder before urethra"); } },
+    11: { check: (f) => ok(near(f.logistic_size_at_end, 1000 / (1 + 99 * Math.exp(-10)), 0.6) && near(f.exponential_size_at_end, 10 * Math.exp(10), 60) && f.fastest_growth_at_size === 500 && near(f.time_to_reach_half_K, Math.log(99) / 0.5), `growth models: ${JSON.stringify(f)}`) },
+    12: { check: (f) => ok(near(f.exponential_size_at_end, 100 * Math.exp(3), 1) && near(f.doubling_time_while_exponential, Math.LN2 / 0.2), `exponential: ${JSON.stringify(f)}`) },
+  },
 };
 
 // ---------- part 1: every chapter's visual exists, builds, and has the right numbers ----------
 const chapters = COURSES.flatMap((c) => c.chapters.map((ch) => ({ c, ch })));
 run(`the matrix covers all ${chapters.length} chapters, and every kind it names exists`, () => {
-  ok(chapters.length === 39, `there should be 39 chapters, found ${chapters.length}`);
+  ok(chapters.length === 51, `there should be 51 chapters, found ${chapters.length}`);
   for (const { c, ch } of chapters) { const vs = VIS[c.id]?.[ch.n] || []; ok(vs.length >= 1 && EXPECT[c.id]?.[ch.n], `${c.code} chapter ${ch.n} has no visual or no check`); for (const [kind, what] of vs) ok((kind === "show_demo" || D.kinds().includes(kind)) && what.length > 20, `${c.code} ${ch.n}: unknown kind ${kind}`); }
   for (const c of COURSES) for (const ch of c.chapters) for (const s of ch.sections) ok(!s[4] || D.kinds().includes(s[4]), `${c.code} ${s[0]} points to a diagram that does not exist: ${s[4]}`);
 });
@@ -155,6 +171,79 @@ await arun("choosing a section tells the tutor the course, chapter and section, 
   const viaJson = await p.evaluate(() => { T.emit("tool-calls", [{ id: "sj", name: "draw_diagram", args: { kind: "circular_motion", spec_json: JSON.stringify({ radius: 2, speed: 4 }) } }, { id: "sj2", name: "draw_diagram", args: { kind: "orbit", spec_json: "{not json" } }]); return T.responses.slice(-2).map((r) => r.response); });
   await drawn();
   ok(viaJson[0].ok && viaJson[0].computed.centripetal_acceleration_m_s2 === 8 && viaJson[1].ok === false && /not valid JSON/.test(viaJson[1].problems[0]), `fields sent as JSON: ${JSON.stringify(viaJson).slice(0, 300)}`);
+  ok(!errors.length, `errors in the page: ${errors.join(" | ")}`);
+});
+
+await arun("Biology 12: five units, twelve chapters and thirty-four sections in the book's order, each with its starting page", async () => {
+  const bio = COURSES.find((c) => c.id === "sbi4u");
+  ok(bio && bio.name === "Biology 12" && bio.grade === "Grade 12" && /McGraw-Hill Ryerson Biology 12 \(2011\)/.test(bio.book), "the course is missing or misnamed");
+  const units = [...new Set(bio.chapters.map((c) => c.unit))], secs = bio.chapters.flatMap((c) => c.sections);
+  ok(units.join("|") === "Unit 1: Biochemistry|Unit 2: Metabolic Processes|Unit 3: Molecular Genetics|Unit 4: Homeostasis|Unit 5: Population Dynamics", units.join("|"));
+  ok(bio.chapters.map((c) => c.title).join("|") === "The Molecules of Life|The Cell and Its Components|Energy and Cellular Respiration|Photosynthesis|The Structure and Function of DNA|Gene Expression|Genetic Research and Biotechnology|The Nervous System and Homeostasis|The Endocrine System|Excretion and the Interaction of Systems|Describing Populations and Their Growth|Human Populations", "chapter titles or order");
+  const WANT = { "1.1": ["Chemistry in Living Systems", 10], "1.2": ["Biologically Important Molecules", 18], "1.3": ["Biochemical Reactions", 32], "2.1": ["Structures and Functions of Eukaryotic Cells", 58], "2.2": ["The Transport of Substances Across a Cell Membrane", 72], "3.1": ["Metabolism and Energy", 114], "3.2": ["Aerobic Respiration", 122], "3.3": ["Anaerobic Respiration and Fermentation", 134], "4.1": ["Capturing Solar Energy: The Light-Dependent Reactions", 156], "4.2": ["Fixing Carbon Dioxide: The Light-Independent Reactions", 166], "5.1": ["DNA Structure and Organization in the Cell", 204], "5.2": ["DNA Replication", 219], "6.1": ["The Transfer of Information from DNA", 244], "6.2": ["Transcription: Synthesizing RNA from DNA", 251], "6.3": ["Translation: Synthesizing Proteins from mRNA", 257], "6.4": ["Regulation of Gene Expression", 267], "7.1": ["Techniques for Producing and Analyzing DNA", 286], "7.2": ["Production and Regulation of Genetically Modified Organisms", 301], "8.1": ["Human Body Systems and Homeostasis", 344], "8.2": ["Structures and Processes of the Nervous System", 349], "8.3": ["The Central Nervous System", 363], "8.4": ["The Peripheral Nervous System", 370], "9.1": ["The Glands and Hormones of the Endocrine System", 390], "9.2": ["Hormonal Regulation of Growth, Development, and Metabolism", 396], "9.3": ["Hormonal Regulation of the Stress Response and Blood Sugar", 404], "9.4": ["Hormonal Regulation of the Reproductive System", 414], "10.1": ["Overview of the Excretory System", 444], "10.2": ["Urine Formation in the Nephron", 449], "10.3": ["Other Functions and Disorders of the Excretory System", 456], "11.1": ["Characteristics of Populations", 498], "11.2": ["Changes in Population Size", 509], "11.3": ["Factors that Regulate Natural Populations", 520], "12.1": ["Human Population Growth", 550], "12.2": ["Managing Growth and Resources", 557] };
+  ok(secs.length === 34 && Object.keys(WANT).length === 34 && secs.map((s) => s[0]).join() === Object.keys(WANT).join(), `sections: ${secs.map((s) => s[0]).join()}`);
+  for (const s of secs) ok(s[1] === WANT[s[0]][0] && bio.pages[s[0]] === WANT[s[0]][1] && s[2].length > 60 && s[3].length > 30, `section ${s[0]}: "${s[1]}" p. ${bio.pages[s[0]]}`);
+  const pages = secs.map((s) => bio.pages[s[0]]);
+  ok(pages.every((n, i) => !i || n > pages[i - 1]), "pages must rise through the book");
+});
+
+await arun("Biology 12 in the picker: its bar names the book, units open to chapters, chapters to sections with pages, and the other courses are unchanged", async () => {
+  await p.evaluate(() => { window.tutor.stop?.(); goPage("learn"); });
+  const bars = await p.evaluate(() => [...document.querySelectorAll(".course-bar")].map((b) => b.innerText.replace(/\n+/g, " | ")));
+  ok(bars.length === COURSES.length && bars.some((t) => /^Biology 12 \| SBI4U · Grade 12 · 5 units · 12 chapters \| McGraw-Hill Ryerson Biology 12 \(2011\)$/.test(t)) && bars.some((t) => t === "Advanced Functions | MHF4U · Grade 12 · 8 chapters") && bars.some((t) => t === "Physics | SPH4U · Grade 12 · 12 chapters"), bars.join(" || "));
+  await p.click('.course-bar[data-course="sbi4u"]');
+  const closed = await p.evaluate(() => ({ units: [...document.querySelectorAll("#courses-panel .course-unit")].map((u) => u.innerText.replace(/\n+/g, " | ")), chapters: document.getElementById("courses-chapters").hidden, sum: document.getElementById("courses-progress").textContent }));
+  ok(closed.units.length === 5 && closed.chapters && /^Unit 3: Molecular Genetics \| 3 chapters · 0 of 8 sections completed$/.test(closed.units[2]) && /^0 of 34 sections completed/.test(closed.sum), JSON.stringify(closed));
+  await p.click('.course-unit[data-unit="Unit 3: Molecular Genetics"]');
+  const chs = await p.evaluate(() => [...document.querySelectorAll("#courses-chapters .course-ch")].map((b) => b.innerText.replace(/\n+/g, " ")));
+  ok(chs.join("|") === "5 The Structure and Function of DNA|6 Gene Expression|7 Genetic Research and Biotechnology", chs.join("|"));
+  await p.click("#courses-chapters .course-ch >> nth=1");
+  const rows = await p.evaluate(() => [...document.querySelectorAll("#courses-sections .course-sec[data-section]")].map((b) => `${b.dataset.section} ${b.querySelector("strong").textContent} ${b.querySelector(".course-sec-page").textContent} ${b.querySelector(".course-sec-status").textContent}`));
+  ok(rows.length === 4 && rows[1] === "6.2 Transcription: Synthesizing RNA from DNA p. 251 Not started", rows.join(" | "));
+  // the unit rows fit a phone, and nothing runs off the side
+  await p.setViewportSize({ width: 390, height: 844 });
+  const phone = await p.evaluate(() => ({ wide: document.documentElement.scrollWidth > innerWidth + 1, unit: document.querySelector(".course-unit").getBoundingClientRect().height }));
+  ok(!phone.wide && phone.unit >= 44, JSON.stringify(phone));
+  await p.setViewportSize({ width: 1400, height: 950 });
+  // a course without units still shows its chapters straight away
+  await p.click('.course-bar[data-course="mhf4u"]');
+  const mhf = await p.evaluate(() => ({ units: document.querySelectorAll("#courses-panel .course-unit").length, chapters: document.querySelectorAll("#courses-chapters .course-ch").length, hidden: document.getElementById("courses-chapters").hidden, pages: document.querySelectorAll("#courses-sections .course-sec-page").length }));
+  ok(mhf.units === 0 && mhf.chapters === 8 && !mhf.hidden && mhf.pages === 0, JSON.stringify(mhf));
+});
+
+await arun("Biology 12 with the tutor: it is told the section, its starting page and the limits on what it may claim; a section is completed only by answering correctly", async () => {
+  await p.click('.course-bar[data-course="sbi4u"]');
+  await p.click('.course-sec[data-section="6.2"]');
+  const chip = await p.evaluate(() => document.getElementById("tutor-course-text").textContent);
+  ok(/SBI4U · 6\.2 Transcription: Synthesizing RNA from DNA/.test(chip), chip);
+  await p.click("#tutor-send");
+  const sent = await p.evaluate(() => T.sent.at(-1));
+  ok(/Unit: Unit 3: Molecular Genetics/.test(sent) && /Chapter 6: Gene Expression/.test(sent) && /Section 6\.2 starts on printed page 251/.test(sent) && /table of contents only, NOT its text/.test(sent) && /never quote the book/.test(sent) && /4\.1 Capturing Solar Energy: The Light-Dependent Reactions \(p\. 156\)/.test(sent) && /outside this course's sections/.test(sent) && /newer than the book/.test(sent) && /dna: transcription/.test(sent), `what the tutor was told: ${String(sent).slice(0, 400)}`);
+  const state = () => p.evaluate(() => ({ row: document.querySelector('.course-sec[data-section="6.2"] .course-sec-status')?.textContent, saved: JSON.parse(localStorage.getItem("cram-course-progress") || "{}").sbi4u?.["6.2"], sum: document.getElementById("courses-progress")?.textContent, other: JSON.parse(localStorage.getItem("cram-course-progress") || "{}").sbi4u?.["6.3"] }));
+  let s = await state();
+  ok(s.row === "In progress" && s.saved.opened > 0 && !s.saved.right && !s.other, `opening a section must only start it: ${JSON.stringify(s)}`);
+  const pose = (id, q, a) => p.evaluate(([id, q, a]) => { T.emit("tool-calls", [{ id, name: "pose_problem", args: { topic: "Transcription", question: q, answer: a, steps: ["Recall what the question is about in transcription: the template strand is read 3′ to 5′ and RNA uses U in place of T.", `So the answer is ${a}.`], replace_current: true } }]); return [...window.tutor.problems.values()].at(-1).course?.section; }, [id, q, a]);
+  const first = await pose("b1", "A template strand reads 3′-TAC-5′. Write the mRNA codon.", "AUG");
+  ok(first === "6.2", `the problem should belong to section 6.2: ${first} ${await p.evaluate(() => JSON.stringify(T.responses.at(-1)).slice(0, 300))}`);
+  await p.evaluate(() => [...window.tutor.problems.values()].at(-1).card.finish(null)); // solution revealed without an answer
+  s = await state();
+  ok(!s.saved.asked && s.row === "In progress", `revealing a solution must not count: ${JSON.stringify(s)}`);
+  await pose("b2", "Which enzyme builds mRNA?", "RNA polymerase");
+  await p.evaluate(() => [...window.tutor.problems.values()].at(-1).card.finish(false, "helicase"));
+  s = await state();
+  ok(s.saved.asked === 1 && !s.saved.right && s.row === "In progress", `a wrong answer is an attempt, not progress: ${JSON.stringify(s)}`);
+  await pose("b3", "Which base replaces thymine in RNA?", "uracil");
+  await p.evaluate(() => [...window.tutor.problems.values()].at(-1).card.finish(true, "uracil"));
+  s = await state();
+  ok(s.saved.right === 1 && s.row === "In progress · 1 of 2 correct", JSON.stringify(s));
+  await pose("b4", "In which direction is mRNA built?", "5′ to 3′");
+  await p.evaluate(() => [...window.tutor.problems.values()].at(-1).card.finish(true, "5′ to 3′"));
+  s = await state();
+  ok(s.saved.right === 2 && s.row === "Completed" && /^1 of 34 sections completed/.test(s.sum), JSON.stringify(s));
+  const unit = await p.evaluate(() => document.querySelector('.course-unit[data-unit="Unit 3: Molecular Genetics"]').innerText.replace(/\n+/g, " | "));
+  ok(/1 of 8 sections completed/.test(unit), unit);
+  // it is part of what is saved to the account
+  ok(await p.evaluate(() => studyData().courses.sbi4u["6.2"].right === 2 && mergeStudy({ courses: { sbi4u: { "6.2": { opened: 5, asked: 1, right: 1 } } } }, { courses: { sbi4u: { "6.2": { opened: 9, asked: 3, right: 2 }, "6.3": { opened: 7, asked: 0, right: 0 } } } }).courses.sbi4u["6.2"].right === 2), "course progress should be saved and merged with the account's");
   ok(!errors.length, `errors in the page: ${errors.join(" | ")}`);
 });
 

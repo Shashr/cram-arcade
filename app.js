@@ -1508,10 +1508,10 @@ function localData() {
   return { player: { ...player }, sets: savedSets().map(({ bank, ...s }) => s), bests: bestTimes(), study: studyData(), games: typeof gameData === "function" ? gameData() : undefined };
 }
 // Learning progress: recent results, the last few exams in full, and remembered mistakes.
-const STUDY_KEYS = { results: "cram-results", exams: "cram-exams", memory: "cram-memory", activity: "cram-activity" };
+const STUDY_KEYS = { results: "cram-results", exams: "cram-exams", memory: "cram-memory", activity: "cram-activity", courses: "cram-course-progress" };
 function readJson(key, fallback) { try { return JSON.parse(safeGet(key) || "null") ?? fallback; } catch { return fallback; } }
 function studyData({ exams = true } = {}) {
-  return { results: readJson(STUDY_KEYS.results, []), exams: exams ? readJson(STUDY_KEYS.exams, []).slice(0, 3) : [], memory: readJson(STUDY_KEYS.memory, {}), activity: readJson(STUDY_KEYS.activity, {}) };
+  return { results: readJson(STUDY_KEYS.results, []), exams: exams ? readJson(STUDY_KEYS.exams, []).slice(0, 3) : [], memory: readJson(STUDY_KEYS.memory, {}), activity: readJson(STUDY_KEYS.activity, {}), courses: readJson(STUDY_KEYS.courses, {}) };
 }
 // Results and exams from both sides are combined by id (so nothing is counted twice); for a
 // remembered question, whichever side saw it most recently wins.
@@ -1532,7 +1532,20 @@ function mergeStudy(local = {}, cloud = {}) {
       for (const [k, n] of Object.entries(kinds || {})) activity[day][k] = Math.max(activity[day][k] || 0, Number(n) || 0);
     }
   }
-  return { results: byId(local.results, cloud.results, 30), exams: byId(local.exams, cloud.exams, 5), memory, activity };
+  // Course sections (Learn by chapter): for each section keep the larger count from either side,
+  // for the same reason as activity, and the earliest time it was first opened.
+  const courses = {};
+  for (const side of [cloud.courses || {}, local.courses || {}]) {
+    for (const [course, secs] of Object.entries(side)) {
+      if (!secs || typeof secs !== "object") continue;
+      courses[course] ||= {};
+      for (const [sec, v] of Object.entries(secs)) {
+        const was = courses[course][sec] || {};
+        courses[course][sec] = { opened: Math.min(was.opened || Infinity, Number(v?.opened) || Infinity) === Infinity ? 0 : Math.min(was.opened || Infinity, Number(v?.opened) || Infinity), asked: Math.max(was.asked || 0, Number(v?.asked) || 0), right: Math.max(was.right || 0, Number(v?.right) || 0) };
+      }
+    }
+  }
+  return { results: byId(local.results, cloud.results, 30), exams: byId(local.exams, cloud.exams, 5), memory, activity, courses };
 }
 
 // Combine this device's progress with the account's. The side that has earned more
@@ -1603,7 +1616,9 @@ function applyData(data) {
     safeSet(STUDY_KEYS.exams, JSON.stringify(data.study.exams || []));
     safeSet(STUDY_KEYS.memory, JSON.stringify(data.study.memory || {}));
     safeSet(STUDY_KEYS.activity, JSON.stringify(data.study.activity || {}));
+    safeSet(STUDY_KEYS.courses, JSON.stringify(data.study.courses || {}));
     if (typeof renderProgress === "function") renderProgress();
+    if (typeof renderCourses === "function") renderCourses();
   }
   if (typeof applyGames === "function") applyGames(data.games);
   renderTickets();
@@ -1718,7 +1733,7 @@ async function signIn(payload, status = $("account-status")) {
 // fresh guest (so the next person on this phone or computer doesn't see your tickets).
 // Signing in again brings it all back. If the session expired we can't save, so we keep
 // the progress here and merge it when you sign in again.
-const LOCAL_KEYS = [PLAYER_KEY, SAVED_KEY, "cram-plays", "cram-asked-notify", "cram-hide-promo", "cram-results", "cram-exams", "cram-memory", "cram-seen-questions", "cram-activity"];
+const LOCAL_KEYS = [PLAYER_KEY, SAVED_KEY, "cram-plays", "cram-asked-notify", "cram-hide-promo", "cram-results", "cram-exams", "cram-memory", "cram-seen-questions", "cram-activity", "cram-course-progress"];
 async function signOut(expired = false) {
   if (!expired && safeGet(SESSION_KEY)) {
     const status = $("account-status");
