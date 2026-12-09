@@ -4173,4 +4173,16 @@ body.tutor-full { overflow: hidden; }
 .board-flow.is-back { animation-direction: reverse; }
 @keyframes board-flow { to { stroke-dashoffset: -26.01; } }
 @media (prefers-reduced-motion: reduce) { .board-flow { animation: none; } }
+/* The tutor's pointer: a soft marker that glides to whatever the tutor names, a highlighter swipe behind the label,
+   and a glow on the line it names. Quiet enough to follow without pulling the eye away from the drawing. */
+.board-pointer { pointer-events: none; opacity: 0; transition: transform 0.5s cubic-bezier(0.3, 0.7, 0.25, 1), opacity 0.3s ease; }
+.board-pointer.is-on { opacity: 1; }
+.board-pointer .halo { fill: #ffcf3f; opacity: 0.28; animation: board-pointer-breathe 1.6s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+.board-pointer .tip { fill: #f08c00; stroke: #fff8e6; stroke-width: 2; }
+@keyframes board-pointer-breathe { 50% { transform: scale(1.22); opacity: 0.16; } }
+.board-hl { fill: #ffe066; opacity: 0.6; transition: opacity 0.7s ease; pointer-events: none; }
+.board-hl.is-off { opacity: 0; }
+.board-checked path { transition: stroke-width 0.25s ease, filter 0.25s ease; }
+.board-checked path.is-pointed { stroke-width: 5.5px; filter: drop-shadow(0 0 5px rgba(255, 184, 28, 0.85)); }
+@media (prefers-reduced-motion: reduce) { .board-pointer, .board-pointer .halo { transition: none; animation: none; } }
 body.reduce-motion .board-flow { animation: none; }

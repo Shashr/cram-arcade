@@ -175,6 +175,49 @@ await test("2d. board diagrams move where it is true: current round a circuit, l
   await p.waitForFunction(() => document.querySelectorAll('.board-checked[data-kind="ray"] .board-flow').length === 2, null, { timeout: 40000 });
 });
 
+await test("2e. a curve that moves grows out of the old one, and the new equilibrium slides there", async () => {
+  await call(p, "new_page", { title: "A tax" });
+  // watch the board: a moving line changes its shape frame by frame; a moving point is shifted, then let go
+  await p.evaluate(() => { window.__moves = { d: new Map(), slid: 0 }; window.__mo = new MutationObserver((ms) => { for (const m of ms) { if (m.attributeName === "d") window.__moves.d.set(m.target, (window.__moves.d.get(m.target) || 0) + 1); if (m.attributeName === "transform" && m.target.tagName === "g" && m.target.getAttribute("transform")) window.__moves.slid++; } }); window.__mo.observe(document.getElementById("tutor-board"), { attributes: true, subtree: true, attributeFilter: ["d", "transform"] }); window.tutor.state.connected = false; window.tutor.board.speed = 1; });
+  const r = await call(p, "draw_diagram", { kind: "market", demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, tax: 2 });
+  ok(r.ok && r.computed.tax_revenue === 60, JSON.stringify(r).slice(0, 200));
+  await p.waitForFunction((id) => window.tutor.figures.get(id)?.state === "published", r.id, { timeout: 40000 });
+  const m = await p.evaluate(() => { window.__mo.disconnect(); window.tutor.state.connected = true; window.tutor.board.speed = 40; return { frames: Math.max(0, ...window.__moves.d.values()), slid: window.__moves.slid, left: document.querySelectorAll('.board-checked[data-kind="market"] g[transform]').length }; });
+  ok(m.frames >= 5 && m.slid >= 1 && m.left === 0, `S + tax should glide up out of S and the equilibrium slide, then settle: ${JSON.stringify(m)}`);
+});
+
+await test("2f. naming something on the board points at it as it is said", async () => {
+  await p.evaluate(() => { T.emit("student-text", "ok"); T.emit("tutor-text", "Now look at the supply curve. "); });
+  await p.waitForFunction(() => document.querySelector("#tutor-board .board-pointer.is-on") && document.querySelector('.board-checked[data-kind="market"] path.is-pointed') && document.querySelector(".board-hl"), null, { timeout: 5000 });
+  const where = await p.evaluate(() => { const pt = document.querySelector('.board-checked[data-kind="market"] path.is-pointed'); return pt.getAttribute("stroke"); });
+  ok(/mr|red/.test(where), `the supply line (red) should glow: ${where}`);
+  // a name said again straight away doesn't flash again; an unrelated sentence points at nothing
+  await p.waitForTimeout(2800);
+  await p.evaluate(() => T.emit("tutor-text", "Take a breath and think about it. "));
+  await p.waitForTimeout(300);
+  ok(await p.evaluate(() => !document.querySelector("#tutor-board .board-pointer.is-on")), "nothing named, nothing pointed at");
+  await p.evaluate(() => T.emit("turn-complete"));
+});
+
+await test("2g. the board assistant draws what the tutor explains without drawing, and the tutor's own drawing takes its place", async () => {
+  await call(p, "new_page", { title: "Markets" });
+  await p.evaluate(() => { Object.assign(window.tutor.assist, { last: 0, count: 0, busy: false, fig: null }); window.tutor.state.turn = null; T.sent.length = 0; T.emit("student-text", "How does a price get set?"); T.emit("tutor-text", "Think about the market for coffee. Buyers want less when the price is high, so demand slopes down. Sellers offer more when the price is high, so supply slopes up, and the market settles where they meet. "); });
+  await p.waitForFunction(() => [...window.tutor.figures.values()].some((f) => f.by === "assistant" && f.kind === "market"), null, { timeout: 20000 });
+  await p.evaluate(() => T.emit("turn-complete")); // the voice stops, so the drawing finishes
+  await p.waitForFunction(() => [...window.tutor.figures.values()].some((f) => f.by === "assistant" && f.state === "published"), null, { timeout: 40000 });
+  const a = await p.evaluate(() => { const f = [...window.tutor.figures.values()].find((x) => x.by === "assistant"); return { id: f.id, n: window.tutor.figures.size }; });
+  await p.waitForTimeout(1200);
+  ok(await p.evaluate(() => !T.sent.some((x) => /did not call any tool|You answered without doing it/.test(x))), "the assistant's drawing counts: the tutor isn't nagged for a missing diagram");
+  const r = await call(p, "draw_diagram", { kind: "market", demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, tax: 2, title: "A tax on coffee" });
+  const after = await p.evaluate(() => ({ n: window.tutor.figures.size, by: [...window.tutor.figures.values()].filter((f) => f.by === "assistant").length }));
+  ok(r.ok && r.id === a.id && r.replaced && after.n === a.n && after.by === 0, `the tutor's diagram should replace the assistant's, not sit beside it: ${JSON.stringify({ r: { ok: r.ok, id: r.id, replaced: r.replaced }, a, after })}`);
+  // chatting never calls up a drawing
+  const calls = await p.evaluate(() => { Object.assign(window.tutor.assist, { last: 0, fig: null }); window.tutor.state.turn = null; T.emit("tutor-text", "Great work today. You've been really focused, and I think you're ready for the quiz on Friday. Let me know how it goes! "); return window.tutor.assist.count; });
+  await p.waitForTimeout(3000);
+  ok(await p.evaluate((n) => [...window.tutor.figures.values()].filter((f) => f.by === "assistant").length === 0 && window.tutor.assist.count >= n, calls), "small talk draws nothing");
+  await p.evaluate(() => { clearTimeout(window.tutor.assist.wait); Object.assign(window.tutor.assist, { said: "", fig: null, last: Date.now() + 3600e3 }); T.emit("turn-complete"); }); // keep the assistant out of the later tests
+});
+
 await test("10. drawing instructions read aloud never reach the chat, and the tutor is told to use the tool", async () => {
   await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "Can you draw me a vector diagram?"); T.emit("tutor-text", 'Sure, here is the diagram. x=5. y=15. shape="arrow" color="blue" x2=40 y2=30. '); T.emit("tutor-text", 'draw_sketch(title="Vectors") {"shape": "box", "x": 10, "y": 20} <svg><path d="M0 0"/></svg> It shows the two vectors.'); });
   const shown = await p.evaluate(() => [...document.querySelectorAll(".t-msg.tutor .t-body")].at(-1).textContent);

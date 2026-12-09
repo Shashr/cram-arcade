@@ -166,9 +166,9 @@ function finish(p, { scale = "schematic", facts = {}, note = "" } = {}) {
   });
   const pad = 14, dx = pad - x0, dy = pad - y0;
   for (const i of p.items) {
-    if (i.t === "line") i.pts = i.pts.map(([x, y]) => [x + dx, y + dy]);
+    if (i.t === "line") { i.pts = i.pts.map(([x, y]) => [x + dx, y + dy]); if (i.from) i.from = i.from.map(([x, y]) => [x + dx, y + dy]); }
     else if (i.t === "arrow") { i.x1 += dx; i.x2 += dx; i.y1 += dy; i.y2 += dy; }
-    else { i.x += dx; i.y += dy; if (i.of) i.of = [i.of[0] + dx, i.of[1] + dy]; }
+    else { i.x += dx; i.y += dy; if (i.of) i.of = [i.of[0] + dx, i.of[1] + dy]; if (i.from) i.from = [i.from[0] + dx, i.from[1] + dy]; }
   }
   return { ok: true, w: x1 - x0 + pad * 2, h: y1 - y0 + pad * 2, items: p.items, scale, caption, facts };
 }
@@ -2323,32 +2323,33 @@ function market(spec) {
   let note = `Qd = ${m2(D.A)} − ${m2(-D.B)}P and Qs = ${m2(S.A)} + ${m2(S.B)}P meet where Qd = Qs.`;
   const cs = (Dl, pt) => area([[0, -Dl.A / Dl.B], [0, pt.P], [pt.Q, pt.P]]);
   const ps = (Sl, pt) => { const p0 = priceAt(Sl, 0); return p0 >= 0 ? area([[0, p0], [0, pt.P], [pt.Q, pt.P]]) : area([[0, 0], [Sl.A, 0], [pt.Q, pt.P], [0, pt.P]]); };
-  curves.push({ ln: D, name: ext && /consumption/.test(ext.type) ? "D = MPB" : ext ? "D = MSB = MPB" : nd ? "D₁" : "D", c: "blue" });
-  curves.push({ ln: S, name: ext && /production/.test(ext.type) ? "S = MPC" : ext ? "S = MPC = MSC" : ns ? "S₁" : "S", c: "red" });
+  const Dc = { ln: D, name: ext && /consumption/.test(ext.type) ? "D = MPB" : ext ? "D = MSB = MPB" : nd ? "D₁" : "D", c: "blue", aka: ["demand", "the demand curve", ...(ext ? ["marginal private benefit", "mpb"] : []), ...(nd ? ["original demand", "d1", "d one"] : [])] };
+  const Sc = { ln: S, name: ext && /production/.test(ext.type) ? "S = MPC" : ext ? "S = MPC = MSC" : ns ? "S₁" : "S", c: "red", aka: ["supply", "the supply curve", ...(ext ? ["marginal private cost", "mpc"] : []), ...(ns ? ["original supply", "s1", "s one"] : [])] };
+  curves.push(Dc, Sc);
   marks.push({ pt: e, p: nd || ns ? "P₁" : t || sub || ext ? "Pe" : "Pe", q: nd || ns ? "Q₁" : "Qe" });
   if (spec.show_surplus && modes === 0) { shade.push({ pts: [[0, -D.A / D.B], [0, e.P], [e.Q, e.P]], c: "blue", label: "CS" }); const p0 = priceAt(S, 0); shade.push({ pts: p0 >= 0 ? [[0, p0], [0, e.P], [e.Q, e.P]] : [[0, 0], [S.A, 0], [e.Q, e.P], [0, e.P]], c: "red", label: "PS" }); facts.consumer_surplus = sig(cs(D, e)); facts.producer_surplus = sig(ps(S, e)); }
   if (nd || ns) {
     let D2 = D, S2 = S;
-    if (nd) { need(has(nd.a) && has(nd.b) && num(nd.b) > 0, 'new_demand needs {"a", "b"} like demand.'); D2 = { A: num(nd.a), B: -num(nd.b) }; curves.push({ ln: D2, name: "D₂", c: "blue", dash: "9 6" }); }
-    if (ns) { need(has(ns.c) && has(ns.d) && num(ns.d) > 0, 'new_supply needs {"c", "d"} like supply.'); S2 = { A: num(ns.c), B: num(ns.d) }; curves.push({ ln: S2, name: "S₂", c: "red", dash: "9 6" }); }
+    if (nd) { need(has(nd.a) && has(nd.b) && num(nd.b) > 0, 'new_demand needs {"a", "b"} like demand.'); D2 = { A: num(nd.a), B: -num(nd.b) }; curves.push({ ln: D2, name: "D₂", c: "blue", dash: "9 6", base: Dc, aka: ["new demand", "d2", "d two"] }); }
+    if (ns) { need(has(ns.c) && has(ns.d) && num(ns.d) > 0, 'new_supply needs {"c", "d"} like supply.'); S2 = { A: num(ns.c), B: num(ns.d) }; curves.push({ ln: S2, name: "S₂", c: "red", dash: "9 6", base: Sc, aka: ["new supply", "s2", "s two"] }); }
     const e2 = meet(D2, S2); need(e2.P > 0 && e2.Q > 0, "After the shift the lines must still meet at a positive price and quantity.");
-    marks.push({ pt: e2, p: "P₂", q: "Q₂" });
+    marks.push({ pt: e2, p: "P₂", q: "Q₂", from: e });
     const dir = (a, b) => (Math.abs(a - b) < 1e-9 ? "unchanged" : b > a ? "rises" : "falls");
     Object.assign(facts, { new_price: sig(e2.P), new_quantity: sig(e2.Q), price: dir(e.P, e2.P), quantity: dir(e.Q, e2.Q), demand_shift: nd ? (D2.A + D2.B * e.P > D.A + D.B * e.P ? "right (increase in demand)" : "left (decrease in demand)") : "none", supply_shift: ns ? (S2.A + S2.B * e.P > S.A + S.B * e.P ? "right (increase in supply)" : "left (decrease in supply)") : "none" });
     note += ` The shift moves the equilibrium from (${m2(e.Q)}, ${m2(e.P)}) to (${m2(e2.Q)}, ${m2(e2.P)}).`;
   }
   if (t > 0) {
     const St = up(S, t), et = meet(D, St); need(et.Q > 0, "That tax is so large nothing would be sold. Use a smaller tax.");
-    const pp = et.P - t; curves.push({ ln: St, name: "S + tax", c: "red", dash: "9 6" });
-    marks.push({ pt: et, p: "Pc", q: "Qt" }); marks.push({ pt: { P: pp, Q: et.Q }, p: "Pp", q: null });
+    const pp = et.P - t; curves.push({ ln: St, name: "S + tax", c: "red", dash: "9 6", base: Sc, aka: ["s plus tax", "the tax", "supply plus tax", "new supply"] });
+    marks.push({ pt: et, p: "Pc", q: "Qt", from: e }); marks.push({ pt: { P: pp, Q: et.Q }, p: "Pp", q: null, from: e });
     shade.push({ pts: [[0, pp], [et.Q, pp], [et.Q, et.P], [0, et.P]], c: "green", label: "tax revenue", at: [et.Q / 2, et.P], above: true }); shade.push({ pts: [[et.Q, et.P], [et.Q, pp], [e.Q, e.P]], c: "orange", label: "" });
     Object.assign(facts, { tax_per_unit: t, price_consumers_pay: sig(et.P), price_producers_keep: sig(pp), quantity_after_tax: sig(et.Q), tax_revenue: sig(t * et.Q), consumer_burden_per_unit: sig(et.P - e.P), producer_burden_per_unit: sig(e.P - pp), consumer_share_of_tax: `${fmt(((et.P - e.P) / t) * 100, 1)}%`, deadweight_loss: sig(0.5 * t * (e.Q - et.Q)) });
     note += ` A tax of ${m2(t)} per unit shifts supply up by ${m2(t)}: green is the government's revenue, orange the welfare (deadweight) loss.`;
   }
   if (sub > 0) {
     const Ss = up(S, -sub), es = meet(D, Ss); need(es.P > 0, "That subsidy would push the price below zero. Use a smaller one.");
-    const pp = es.P + sub; curves.push({ ln: Ss, name: "S − subsidy", c: "red", dash: "9 6" });
-    marks.push({ pt: es, p: "Pc", q: "Qs" }); marks.push({ pt: { P: pp, Q: es.Q }, p: "Pp", q: null });
+    const pp = es.P + sub; curves.push({ ln: Ss, name: "S − subsidy", c: "red", dash: "9 6", base: Sc, aka: ["s minus subsidy", "the subsidy", "supply minus subsidy", "new supply"] });
+    marks.push({ pt: es, p: "Pc", q: "Qs", from: e }); marks.push({ pt: { P: pp, Q: es.Q }, p: "Pp", q: null, from: e });
     shade.push({ pts: [[0, es.P], [es.Q, es.P], [es.Q, pp], [0, pp]], c: "green", label: "subsidy cost", at: [Math.max(0, D.A + D.B * pp) * 0.45, pp], above: true });
     Object.assign(facts, { subsidy_per_unit: sub, price_consumers_pay: sig(es.P), price_producers_receive: sig(pp), quantity_after_subsidy: sig(es.Q), government_spending: sig(sub * es.Q), deadweight_loss: sig(0.5 * sub * (es.Q - e.Q)) });
     note += ` A subsidy of ${m2(sub)} per unit shifts supply down by ${m2(sub)}: green is what it costs the government.`;
@@ -2368,8 +2369,8 @@ function market(spec) {
     need(T, 'externality.type is "negative_production", "negative_consumption", "positive_production" or "positive_consumption".'); need(ext.k > 0, "Give externality.per_unit: the external cost or benefit per unit, above 0.");
     const social = up(T[0] === "supply" ? S : D, T[1] * ext.k), opt = T[0] === "supply" ? meet(D, social) : meet(social, S);
     need(opt.Q > 0 && opt.P > 0, "With that external cost the best quantity would be zero or less. Use a smaller per_unit.");
-    curves.push({ ln: social, name: T[2], c: T[0] === "supply" ? "red" : "blue", dash: "9 6" });
-    marks.push({ pt: opt, p: "P*", q: "Q*" });
+    curves.push({ ln: social, name: T[2], c: T[0] === "supply" ? "red" : "blue", dash: "9 6", base: T[0] === "supply" ? Sc : Dc, aka: T[2] === "MSC" ? ["marginal social cost", "msc", "social cost"] : ["marginal social benefit", "msb", "social benefit"] });
+    marks.push({ pt: opt, p: "P*", q: "Q*", from: e });
     shade.push({ pts: [[e.Q, e.P], [e.Q, priceAt(social, e.Q)], [opt.Q, opt.P]], c: "orange", label: "" });
     Object.assign(facts, { market_quantity: sig(e.Q), market_price: sig(e.P), socially_optimal_quantity: sig(opt.Q), socially_optimal_price: sig(opt.P), market_failure: e.Q > opt.Q ? "overproduction / overconsumption" : "underproduction / underconsumption", welfare_loss: sig(0.5 * ext.k * Math.abs(e.Q - opt.Q)) });
     note += ` The market makes Qe where private costs and benefits meet; society's best is Q*, where ${T[2]} meets the other curve. Orange is the welfare loss.`;
@@ -2378,26 +2379,29 @@ function market(spec) {
   const Ps = [e.P, ...marks.map((m) => m.pt.P), ...curves.filter((c) => c.ln.B < 0).map((c) => -c.ln.A / c.ln.B)];
   const Ptop = Math.max(...Ps) * 1.12, Qtop = Math.max(...curves.filter((c) => c.ln.B < 0).map((c) => c.ln.A), ...marks.map((m) => m.pt.Q)) * 1.1;
   const W = 420, H = 320, X = (q) => (q / Qtop) * W, Y = (pr) => -(pr / Ptop) * H;
-  for (const s of shade) { p.line(s.pts.map(([q, pr]) => [X(q), Y(pr)]), { close: true, c: s.c, w: 0, fill: s.c, op: 0.22, bg: true }); }
   axes(p, W, H, ql, pl);
   for (const c of curves) {
     // the part of Q = A + BP inside the frame
     const P0 = Math.max(0, Math.min((0 - c.ln.A) / c.ln.B, (Qtop - c.ln.A) / c.ln.B)), P1 = Math.min(Ptop, Math.max((0 - c.ln.A) / c.ln.B, (Qtop - c.ln.A) / c.ln.B));
     if (!(P1 > P0)) continue;
     const a = [X(c.ln.A + c.ln.B * P0), Y(P0)], b = [X(c.ln.A + c.ln.B * P1), Y(P1)];
-    p.line([a, b], { c: c.c, w: 3, ...(c.dash ? { dash: c.dash } : {}) });
+    c.pts = [a, b];
+    // a curve that moves (a shift, a tax, a social cost) grows out of the one it moves from
+    const li = p.line([a, b], { c: c.c, w: 3, ...(c.dash ? { dash: c.dash } : {}), ...(c.base?.pts ? { from: c.base.pts.map((q) => [...q]) } : {}) });
     const end = c.ln.B < 0 ? a : b; // demand is labelled at its low end, supply at its top
-    p.text(end[0] + 8, end[1] + (c.ln.B < 0 ? -10 : 4), c.name, { size: 18, bold: true, c: c.c });
+    p.text(end[0] + 8, end[1] + (c.ln.B < 0 ? -10 : 4), c.name, { size: 18, bold: true, c: c.c, aka: c.aka, hl: p.items.indexOf(li) });
   }
   if (ctl) { p.line([[0, Y(ctl.Pc)], [W, Y(ctl.Pc)]], { w: 2.4, c: "purple" }); p.text(X(Math.max(ctl.qd, ctl.qs)) + 12, Y(ctl.Pc) - 8, Number.isFinite(ceil) ? `shortage ${m2(ctl.qd - ctl.qs)}` : `surplus ${m2(ctl.qs - ctl.qd)}`, { size: 16, c: "purple", bold: true }); }
   const seenP = [], seenQ = [];
   for (const m of marks) {
     const x = X(m.pt.Q), y = Y(m.pt.P);
     p.line([[0, y], [x, y], [x, 0]], { w: 1.2, dash: "5 5", c: GREY });
-    p.dot(x, y, { c: "#2b2a3a" });
+    p.dot(x, y, { c: "#2b2a3a", ...(m.from ? { from: [X(m.from.Q), Y(m.from.P)] } : {}) }); // a new equilibrium slides from the old one
     if (m.p && !seenP.some((v) => Math.abs(v - y) < 16)) { seenP.push(y); p.text(-10, y + 6, `${m.p} ${m2(m.pt.P)}`, { size: 15, anchor: "end", ...L }); }
     if (m.q && !seenQ.some((v) => Math.abs(v[0] - x) < 2)) { const row = seenQ.some((v) => Math.abs(v[0] - x) < 62 && v[1] === 22) ? 42 : 22; seenQ.push([x, row]); p.text(x, row, `${m.q} ${m2(m.pt.Q)}`, { size: 15, anchor: "middle", ...L }); }
   }
+  // the shaded areas come after the curves and points that make them (the board still paints them underneath)
+  for (const s of shade) { p.line(s.pts.map(([q, pr]) => [X(q), Y(pr)]), { close: true, c: s.c, w: 0, fill: s.c, op: 0.22, bg: true }); }
   for (const s of shade) if (s.label) { const [cx, cy] = s.at || [s.pts.reduce((v, q) => v + q[0], 0) / s.pts.length, s.pts.reduce((v, q) => v + q[1], 0) / s.pts.length]; p.text(X(cx), Y(cy) + (s.above ? -8 : 5), s.label, { size: 14, anchor: "middle", bold: true, c: "#2b2a3a", ...(s.at ? L : {}) }); }
   return finish(p, { scale: "scale", note, facts });
 }
@@ -2439,26 +2443,26 @@ function adas(spec) {
   // curves
   if (keyn) {
     // one unbroken line: flat, rising, then straight up at full employment
-    const kd = (f, yf, o) => { const pts = [[X(0), Yp(f(0))], [X(yf - 3), Yp(f(yf - 3))]]; for (let i = 1; i <= 80; i++) { const u = i / 80, y = yf - 3 + 3 * (1 - (1 - u) ** 3), pr = f(Math.min(y, yf - 1e-6)); if (pr > 11.5) break; pts.push([X(y), Yp(pr)]); } pts.push([X(yf), Yp(11.5)]); p.line(pts, o); };
-    kd(as1, Yf, { c: "red", w: 3 }); p.text(X(Yf) + 8, Yp(11.4), asChanged ? "AS₁" : "AS", { size: 17, bold: true, c: "red" });
-    if (asChanged) { kd(as2, Yf2, { c: "red", w: 3, dash: "9 6" }); p.text(X(Yf2) + 8, Yp(10.4), "AS₂", { size: 17, bold: true, c: "red" }); }
+    const kd = (f, yf, o) => { const pts = [[X(0), Yp(f(0))], [X(yf - 3), Yp(f(yf - 3))]]; for (let i = 1; i <= 80; i++) { const u = i / 80, y = yf - 3 + 3 * (1 - (1 - u) ** 3), pr = f(Math.min(y, yf - 1e-6)); if (pr > 11.5) break; pts.push([X(y), Yp(pr)]); } pts.push([X(yf), Yp(11.5)]); p.line(pts, o); return pts; };
+    const k1 = kd(as1, Yf, { c: "red", w: 3 }); p.text(X(Yf) + 8, Yp(11.4), asChanged ? "AS₁" : "AS", { size: 17, bold: true, c: "red" });
+    if (asChanged) { kd(as2, Yf2, { c: "red", w: 3, dash: "9 6", from: k1 }); p.text(X(Yf2) + 8, Yp(10.4), "AS₂", { size: 17, bold: true, c: "red" }); }
     p.text(X(Yf), 22, "Yf", { size: 15, anchor: "middle", ...L }); if (asChanged) p.text(X(Yf2), 40, "Yf₂", { size: 15, anchor: "middle", ...L });
   } else {
     p.line([[X(Yf), 0], [X(Yf), Yp(11.5)]], { c: "purple", w: 3 }); p.text(X(Yf) + 6, Yp(11.6), by("LRAS") ? "LRAS₁" : "LRAS", { size: 17, bold: true, c: "purple" });
-    if (by("LRAS")) { p.line([[X(Yf2), 0], [X(Yf2), Yp(11.5)]], { c: "purple", w: 3, dash: "9 6" }); p.text(X(Yf2) + 6, Yp(10.6), "LRAS₂", { size: 17, bold: true, c: "purple" }); }
+    if (by("LRAS")) { p.line([[X(Yf2), 0], [X(Yf2), Yp(11.5)]], { c: "purple", w: 3, dash: "9 6", from: [[X(Yf), 0], [X(Yf), Yp(11.5)]] }); p.text(X(Yf2) + 6, Yp(10.6), "LRAS₂", { size: 17, bold: true, c: "purple" }); }
     const s1 = draw(as1, 0, 10, { c: "red", w: 3 }); p.text(s1.at(-1)[0] + 8, s1.at(-1)[1] + 6, asChanged ? "SRAS₁" : "SRAS", { size: 17, bold: true, c: "red" });
-    if (asChanged) { const s2 = draw(as2, 0, 10, { c: "red", w: 3, dash: "9 6" }); p.text(s2.at(-1)[0] + 8, s2.at(-1)[1] + 6, "SRAS₂", { size: 17, bold: true, c: "red" }); }
+    if (asChanged) { const s2 = draw(as2, 0, 10, { c: "red", w: 3, dash: "9 6", from: s1 }); p.text(s2.at(-1)[0] + 8, s2.at(-1)[1] + 6, "SRAS₂", { size: 17, bold: true, c: "red" }); }
     p.text(X(Yf), 22, "Yf", { size: 15, anchor: "middle", ...L }); if (by("LRAS")) p.text(X(Yf2), 22, "Yf₂", { size: 15, anchor: "middle", ...L });
   }
-  const adLine = (Pa, o, name) => { const pts = draw((y) => Pa - k * y, 0, 10, o); if (pts.length) p.text(pts.at(-1)[0] + 6, pts.at(-1)[1] - 6, name, { size: 17, bold: true, c: "blue" }); };
-  adLine(Pa1, { c: "blue", w: 3 }, adChanged ? "AD₁" : "AD"); if (adChanged) adLine(Pa2, { c: "blue", w: 3, dash: "9 6" }, "AD₂");
+  const adLine = (Pa, o, name) => { const pts = draw((y) => Pa - k * y, 0, 10, o); if (pts.length) p.text(pts.at(-1)[0] + 6, pts.at(-1)[1] - 6, name, { size: 17, bold: true, c: "blue" }); return pts; };
+  const ad1 = adLine(Pa1, { c: "blue", w: 3 }, adChanged ? "AD₁" : "AD"); if (adChanged) adLine(Pa2, { c: "blue", w: 3, dash: "9 6", from: ad1 }, "AD₂");
   const changed = adChanged || asChanged || (!keyn && by("LRAS"));
   const pts = changed && (adChanged || asChanged) ? [[e1, "1"], [e2, "2"]] : [[e1, ""]];
   const sameP = pts.length === 2 && Math.abs(Yp(e1.P) - Yp(e2.P)) < 14, sameY = pts.length === 2 && Math.abs(X(e1.Y) - X(e2.Y)) < 3;
   const yfs = [Yf, Yf2];
   for (const [e, n] of pts) {
     const x = X(e.Y), y = Yp(e.P), sub = n === "1" ? "₁" : n === "2" ? "₂" : "e";
-    p.line([[0, y], [x, y], [x, 0]], { w: 1.2, dash: "5 5", c: GREY }); p.dot(x, y, { c: "#2b2a3a" });
+    p.line([[0, y], [x, y], [x, 0]], { w: 1.2, dash: "5 5", c: GREY }); p.dot(x, y, { c: "#2b2a3a", ...(n === "2" ? { from: [X(e1.Y), Yp(e1.P)] } : {}) });
     if (!(sameP && n === "2")) p.text(-10, y + 6, sameP ? "P₁ = P₂" : `P${sub}`, { size: 15, anchor: "end", ...L });
     if (!(sameY && n === "2") && !yfs.some((v) => Math.abs(X(v) - x) < 3)) p.text(x, n === "2" ? 40 : 22, sameY ? "Y₁ = Y₂" : `Y${sub}`, { size: 15, anchor: "middle", ...L });
   }
@@ -2479,9 +2483,9 @@ function ppc(spec) {
   const X2 = Number.isFinite(nX) ? nX : Xm, Y2 = Number.isFinite(nY) ? nY : Ym; need(!moved || (X2 > 0 && Y2 > 0), "new_x_max and new_y_max must be above 0.");
   const top = Math.max(Xm, X2) * 1.12, rgt = Math.max(Ym, Y2) * 1.12, W = 360, H = 300, X = (x) => (x / top) * W, Y = (y) => -(y / rgt) * H;
   const p = pen(); axes(p, W, H, `${xg} (units)`, `${yg} (units)`);
-  const curve = (Xmax, Ymax, o) => { const g = f(Xmax, Ymax), pts = []; for (let i = 0; i <= 48; i++) { const x = (Xmax * i) / 48; pts.push([X(x), Y(g(x))]); } p.line(pts, o); };
-  curve(Xm, Ym, { c: "blue", w: 3 }); p.text(X(Xm * 0.72) + 10, Y(f(Xm, Ym)(Xm * 0.72)) - 10, moved ? "PPC₁" : "PPC", { size: 17, bold: true, c: "blue" });
-  if (moved) { curve(X2, Y2, { c: "green", w: 3, dash: "9 6" }); p.text(X(X2 * 0.8) + 10, Y(f(X2, Y2)(X2 * 0.8)) - 10, "PPC₂", { size: 17, bold: true, c: "green" }); }
+  const curve = (Xmax, Ymax, o) => { const g = f(Xmax, Ymax), pts = []; for (let i = 0; i <= 48; i++) { const x = (Xmax * i) / 48; pts.push([X(x), Y(g(x))]); } p.line(pts, o); return pts; };
+  const c1 = curve(Xm, Ym, { c: "blue", w: 3 }); p.text(X(Xm * 0.72) + 10, Y(f(Xm, Ym)(Xm * 0.72)) - 10, moved ? "PPC₁" : "PPC", { size: 17, bold: true, c: "blue" });
+  if (moved) { curve(X2, Y2, { c: "green", w: 3, dash: "9 6", from: c1.map((q) => [...q]) }); p.text(X(X2 * 0.8) + 10, Y(f(X2, Y2)(X2 * 0.8)) - 10, "PPC₂", { size: 17, bold: true, c: "green" }); }
   p.text(X(Xm), 22, m2(Xm), { size: 15, anchor: "middle", ...L }); p.text(-10, Y(Ym) + 6, m2(Ym), { size: 15, anchor: "end", ...L });
   const g = f(Xm, Ym), pts = list(spec.points).slice(0, 5).map((q, i) => ({ label: String(q?.label || "ABCDE"[i]).slice(0, 3), x: num(q?.x), y: num(q?.y) }));
   need(pts.every((q) => q.x >= 0 && q.y >= 0), "Each point needs x and y, 0 or more.");
@@ -2505,7 +2509,7 @@ function lorenz(spec) {
   axes(p, S, S, "Cumulative % of population", "Cumulative % of income");
   p.line([[X(0), Y(0)], [X(100), Y(100)]], { c: "#2b2a3a", w: 2.4 }); p.text(X(16), Y(66), "Line of perfect", { size: 15, ...L }); p.text(X(16), Y(66) + 18, "equality", { size: 15, ...L });
   p.line(c1.map(([x, y]) => [X(x), Y(y)]), { c: "blue", w: 3 }); p.text(X(78) + 6, Y(c1[Math.round(c1.length * 0.8) - 1][1]) + 26, String(spec.label || "Lorenz curve").slice(0, 26), { size: 16, bold: true, c: "blue" });
-  if (c2) { p.line(c2.map(([x, y]) => [X(x), Y(y)]), { c: "green", w: 3, dash: "9 6" }); p.text(X(30), Y(c2[Math.max(1, Math.round(c2.length * 0.3))][1]) + 48, String(spec.compare.label || "Comparison").slice(0, 26), { size: 16, bold: true, c: "green" }); }
+  if (c2) { p.line(c2.map(([x, y]) => [X(x), Y(y)]), { c: "green", w: 3, dash: "9 6", from: c1.map(([x, y]) => [X(x), Y(y)]) }); p.text(X(30), Y(c2[Math.max(1, Math.round(c2.length * 0.3))][1]) + 48, String(spec.compare.label || "Comparison").slice(0, 26), { size: 16, bold: true, c: "green" }); }
   p.text(X(62), Y(48) + 4, "A", { size: 20, bold: true, anchor: "middle", ...L }); p.text(X(86), Y(16), "B", { size: 20, bold: true, anchor: "middle", ...L });
   for (const v of [50, 100]) { p.text(X(v), 22, `${v}%`, { size: 14, anchor: "middle", tick: true, ...L }); p.text(-8, Y(v) + 5, `${v}%`, { size: 14, anchor: "end", tick: true, ...L }); }
   const g1 = gini(c1), facts = { gini: sig(g1, 3), cumulative_income_shares: c1.slice(1).map(([x, y]) => `${fmt(x, 0)}% of people: ${fmt(y, 1)}%`), poorest_group_share: `${m2(s1[0])}%`, richest_group_share: `${m2(s1.at(-1))}%`, ...(c2 ? { compare_gini: sig(gini(c2), 3), more_equal: gini(c2) < g1 ? String(spec.compare.label || "the comparison") : String(spec.label || "the first") } : {}) };

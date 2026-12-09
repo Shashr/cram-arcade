@@ -284,10 +284,11 @@ function gas(host, args) {
     for (const p of ps) {
       p.x += p.vx * dt; p.y += p.vy * dt;
       let imp = 0;
-      if (p.x < left + R) { p.x = left + R; imp += 2 * Math.abs(p.vx); p.vx = Math.abs(p.vx); }
-      if (p.x > r - R) { p.x = r - R; imp += 2 * Math.abs(p.vx); p.vx = -Math.abs(p.vx); }
-      if (p.y < top + R) { p.y = top + R; imp += 2 * Math.abs(p.vy); p.vy = Math.abs(p.vy); }
-      if (p.y > bottom - R) { p.y = bottom - R; imp += 2 * Math.abs(p.vy); p.vy = -Math.abs(p.vy); }
+      // A hit counts only when the particle is moving into the wall: one squeezed against it by its neighbours isn't hitting it
+      if (p.x < left + R) { p.x = left + R; if (p.vx < 0) { imp -= 2 * p.vx; p.vx = -p.vx; } }
+      if (p.x > r - R) { p.x = r - R; if (p.vx > 0) { imp += 2 * p.vx; p.vx = -p.vx; } }
+      if (p.y < top + R) { p.y = top + R; if (p.vy < 0) { imp -= 2 * p.vy; p.vy = -p.vy; } }
+      if (p.y > bottom - R) { p.y = bottom - R; if (p.vy > 0) { imp += 2 * p.vy; p.vy = -p.vy; } }
       if (imp) { bumps += imp; hits.push(performance.now()); }
     }
     // equal-mass elastic collisions: velocities swap along the line between centres
@@ -307,7 +308,9 @@ function gas(host, args) {
   let shown = null;
   function draw(dt) {
     const ctx = ui.ctx, r = right();
-    const sub = 3; for (let k = 0; k < sub; k++) step(dt / sub);
+    // small, fixed physics steps however slowly the frames come: big steps let particles sink into each other, and
+    // pushing them apart then drives them into the walls, which reads as extra pressure on a busy computer
+    const sub = Math.max(3, Math.ceil(dt / (1 / 240))); for (let k = 0; k < sub; k++) step(dt / sub);
     const raw = measure(dt);
     // measured pressure: wall impulse per second per unit length, turned into kPa with the same scale as theory
     if (raw != null) { const kpa = raw * KPA; shown = shown == null ? kpa : shown + (kpa - shown) * Math.min(1, dt * 2); }
@@ -331,7 +334,9 @@ function gas(host, args) {
   }
   const anim = loop(host, draw);
   const st = slider("Temperature", 50, 900, 10, cfg.T, " K", (v) => { setT(v); shown = null; win = []; });
-  const sv = slider("Volume", 8, 24, 1, cfg.V, " L", (v) => { cfg.V = v; const r = right(); for (const p of ps) if (p.x > r - R) p.x = r - R - Math.random() * 4; shown = null; win = []; });
+  // Particles the piston passes are spread through the smaller box, not stacked against the piston (a stack overlaps and flies apart).
+  const squeeze = () => { const r = right(); for (const p of ps) if (p.x > r - R) p.x = left + R + Math.random() * (r - left - 2 * R); };
+  const sv = slider("Volume", 8, 24, 1, cfg.V, " L", (v) => { cfg.V = v; squeeze(); shown = null; win = []; });
   const sn = slider("Particles", 10, 240, 10, cfg.N, "", (v) => { cfg.N = v; setN(v); shown = null; win = []; });
   const fl = check("Follow one", (v) => { cfg.follow = v; if (ps[0]) ps[0].trail = []; }, false);
   const pause = btn("Pause", "btn small", () => { if (anim.playing) { anim.pause(); pause.textContent = "Play"; } else { anim.play(); pause.textContent = "Pause"; } });
@@ -339,7 +344,7 @@ function gas(host, args) {
   ui.legend.textContent = "Each dot is a particle: blue is slow, orange is fast. Pressure is measured from the particles hitting the walls.";
   function set(a) {
     if (a.temperature_k != null) { const T = clamp(Number(a.temperature_k) || cfg.T, 50, 900); setT(T); st.set(T); }
-    if (a.volume_l != null) { cfg.V = clamp(Number(a.volume_l) || cfg.V, 8, 24); sv.set(cfg.V); const r = right(); for (const p of ps) if (p.x > r - R) p.x = r - R - Math.random() * 4; }
+    if (a.volume_l != null) { cfg.V = clamp(Number(a.volume_l) || cfg.V, 8, 24); sv.set(cfg.V); squeeze(); shown = null; win = []; }
     if (a.particles != null) { cfg.N = clamp(Math.round(Number(a.particles) || cfg.N), 10, 240); sn.set(cfg.N); setN(cfg.N); }
     if (typeof a.follow === "boolean") { cfg.follow = a.follow; fl.input.checked = a.follow; }
     shown = null; win = [];

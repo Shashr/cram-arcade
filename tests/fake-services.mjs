@@ -190,6 +190,11 @@ export function startFakeGemini(port) {
           units: [{ title: "How light changes the rate", objectives: ["Say why more light speeds it up"], topics: ["Light"], question_numbers: [1] }, { title: "Working out rates", objectives: ["Multiply a rate by a time"], topics: ["Rates"], question_numbers: [2, 3] }],
           questions: [1, 2, 3].map((n) => ({ ...fakeQuestion(n === 1 ? "Light" : "Rates", n), source_number: n, answer_source: n === 1 ? "provided" : "worked_out" })),
         };
+      } else if (schema.action) {
+        // The board assistant: draws a market when the tutor talks through supply and demand without drawing it.
+        out = /tutor_is_saying>[^<]*supply[^<]*demand|tutor_is_saying>[^<]*demand[^<]*supply/i.test(prompt)
+          ? { action: "diagram", title: "The market for coffee", diagram_json: JSON.stringify({ kind: "market", demand: { a: 100, b: 10 }, supply: { c: -20, d: 10 }, good: "coffee" }) }
+          : { action: "none" };
       } else if (schema.diagram_json) {
         // The rescue: the one diagram or question the live tutor promised and did not make.
         out = /give a practice question/.test(prompt)

@@ -126,6 +126,24 @@ const FONT = '"Patrick Hand", "Comic Sans MS", cursive';
 let seed = 11;
 const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647 - 0.5;
 const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2);
+// What a label is called out loud, so the board can point at it when the tutor says it.
+const SPOKEN = {
+  d: ["demand"], s: ["supply"], ad: ["aggregate demand"], as: ["aggregate supply"], sras: ["short run aggregate supply", "sras"], lras: ["long run aggregate supply", "lras"],
+  msc: ["marginal social cost"], mpc: ["marginal private cost"], msb: ["marginal social benefit"], mpb: ["marginal private benefit"], ppc: ["production possibilities curve", "production possibility curve", "ppc"],
+  pe: ["equilibrium price"], qe: ["equilibrium quantity"], pc: ["consumers pay", "price consumers"], pp: ["producers receive", "producers keep", "price producers"], pmax: ["maximum price", "price ceiling"], pmin: ["minimum price", "price floor"],
+  yf: ["full employment", "potential output"], cs: ["consumer surplus"], ps: ["producer surplus"], "p*": ["socially optimal price"], "q*": ["socially optimal quantity", "social optimum"],
+};
+const spokenForm = (t) => String(t).toLowerCase().replace(/[₀-₉]/g, (c) => "₀₁₂₃₄₅₆₇₈₉".indexOf(c)).replace(/[−–-]/g, " ").replace(/\s+/g, " ").trim();
+function spokenNames(label, aka) {
+  const out = new Set((Array.isArray(aka) ? aka : []).map(spokenForm));
+  for (const part of String(label).split("=").map((x) => x.trim()).filter(Boolean)) {
+    const key = part.toLowerCase().replace(/[^a-z*]/g, "");
+    (SPOKEN[key] || []).forEach((w) => out.add(w));
+    const words = spokenForm(part.replace(/[\d.,%$₀-₉]+/g, " ")); // a label in words: "tax revenue", "Lorenz curve"
+    if (words.split(" ").length >= 2 && words.replace(/[^a-z]/g, "").length >= 6) out.add(words); // one common word ("price") would fire all the time
+  }
+  return [...out].filter((w) => w.replace(/[^a-z]/g, "").length >= 2);
+}
 function svgEl(tag, attrs, parent) {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
@@ -165,6 +183,9 @@ class Board {
     this.svg.dataset.layout = this.tall ? "tall" : "wide";
     this.defs = svgEl("defs", {}, this.svg);
     this.root = svgEl("g", {}, this.svg);
+    // The tutor's pointer: it glides to whatever the tutor names.
+    this.pointer = svgEl("g", { class: "board-pointer", "aria-hidden": "true" }, this.svg);
+    svgEl("circle", { r: 17, class: "halo" }, this.pointer); svgEl("circle", { r: 5.5, class: "tip" }, this.pointer);
     this.measureEl = svgEl("text", { x: -9999, y: -9999, "font-family": FONT }, this.svg);
     this.measureEl.style.visibility = "hidden";
     this.pages = [];
@@ -192,7 +213,25 @@ class Board {
   highlight(a) { const id = this._id("hl"); this._enqueue(() => this._highlight(a)); return id; }
 
   get currentPage() { return this.pages[this.pages.length - 1]; }
+  // Point at a label the tutor has just named: a highlighter swipe behind it, the line it names glows, and the pointer glides there.
+  point(t) {
+    if (!t.node.isConnected || !this.pointer?.isConnected) return false;
+    const bb = t.node.getBBox(), m = t.node.getCTM(), root = this.svg.getCTM();
+    if (!m || !root) return false;
+    const at = new DOMPoint(bb.x, bb.y + bb.height / 2).matrixTransform(root.inverse().multiply(m)); // just left of the label, so it points at it without covering it
+    at.x -= 20;
+    const hl = svgEl("rect", { x: bb.x - 6, y: bb.y - 3, width: bb.width + 12, height: bb.height + 6, rx: 6, class: "board-hl" });
+    t.node.parentNode.insertBefore(hl, t.node);
+    setTimeout(() => hl.classList.add("is-off"), 1500); setTimeout(() => hl.remove(), 2300);
+    if (t.line) { t.line.classList.add("is-pointed"); clearTimeout(t.lineTimer); t.lineTimer = setTimeout(() => t.line.classList.remove("is-pointed"), 1900); }
+    const P = this.pointer;
+    if (!P.classList.contains("is-on")) { P.style.transition = "none"; P.style.transform = `translate(${at.x}px, ${at.y}px)`; void P.getBoundingClientRect(); P.style.transition = ""; }
+    P.style.transform = `translate(${at.x}px, ${at.y}px)`; P.classList.add("is-on");
+    clearTimeout(this.pointerTimer); this.pointerTimer = setTimeout(() => P.classList.remove("is-on"), 2600);
+    return true;
+  }
   show(i) {
+    this.pointer?.classList.remove("is-on");
     i = Math.max(0, Math.min(this.pages.length - 1, i));
     this.pages.forEach((p, j) => { p.g.style.display = j === i ? "" : "none"; });
     this.viewing = i;
@@ -310,6 +349,18 @@ class Board {
     await this._tween(o.ms ? o.ms * 0.75 : Math.min(650, 150 + L * 0.8), (k) => { p.style.strokeDashoffset = L * (1 - ease(k)); });
     p.style.strokeDasharray = "none";
     return p;
+  }
+  // A line that moves: it starts as the line it came from and glides into place, point by point.
+  async _morph(node, { a, b, close }, D) {
+    const N = 48, along = (pts) => {
+      const seg = pts.slice(1).map((q, i) => Math.hypot(q[0] - pts[i][0], q[1] - pts[i][1])), total = seg.reduce((t, x) => t + x, 0) || 1, out = [];
+      for (let k = 0, i = 0, run = 0; k < N; k++) { const want = (total * k) / (N - 1); while (i < seg.length - 1 && run + seg[i] < want) run += seg[i++]; const f = seg[i] ? Math.min(1, (want - run) / seg[i]) : 0; out.push([pts[i][0] + (pts[i + 1][0] - pts[i][0]) * f, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * f]); }
+      return out;
+    };
+    const A = along(a), B = along(b);
+    node.style.opacity = 0.55;
+    await this._tween(1150, (q) => { const t = ease(q); node.setAttribute("d", D(A.map(([x, y], i) => [x + (B[i][0] - x) * t, y + (B[i][1] - y) * t]), close)); node.style.opacity = 0.55 + 0.45 * t; });
+    node.setAttribute("d", D(b, close)); node.style.opacity = "";
   }
   async _reveal(node, bb, ms) {
     const id = `tclip${(this.clipN = (this.clipN || 0) + 1)}`;
@@ -742,9 +793,9 @@ class Board {
     const flow = (dd, dir) => { const n = hide(svgEl("path", { d: dd, fill: "none", class: `board-flow${dir < 0 ? " is-back" : ""}`, "stroke-linecap": "round" }, gg)); return n; };
     const path = (dd, o) => { const n = svgEl("path", { d: dd, fill: "none", stroke: col(o.c), "stroke-width": o.w || 3, "stroke-linecap": "round", "stroke-linejoin": "round" }, gg); if (o.dash) n.setAttribute("stroke-dasharray", o.dash); return hide(n); };
     // 1. Stage: every item becomes its finished nodes, invisible. Items group into steps: a new step at each main arrow or curve.
-    const steps = [[]];
+    const steps = [[]], lineOf = [], labels = [];
     const bold = (it) => !it.bg && ((it.t === "arrow" && (it.w ?? 3) >= 3) || (it.t === "line" && (it.w ?? 3) >= 3 && !it.close && it.pts.length > 2));
-    for (const it of d.items) {
+    for (const [idx, it] of d.items.entries()) {
       if (it.t === "text" && !it.s) continue;
       if (it.caption && !steps[steps.length - 1].caption) { steps.push([]); steps[steps.length - 1].caption = true; }
       else if (bold(it) && steps[steps.length - 1].some((e) => e.main)) steps.push([]);
@@ -754,18 +805,25 @@ class Board {
         if (it.anchor) te.setAttribute("text-anchor", it.anchor);
         te.textContent = it.s;
         cur.push({ node: te, text: true });
+        if (!it.caption && !it.tick) labels.push({ node: te, it });
         for (const [from, to] of it.vec || []) {
           try {
             const x1 = te.getStartPositionOfChar(from).x - 1, x2 = te.getEndPositionOfChar(to).x + 2, y = it.y - it.size * 0.8;
             cur.push({ node: hide(svgEl("path", { d: `M${x1.toFixed(1)} ${y.toFixed(1)}L${x2.toFixed(1)} ${y.toFixed(1)}M${(x2 - 4.5).toFixed(1)} ${(y - 3.2).toFixed(1)}L${x2.toFixed(1)} ${y.toFixed(1)}L${(x2 - 4.5).toFixed(1)} ${(y + 3.2).toFixed(1)}`, fill: "none", stroke: col(it.c), "stroke-width": 1.7, "stroke-linecap": "round", "stroke-linejoin": "round", class: "board-vec" }, gg)) });
           } catch { /* a browser that can't measure the letters just leaves the arrow off */ }
         }
+      } else if (it.t === "circle" && it.from) {
+        // a point that moves (a new equilibrium): drawn where it was, then slides to where it is now
+        const sg = hide(svgEl("g", {}, gg));
+        if (it.fill) svgEl("ellipse", { cx: it.x, cy: it.y, rx: it.rx, ry: it.ry, fill: col(it.fill), opacity: it.op ?? 0.2 }, sg);
+        if (w > 0) svgEl("path", { d: ellD(it.x, it.y, it.rx, it.ry), fill: "none", stroke: col(it.c), "stroke-width": w }, sg);
+        cur.push({ node: sg, slide: [it.from[0] - it.x, it.from[1] - it.y] });
       } else if (it.t === "circle") {
         if (it.fill) { const e = hide(svgEl("ellipse", { cx: it.x, cy: it.y, rx: it.rx, ry: it.ry, fill: col(it.fill) }, gg)); e.style.opacity = it.op ?? 0.2; cur.push({ node: e }); }
         if (w > 0) cur.push({ node: path(ellD(it.x, it.y, it.rx, it.ry), { c: it.c, w, dash: it.dash }), stroke: !it.dash });
       } else if (it.t === "line") {
-        if (it.fill) { const f = hide(svgEl("path", { d: D(it.pts, true), fill: col(it.fill) }, gg)); f.style.opacity = it.op ?? 0.2; cur.push({ node: f }); }
-        if (w > 0) cur.push({ node: path(D(it.pts, it.close), { c: it.c, w, dash: it.dash }), stroke: !it.dash, main: bold(it) });
+        if (it.fill) { const f = hide(svgEl("path", { d: D(it.pts, true), fill: col(it.fill) }, gg)); f.style.opacity = it.op ?? 0.2; if (it.bg) gg.prepend(f); cur.push({ node: f }); } // shading always sits under the lines, whenever it appears
+        if (w > 0) { const n = path(D(it.pts, it.close), { c: it.c, w, dash: it.dash }); lineOf[idx] = n; cur.push({ node: n, stroke: !it.dash && !it.from, main: bold(it), ...(it.from ? { morph: { a: it.from, b: it.pts, close: it.close } } : {}) }); }
         if (it.flow) cur.push({ node: flow(D(it.pts, it.close), it.flow) });
         if (it.arrowEnd) { const [a1, a2] = it.pts.slice(-2); cur.push({ node: path(head(a1[0], a1[1], a2[0], a2[1], 15), { c: it.c, w }) }); }
       } else if (it.t === "arrow") {
@@ -788,6 +846,8 @@ class Board {
         for (const e of st) {
           e.node.style.visibility = "";
           if (quick) continue;
+          if (e.morph) { await this._morph(e.node, e.morph, D); continue; }
+          if (e.slide) { const [dx, dy] = e.slide; await this._tween(1000, (q) => { const k = 1 - ease(q); e.node.setAttribute("transform", `translate(${(dx * k).toFixed(1)} ${(dy * k).toFixed(1)})`); }); e.node.removeAttribute("transform"); continue; }
           if (e.text) await this._reveal(e.node, e.node.getBBox(), Math.max(120, e.node.textContent.length * 12));
           else if (e.stroke) { const L = e.node.getTotalLength() || 1; e.node.style.strokeDasharray = L; e.node.style.strokeDashoffset = L; await this._tween(ms, (q) => { e.node.style.strokeDashoffset = L * (1 - ease(q)); }); e.node.style.strokeDasharray = "none"; }
         }
@@ -795,6 +855,10 @@ class Board {
       }
       gg.dataset.state = "published"; gg.dataset.steps = String(steps.length);
     };
+    // What the tutor can point at by naming it: each label, and the line it names (given, or the nearest line of its colour).
+    const tf = { x: r.x + (r.w - d.w * k) / 2, y: r.y, k };
+    const near = (it) => { let best = null, bd = 46; d.items.forEach((o, j) => { if (o.t !== "line" || !lineOf[j] || (o.c || "black") !== (it.c || "black") || (o.w ?? 3) < 2) return; for (const [x, y] of o.pts) { const dd = Math.hypot(x - it.x, y - it.y); if (dd < bd) { bd = dd; best = lineOf[j]; } } }); return best; };
+    if (id && this.items[id]) this.items[id].targets = labels.map(({ node, it }) => ({ node, gg, tf, words: spokenNames(it.s, it.aka), line: Number.isInteger(it.hl) ? lineOf[it.hl] : near(it) })).filter((t) => t.words.length);
     if (id && this.items[id]) this.items[id].replay = async () => { for (const st of steps) for (const e of st) e.node.style.visibility = "hidden"; await reveal(false); };
     await reveal(true);
   }
@@ -1454,6 +1518,29 @@ function releaseStep(all) {
   const next = pace.waiters.shift();
   if (next) next(); else pace.credit = Math.min(pace.credit + 1, 2);
 }
+// ----- pointing at what is being talked about -----
+// The words arrive a little before they are heard, so the pointer waits for the voice to catch up.
+const pointing = { heard: "", last: new Map() };
+function pointHear(text) {
+  if (!state.connected) return;
+  const prev = pointing.heard;
+  pointing.heard = `${prev} ${spokenForm(text)}`.slice(-200);
+  const tail = pointing.heard.slice(-Math.max(spokenForm(text).length + 34, 40)); // the new words, and the end of the last chunk in case a name was split
+  const page = board.viewing, now = Date.now(), esc = (w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  let best = null;
+  for (const it of Object.values(board.items)) {
+    if (!it.targets || board.pages.indexOf(it.pg) !== page) continue;
+    for (const t of it.targets) {
+      if (t.node.style.visibility === "hidden" || t.gg.dataset.state === "staged" || now - (pointing.last.get(t) || 0) < 6000) continue;
+      // a name may be said with a word or two inside it: "consumers now pay" names "consumers pay"
+      for (const w of t.words) if ((!best || w.length >= best.w.length) && new RegExp(`(^|[^a-z0-9])${w.split(" ").map(esc).join("(?:\\s+[a-z0-9']+){0,2}\\s+")}($|[^a-z0-9])`).test(tail)) best = { t, w };
+    }
+  }
+  if (!best) return;
+  pointing.last.set(best.t, now);
+  const tm = setTimeout(() => { pace.timers.delete(tm); board.point(best.t); }, Math.max(0, audioLeadMs() - 250));
+  pace.timers.add(tm);
+}
 function audioLeadMs() { try { return voice.ctx ? Math.max(0, (voice.next - voice.ctx.currentTime) * 1000) : 0; } catch { return 0; } }
 function heardSentences(text) {
   const n = (String(text).match(/[.!?](?=\s|$)/g) || []).length;
@@ -2077,6 +2164,74 @@ async function rescue(owed, request, said) {
   } catch (err) { console.error("[rescue]", err); gaveUp(); }
 }
 
+// ----- the board assistant -----
+// The live tutor sometimes explains something visual and forgets to draw it. A fast text model follows what it says
+// and, when the board should show it, draws that one thing: checked exactly like the tutor's own drawings, so nothing
+// wrong goes up. If the tutor then draws a diagram itself, its version takes the assistant's place.
+const assist = { said: "", busy: false, last: 0, count: 0, fig: null, session: null, wait: 0 };
+const ASSIST = { minChars: 170, gapMs: 14000, max: 30, graceMs: 2500 };
+function assistHear(text) {
+  if (assist.session !== state.session) Object.assign(assist, { said: "", count: 0, fig: null, last: 0, session: state.session });
+  assist.said = `${assist.said} ${text}`.slice(-1200);
+  assistCheck();
+}
+function assistCheck() {
+  clearTimeout(assist.wait);
+  const words = assist.said.trim(), promised = PROMISES.some(([k, re]) => k === "diagram" && re.test(words));
+  if (!promised && !(words.length >= ASSIST.minChars && (words.match(/[.!?](\s|$)/g) || []).length >= 2)) return;
+  if (!assistReady()) {
+    // Busy for now (something still drawing, or the last one was moments ago): look again shortly, unless the tutor has drawn it
+    if (state.connected && assist.count < ASSIST.max && !state.turn?.tools?.some((n) => BOARD_TOOLS.test(n))) assist.wait = setTimeout(assistCheck, 1500);
+    return;
+  }
+  if (promised && !assist.graced) { assist.graced = true; assist.wait = setTimeout(assistCheck, ASSIST.graceMs); return; } // a moment for the tutor to keep its own word first
+  runAssist();
+}
+function assistReady() {
+  if (assist.busy || !state.connected || assist.count >= ASSIST.max || Date.now() - assist.last < ASSIST.gapMs) return false;
+  if (state.turn?.tools?.some((n) => BOARD_TOOLS.test(n))) return false; // the tutor is drawing this itself
+  if ($("tutor-demo") || board.pending) return false; // not under a simulation, or mid-drawing (practice answers are kept off the board by the tools themselves)
+  return true;
+}
+function boardSummary() {
+  const figs = [...figures.values()].filter((f) => f.state !== "failed").slice(-4).map((f) => `${f.kind}${f.title ? ` "${f.title}"` : ""}`);
+  const notes = (String(state.session.notes || "").match(/\[board\][^\n]*/g) || []).slice(-6).map((x) => x.slice(8));
+  return `Page: ${board.pages[board.viewing]?.title || "Whiteboard"}. Diagrams: ${figs.join("; ") || "none"}. Notes: ${notes.join(" | ") || "none"}.`;
+}
+async function runAssist() {
+  clearTimeout(assist.wait);
+  assist.busy = true; assist.graced = false; assist.last = Date.now(); assist.count++;
+  const said = assist.said, turnThen = state.turn;
+  assist.said = "";
+  try {
+    const r = await practice.api("board", { said, request: state.turn?.request || "", course: state.course ? courseLine(state.course) : "", grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) : "", board: boardSummary() });
+    if (!state.connected || !r || r.action === "none") return;
+    if (state.turn === turnThen && state.turn?.tools?.some((n) => BOARD_TOOLS.test(n))) return; // the tutor drew it while the assistant was thinking
+    let out = null;
+    if (r.action === "diagram") { const sp = readSpec(r.diagram_json); if (!sp.error) out = runTool("draw_diagram", { ...sp.spec, title: r.title || sp.spec.title }); }
+    else if (r.action === "math") out = runTool("write_math", { latex: r.latex });
+    else if (r.action === "note") out = runTool("write", { text: r.text });
+    if (!out?.ok) { if (out) console.info("[assist] the board turned it away:", out.problems || out.note); return; }
+    if (r.action === "note") remember(`\n[board] ${r.text}\n`);
+    if (r.action === "math") remember(`\n[board] \\(${r.latex}\\)\n`);
+    const f = out.id && figures.get(out.id);
+    if (f) f.by = "assistant";
+    if (r.action === "diagram") { assist.fig = { id: out.id, at: Date.now() }; (state.turn || (state.turn = blankTurn())).tools.push("draw_assist"); } // counts as drawn: no "you promised a diagram" nudge
+    state.session.assisted = (state.session.assisted || 0) + 1;
+  } catch (err) { console.info("[assist]", err?.message || err); }
+  finally { assist.busy = false; }
+}
+// The tutor draws a diagram soon after the assistant drew one: the tutor's goes in its place, not beside it.
+function takeOver(fc) {
+  const a = assist.fig;
+  if (fc.name !== "draw_diagram" || !a || Date.now() - a.at > 45000 || !board.items[a.id] || figures.get(a.id)?.state === "failed") return null;
+  assist.fig = null;
+  const r = runTool("replace_diagram", { ...fc.args, id: a.id });
+  if (!r?.ok) return null;
+  delete figures.get(a.id)?.by;
+  return { ...r, note: "Drawn in place of the board assistant's sketch of this idea. Explain it part by part, in the order it appears, using these computed values." };
+}
+
 // ----- the tools the tutor calls -----
 function runTool(name, args) {
   args = args && typeof args === "object" ? args : {};
@@ -2133,7 +2288,7 @@ function runTool(name, args) {
     }
     case "check_board": {
       const p = currentProblem();
-      const figs = [...figures.values()].slice(-5).map((f) => ({ id: f.id, kind: f.kind, title: f.title, state: f.state, values_it_was_drawn_from: f.spec ? Object.fromEntries(Object.entries(f.spec).filter(([k]) => !k.startsWith("_") && k !== "title" && k !== "size")) : undefined, computed: f.computed, belongs_to_problem: f.problemId, error: f.error }));
+      const figs = [...figures.values()].slice(-5).map((f) => ({ id: f.id, kind: f.kind, title: f.title, state: f.state, ...(f.by ? { drawn_by: "the board assistant (treat it as yours; replace_diagram changes it)" } : {}), values_it_was_drawn_from: f.spec ? Object.fromEntries(Object.entries(f.spec).filter(([k]) => !k.startsWith("_") && k !== "title" && k !== "size")) : undefined, computed: f.computed, belongs_to_problem: f.problemId, error: f.error }));
       return { ok: true, current_problem: p ? { id: p.id, state: p.state, question: p.question, given: p.given, answer_private: p.answer, diagram_id: p.figureId, diagram_kind: p.diagram?.kind, diagram_values: p.diagram?.spec, computed: p.computed, student_status: p.status || "not answered" } : null, figures: figs, pages: board.pageTitles(), demonstration_open: $("tutor-demo")?.dataset.demo || null, note: "This is what is really on the board. Compare each figure's values with the question. If they differ, call replace_diagram with the figure's id and corrected values; if a figure failed or is missing, draw it again. Say what was wrong in one sentence." };
     }
     case "replace_diagram": {
@@ -2253,6 +2408,7 @@ function showTutorText(text) {
   state.tutorMsg.el.hidden = !spoken.text.trim();
   remember(cleanSpeech(text).text);
   heardSentences(text);
+  try { const words = cleanSpeech(text).text; pointHear(words); assistHear(words); } catch (err) { console.error("[point]", err); }
   state.awaiting = false;
   scrollChat();
 }
@@ -2342,7 +2498,8 @@ function wire(t) {
     const responses = e.detail.map((fc) => {
       let response;
       const turn = state.turn || (state.turn = blankTurn());
-      try { response = runTool(fc.name, fc.args); } catch (err) { console.error("[tool]", fc.name, err); response = { ok: false, error: String(err?.message || err), note: "That tool failed inside the app. Nothing was changed on the board. Carry on in words or try once more." }; }
+      if (BOARD_TOOLS.test(fc.name)) { assist.said = ""; assist.graced = false; clearTimeout(assist.wait); }
+      try { response = takeOver(fc) || runTool(fc.name, fc.args); } catch (err) { console.error("[tool]", fc.name, err); response = { ok: false, error: String(err?.message || err), note: "That tool failed inside the app. Nothing was changed on the board. Carry on in words or try once more." }; }
       // Only what really reached the board counts as a kept promise: a diagram sent back for failing its checks
       // isn't there, so "there it is" afterwards is still a broken promise and gets caught.
       if (response?.ok !== false && response?.drawn !== false && response?.shown !== false && response?.written !== false) turn.tools.push(fc.name);
@@ -3353,7 +3510,7 @@ window.tutor = {
   get learner() { return learner; },
   get store() { return store; },
   tool: (name, args) => runTool(name, args),
-  figures, problems, cleanSpeech, pace,
+  figures, problems, cleanSpeech, pace, assist,
   // For tests: a stand-in for the live connection, so the handling of speech, tool calls and turns can be driven.
   _sim() { const t = new EventTarget(); t.sent = []; t.responses = []; t.sendText = (x) => t.sent.push(x); t.sendToolResponses = (r) => t.responses.push(...r); t.close = () => {}; t.instant = true; t.emit = (type, detail) => t.dispatchEvent(new CustomEvent(type, { detail })); wire(t); live = t; state.connected = true; return t; },
   start: startSession, end: endSession,
