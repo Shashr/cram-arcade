@@ -591,16 +591,28 @@ async function finishSession(message = "") {
     wait.setAttribute("role", "status");
     wait.append(el("span", "spinner"), el("p", "marking-title", `Marking your ${written.length === 1 ? "written answer" : `${written.length} written answers`}`), el("p", "muted small", "Each one is checked against its marking points."));
     $("session-body").replaceChildren(wait);
-    try {
-      const data = await practiceApi({ action: "mark", title: sess.title, items: written.map((it) => ({ prompt: it.q.prompt, criteria: it.q.criteria, response: it.yours, cat: it.q.cat, style: it.q.style || "" })) });
-      written.forEach((it, k) => {
-        const r = data.results[k];
-        Object.assign(it, { earned: r.earned, met: r.met, feedback: r.feedback, sure: r.sure, state: r.earned >= it.marks ? "right" : r.earned > 0 ? "partly" : "wrong", byAi: true });
-      });
-    } catch (err) {
-      // Not marked: left out of the score, shown with their marking points to self-check.
-      written.forEach((it) => { it.state = "unmarked"; });
-      markNote = `${written.length === 1 ? "Your written answer wasn't" : `${written.length} written answers weren't`} marked: ${err.message === "Failed to fetch" ? "the server couldn't be reached." : err.message} ${written.length === 1 ? "It's" : "They're"} left out of your score. Compare ${written.length === 1 ? "it" : "them"} with the marking points below.`;
+    // The server marks at most 8 answers a request, so longer papers go in batches.
+    // A batch that fails leaves only its own answers unmarked.
+    const MARK_BATCH = 8;
+    let failed = 0, why = "";
+    for (let b = 0; b < written.length; b += MARK_BATCH) {
+      const batch = written.slice(b, b + MARK_BATCH);
+      try {
+        const data = await practiceApi({ action: "mark", title: sess.title, items: batch.map((it) => ({ prompt: it.q.prompt, criteria: it.q.criteria, response: it.yours, cat: it.q.cat, style: it.q.style || "" })) });
+        batch.forEach((it, k) => {
+          const r = data.results?.[k];
+          if (!r) { it.state = "unmarked"; failed++; return; }
+          Object.assign(it, { earned: r.earned, met: r.met, feedback: r.feedback, sure: r.sure, state: r.earned >= it.marks ? "right" : r.earned > 0 ? "partly" : "wrong", byAi: true });
+        });
+      } catch (err) {
+        // Not marked: left out of the score, shown with their marking points to self-check.
+        batch.forEach((it) => { it.state = "unmarked"; });
+        failed += batch.length;
+        why = err.message === "Failed to fetch" ? "the server couldn't be reached." : err.message;
+      }
+    }
+    if (failed) {
+      markNote = `${failed === 1 ? "One written answer wasn't" : `${failed} written answers weren't`} marked${why ? `: ${why}` : "."} ${failed === 1 ? "It's" : "They're"} left out of your score. Compare ${failed === 1 ? "it" : "them"} with the marking points below.`;
     }
   }
   const record = buildRecord(items, secs, [message, markNote].filter(Boolean).join(" "));

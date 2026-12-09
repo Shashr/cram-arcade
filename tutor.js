@@ -119,6 +119,7 @@ const STYLES = {
   key: { s: 33, bold: true, c: "green", box: true },
   warning: { s: 30, c: "red", prefix: "✗ " },
   check: { s: 30, c: "green", prefix: "✓ " },
+  why: { s: 32, bold: true, c: "purple", gap: 14 }, // a rung of the "why" ladder: the question, with its short answer under it
 };
 const FONT = '"Patrick Hand", "Comic Sans MS", cursive';
 
@@ -1705,7 +1706,8 @@ const DEMOS = {
 };
 function showDemo(args) {
   const key = String(args.demo || ""), D = DEMOS[key];
-  if (!D) return { ok: false, shown: false, note: 'demo must be "phase_shift" or "superposition".' };
+  if (key === "ripple_tank") return showRipple(args);
+  if (!D) return { ok: false, shown: false, note: 'demo must be "phase_shift", "superposition" or "ripple_tank".' };
   const paper = document.querySelector(".tutor-paper");
   let host = $("tutor-demo");
   if (host && host.dataset.demo !== key) { host._stop?.(); host.remove(); host = null; }
@@ -1753,6 +1755,172 @@ function showDemo(args) {
   host._go(stepIdx);
   addChip(`Opened the demonstration: ${D.title}`, () => $("tutor-demo")?.scrollIntoView({ block: "nearest" }));
   return { ok: true, shown: true, demo: key, step: D.steps[stepIdx], controls: "play, pause, replay, reset and a slider the student can drag", note: key === "phase_shift" ? 'Teach it in order: call show_demo with step "sine", then "cosine", then "shift" (the cosine curve slides right while you explain), then "identity". Say what is on screen at each step.' : "Ask the student to drag the phase slider to 0°, then 180°, and say what they see." };
+}
+
+// ----- the ripple tank: a live wave simulation -----
+// The water really is simulated: the wave equation is stepped on a grid every frame, so diffraction, interference
+// and the spreading round an edge come out of the physics, not out of a drawing of them. Straight waves are made at
+// the left; a barrier stands in the middle; the far edges soak waves up so nothing bounces back in.
+const RIPPLE_SETUPS = {
+  open: { label: "Open water", say: "no barrier: the straight waves carry on straight" },
+  single_gap: { label: "One gap", say: "a barrier with one gap" },
+  double_gap: { label: "Two gaps", say: "a barrier with two narrow gaps, so the two spreading waves overlap and interfere" },
+  edge: { label: "An edge", say: "a barrier with one edge: the wave bends round into the shadow behind it" },
+};
+const RIPPLE = { NX: 260, NY: 150, BX: 102, SX: 40, C2: 0.25, SPONGE: 30, STEPS: 3, VX0: 46, VX1: 244 }; // c = 0.5 cells a step; columns VX0–VX1 are shown
+function rippleRead(cfg) {
+  const g = cfg.gapWl, s = cfg.setup;
+  if (s === "open") return "Open water: nothing in the way, so every part of the wave keeps going straight.";
+  if (s === "edge") return "Behind the edge, where a ray would leave a sharp shadow, the wave still curls round into it.";
+  if (s === "double_gap") return `Two gaps ${(cfg.sepWl).toFixed(1)} wavelengths apart: each spreads out like a new source, and where the two meet they add up (bright lines) or cancel (calm lines).`;
+  if (g <= 1.2) return `Gap ${g.toFixed(1)} wavelengths wide: about a wavelength or less, so the gap acts like a single point and the wave spreads out in semicircles.`;
+  if (g <= 2.6) return `Gap ${g.toFixed(1)} wavelengths wide: the wave spreads out a fair amount past the edges.`;
+  return `Gap ${g.toFixed(1)} wavelengths wide: much wider than the wavelength, so most of the wave goes straight through and only the edges bend.`;
+}
+function showRipple(args) {
+  const paper = document.querySelector(".tutor-paper");
+  const { NX, NY, BX, SX, C2, SPONGE, STEPS, VX0, VX1 } = RIPPLE;
+  const want = {
+    setup: RIPPLE_SETUPS[args.setup] ? String(args.setup) : null,
+    lambda: args.wavelength === "short" ? 12 : args.wavelength === "long" ? 22 : null,
+    gapWl: args.gap === "wide" ? 4 : args.gap === "narrow" ? 0.8 : null,
+    wavelets: typeof args.wavelets === "boolean" ? args.wavelets : null,
+  };
+  let host = $("tutor-demo");
+  if (host && host.dataset.demo !== "ripple_tank") { host._stop?.(); host.remove(); host = null; }
+  if (host) { host._set(want); return rippleResult(host._cfg(), "The ripple tank changed to this set-up. Say what changed and ask the student what they expect to see before it settles."); }
+
+  host = make("section", "tutor-demo ripple"); host.id = "tutor-demo"; host.dataset.demo = "ripple_tank";
+  const cfg = { setup: want.setup || "single_gap", lambda: want.lambda || 18, gapWl: want.gapWl || 0.8, sepWl: 3, wavelets: want.wavelets ?? false };
+  host.setAttribute("aria-label", "Ripple tank");
+  const N = NX * NY, u0 = new Float32Array(N), u1 = new Float32Array(N), u2 = new Float32Array(N), wall = new Uint8Array(N), damp = new Float32Array(N);
+  let cur = u1, prev = u0, next = u2, t = 0, playing = false, raf = 0, gaps = [];
+  const build = () => {
+    // Soak waves up near the far edges (and behind the source) so the tank looks endless. In front of the barrier
+    // (and everywhere in open water) the top and bottom are mirrors instead, so the straight waves stay straight.
+    const open = cfg.setup === "open";
+    for (let y = 0; y < NY; y++) for (let x = 0; x < NX; x++) {
+      let k = 0;
+      if (x < SX - 4) k = Math.max(k, (SX - 4 - x) / (SX - 4));
+      if (x > NX - SPONGE) k = Math.max(k, (x - (NX - SPONGE)) / SPONGE);
+      if (!open && x > BX + 2) { if (y < SPONGE) k = Math.max(k, (SPONGE - y) / SPONGE); if (y > NY - 1 - SPONGE) k = Math.max(k, (y - (NY - 1 - SPONGE)) / SPONGE); }
+      damp[y * NX + x] = 1 - 0.12 * k * k;
+    }
+    wall.fill(0); gaps = [];
+    const lam = cfg.lambda, mid = NY / 2;
+    if (cfg.setup === "single_gap") { const w = Math.max(3, Math.round(cfg.gapWl * lam)); gaps.push([Math.round(mid - w / 2), Math.round(mid + w / 2)]); }
+    if (cfg.setup === "double_gap") { const w = Math.max(3, Math.round(0.5 * lam)), d = Math.round(cfg.sepWl * lam); for (const c of [mid - d / 2, mid + d / 2]) gaps.push([Math.round(c - w / 2), Math.round(c + w / 2)]); }
+    if (cfg.setup === "open") return;
+    for (let y = 0; y < NY; y++) {
+      const open = cfg.setup === "edge" ? y >= mid : gaps.some(([a, b]) => y >= a && y < b);
+      if (!open) for (let x = BX; x < BX + 3; x++) wall[y * NX + x] = 1;
+    }
+    if (cfg.setup === "edge") gaps = [[Math.round(mid), Math.round(mid)]]; // the wavelets come from the edge itself
+  };
+  const restart = () => { u0.fill(0); u1.fill(0); u2.fill(0); cur = u1; prev = u0; next = u2; t = 0; build(); };
+  const step = () => {
+    const w = (2 * Math.PI * Math.sqrt(C2)) / cfg.lambda, ramp = Math.min(1, t / 60);
+    for (let y = 1; y < NY - 1; y++) {
+      const row = y * NX;
+      for (let x = 1; x < NX - 1; x++) {
+        const i = row + x;
+        if (wall[i]) { next[i] = 0; continue; }
+        next[i] = (2 * cur[i] - prev[i] + C2 * (cur[i - 1] + cur[i + 1] + cur[i - NX] + cur[i + NX] - 4 * cur[i])) * damp[i];
+      }
+    }
+    // Top and bottom are mirror walls in front of the barrier, so the straight waves stay straight.
+    for (let x = 0; x < NX; x++) { if (x <= BX + 2 || cfg.setup === "open") { next[x] = next[NX + x]; next[(NY - 1) * NX + x] = next[(NY - 2) * NX + x]; } }
+    // A "soft" source: it adds the wave in rather than pinning the water, so waves reflected off the barrier pass
+    // straight back through it into the soaking edge instead of bouncing round the tank. Its height grows with the
+    // wavelength, so dividing by it keeps the waves about the same size.
+    const drive = (2.5 / cfg.lambda) * Math.sin(w * t) * ramp;
+    for (let y = 0; y < NY; y++) next[y * NX + SX] += drive;
+    const old = prev; prev = cur; cur = next; next = old; t++;
+  };
+  // Draw: light water is a crest, dark is a trough, with a little light from the left so it reads as a surface.
+  const canvas = el("canvas", "ripple-canvas"); canvas.width = (VX1 - VX0) * 3; canvas.height = NY * 3; // the source and the soaking edge on the right are cropped off
+  canvas.setAttribute("role", "img");
+  const ctx = canvas.getContext("2d"), small = document.createElement("canvas"); small.width = NX; small.height = NY;
+  const sctx = small.getContext("2d"), img = sctx.createImageData(NX, NY);
+  const paint = () => {
+    const d = img.data;
+    for (let i = 0; i < N; i++) {
+      const o = i * 4;
+      if (wall[i]) { d[o] = 52; d[o + 1] = 50; d[o + 2] = 68; d[o + 3] = 255; continue; }
+      const x = i % NX, slope = x > 0 && x < NX - 1 ? cur[i + 1] - cur[i - 1] : 0;
+      const v = Math.tanh(2.6 * cur[i] - 1.6 * slope); // -1 trough … 1 crest
+      const k = (v + 1) / 2;
+      d[o] = 14 + k * k * 190; d[o + 1] = 60 + k * 150; d[o + 2] = 112 + k * 128; d[o + 3] = 255;
+    }
+    sctx.putImageData(img, 0, 0);
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(small, VX0, 0, VX1 - VX0, NY, 0, 0, canvas.width, canvas.height);
+    if (cfg.wavelets && cfg.setup !== "open") {
+      // Huygens' wavelets: rings from points across each gap, in step with the crests that reach the barrier.
+      const sc = 3, ox = (BX + 3 - VX0) * sc, c = Math.sqrt(C2), lam = cfg.lambda, travelled = SX + c * t - lam / 4 - (BX + 3);
+      ctx.save(); ctx.lineWidth = 1.6; ctx.strokeStyle = "rgba(255, 255, 255, 0.55)"; ctx.fillStyle = "#ffd866";
+      for (const [a, b] of gaps) {
+        const pts = cfg.setup === "edge" ? [a] : b - a <= lam ? [(a + b) / 2] : Array.from({ length: 4 }, (_, j) => a + ((j + 0.5) * (b - a)) / 4);
+        for (const py of pts) {
+          for (let r = travelled % lam; r < travelled && r < NX; r += lam) if (r > 1) { ctx.beginPath(); ctx.arc(ox, py * sc, r * sc, -Math.PI / 2, Math.PI / 2); ctx.stroke(); }
+          ctx.beginPath(); ctx.arc(ox, py * sc, 4.5, 0, 2 * Math.PI); ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+    canvas.setAttribute("aria-label", `Simulated ripple tank: ${RIPPLE_SETUPS[cfg.setup].say}. ${rippleRead(cfg)}`);
+    read.textContent = rippleRead(cfg);
+    playBtn.textContent = playing ? "Pause" : "Play";
+    host.dataset.setup = cfg.setup; host.dataset.t = String(t); host.dataset.playing = String(playing); host.dataset.gap = cfg.gapWl.toFixed(2); host.dataset.lambda = String(cfg.lambda);
+  };
+  const loop = () => {
+    if (!playing) return;
+    if (!host.isConnected) { playing = false; return; }
+    if (!document.hidden) { for (let k = 0; k < STEPS; k++) step(); paint(); }
+    raf = requestAnimationFrame(loop);
+  };
+  const go = () => { cancelAnimationFrame(raf); playing = true; loop(); };
+  const settle = () => { for (let k = 0; k < 520; k++) step(); paint(); }; // without motion, jump straight to the settled pattern
+
+  const top = make("div", "demo-top"), close = button("Back to the board", "btn small ghost", () => { host._stop(); host.remove(); });
+  top.append(make("p", "demo-title", "Ripple tank"), close);
+  const setups = make("div", "ripple-setups"); setups.setAttribute("role", "radiogroup"); setups.setAttribute("aria-label", "What the waves meet");
+  const setupBtns = Object.entries(RIPPLE_SETUPS).map(([key, s]) => { const b = button(s.label, "ripple-setup", () => host._set({ setup: key })); b.setAttribute("role", "radio"); b.dataset.value = key; setups.append(b); return b; });
+  const legend = make("p", "demo-legend ripple-legend", "Light water is a crest, dark water is a trough. The yellow dots and white rings are wavelets.");
+  const read = make("p", "demo-read");
+  const playBtn = button("Pause", "btn small", () => { if (playing) { playing = false; paint(); } else go(); });
+  const resetBtn = button("Start again", "btn small ghost", () => { restart(); if (reducedMotion() && !playing) settle(); else go(); });
+  const slider = (label, min, max, stepV, value, onInput) => { const l = make("label", "demo-slider", `${label} `), i = el("input", ""); Object.assign(i, { type: "range", min: String(min), max: String(max), step: String(stepV), value: String(value) }); i.setAttribute("aria-label", label); i.addEventListener("input", () => onInput(Number(i.value))); l.append(i); return [l, i]; };
+  const [gapLab, gapIn] = slider("Gap width", 0.4, 5, 0.1, cfg.gapWl, (v) => host._set({ gapWl: v }));
+  const [lamLab, lamIn] = slider("Wavelength", 10, 26, 1, cfg.lambda, (v) => host._set({ lambda: v }));
+  const wl = make("label", "demo-check"), wlIn = el("input", ""); wlIn.type = "checkbox"; wlIn.checked = cfg.wavelets; wl.append(wlIn, document.createTextNode(" Show wavelets"));
+  wlIn.addEventListener("change", () => host._set({ wavelets: wlIn.checked }));
+  const controls = make("div", "demo-controls"); controls.append(playBtn, resetBtn, gapLab, lamLab, wl);
+
+  host._cfg = () => ({ ...cfg });
+  host._stop = () => { playing = false; cancelAnimationFrame(raf); };
+  host._set = (w) => {
+    const before = `${cfg.setup}|${cfg.lambda}|${cfg.gapWl}`;
+    if (w.setup) cfg.setup = w.setup;
+    if (w.lambda) cfg.lambda = w.lambda;
+    if (w.gapWl) cfg.gapWl = w.gapWl;
+    if (typeof w.wavelets === "boolean") cfg.wavelets = w.wavelets;
+    for (const b of setupBtns) b.setAttribute("aria-checked", String(b.dataset.value === cfg.setup));
+    gapLab.hidden = cfg.setup !== "single_gap"; gapIn.value = String(cfg.gapWl); lamIn.value = String(cfg.lambda); wlIn.checked = cfg.wavelets;
+    legend.textContent = cfg.wavelets && cfg.setup !== "open" ? "Light water is a crest, dark is a trough. Each yellow dot in the gap sends out its own ring of ripples (white): together they make the wave you see." : "Light water is a crest, dark water is a trough.";
+    if (`${cfg.setup}|${cfg.lambda}|${cfg.gapWl}` !== before) restart();
+    if (reducedMotion() && !playing) settle(); else if (!playing) go(); else paint();
+  };
+  const wrap = make("div", "ripple-stage"); wrap.append(canvas);
+  host.append(top, setups, wrap, legend, read, controls);
+  paper.append(host);
+  restart();
+  host._set({});
+  addChip("Opened the ripple tank", () => $("tutor-demo")?.scrollIntoView({ block: "nearest" }));
+  return rippleResult(cfg, "It is running. Explain what the student is seeing as the waves arrive, then ask them to predict what will change before you (or they) change the gap, the wavelength or the set-up. Call show_demo again with demo ripple_tank to change it while you talk.");
+}
+function rippleResult(cfg, note) {
+  return { ok: true, shown: true, demo: "ripple_tank", setup: cfg.setup, gap_in_wavelengths: cfg.setup === "single_gap" ? Number(cfg.gapWl.toFixed(1)) : undefined, wavelets_shown: cfg.wavelets, on_screen: rippleRead(cfg), controls: "play, pause, start again, the set-up buttons, a gap width slider, a wavelength slider and a wavelets switch the student can use", note };
 }
 
 // ----- keeping the chat clean, and keeping promises -----
@@ -1978,12 +2146,13 @@ function checkedKindFor(args) {
 // explore…" three times over). So when it has already said something this turn, what comes straight after a tool
 // result is held back for a moment. If it only repeats what was already said, its voice and text are dropped;
 // otherwise it plays as normal, at most ECHO_WAIT later.
-const ECHO_WAIT = 1200, ECHO_SURE = 30; // ms to hold back; characters of repeat that prove it's a repeat
-const echo = { mode: "off", buf: "", held: [], timer: 0, said: "" };
+const ECHO_WAIT = 1200, ECHO_SURE = 30, ECHO_MAX = 3500; // ms to hold back; characters of repeat that prove it's a repeat; longest hold
+const echo = { mode: "off", buf: "", held: [], timer: 0, said: "", since: 0 };
 const plainWords = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-function echoStop() { clearTimeout(echo.timer); echo.timer = 0; echo.mode = "off"; echo.buf = ""; echo.held = []; }
+function echoStop() { clearTimeout(echo.timer); echo.timer = 0; echo.mode = "off"; echo.buf = ""; echo.held = []; echo.since = 0; }
 function echoTurnOver() { echoRelease(); echoStop(); echo.said = ""; }
-function echoWatch() { if (plainWords(echo.said)) { echoStop(); echo.mode = "check"; } }
+// Speech still held from an earlier drawing is played first, never thrown away.
+function echoWatch() { if (plainWords(echo.said)) { echoRelease(); echoStop(); echo.mode = "check"; echo.since = Date.now(); } }
 function echoRelease() {
   if (echo.mode !== "check") return;
   const held = echo.held, text = echo.buf;
@@ -1992,6 +2161,12 @@ function echoRelease() {
   if (text) showTutorText(text);
 }
 function echoTimer() { if (!echo.timer) echo.timer = setTimeout(echoRelease, ECHO_WAIT); }
+// While the text keeps matching what was already said, keep waiting (up to ECHO_MAX) until it's long enough to be sure.
+function echoExtend() {
+  const left = ECHO_MAX - (Date.now() - echo.since);
+  clearTimeout(echo.timer);
+  echo.timer = setTimeout(echoRelease, Math.max(0, Math.min(ECHO_WAIT, left)));
+}
 
 function showTutorText(text) {
   endStudentMsg();
@@ -2036,15 +2211,20 @@ function wire(t) {
     if (!now || said.includes(now)) {
       // Still word for word what was already said: once it's long enough to be sure, drop it, voice and all.
       if (echo.mode === "check" && now.length >= ECHO_SURE) { clearTimeout(echo.timer); echo.timer = 0; echo.mode = "drop"; echo.held = []; }
-      else if (echo.mode === "check") echoTimer();
+      else if (echo.mode === "check") echoExtend();
+      else echo.held = []; // dropping: the sound so far belonged to the repeat
       return;
     }
     if (echo.mode === "check") return echoRelease(); // something new: play it as normal
-    echoStop(); // the repeat is over and new material starts here
+    // The repeat is over and new material starts here. Its sound can arrive before its text, so what was held
+    // since the last repeated words is played rather than lost.
+    const held = echo.held;
+    echoStop();
+    for (const a of held) playTutorAudio(a);
     showTutorText(e.detail);
   });
   t.addEventListener("audio", (e) => {
-    if (echo.mode === "drop") return;
+    if (echo.mode === "drop") { echo.held.push(e.detail); return; }
     if (echo.mode === "check") { echo.held.push(e.detail); echoTimer(); return; }
     playTutorAudio(e.detail);
   });

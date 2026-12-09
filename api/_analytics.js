@@ -56,6 +56,9 @@ export async function seen(sub, feature = "", tally = feature) {
     // Which features each (scrambled) account used that day, so adoption is "share of people", not just "times".
     if (feature) {
       const fkey = `an:fu:${day()}`;
+      // The first day per-account steps were recorded: the new-student funnel only counts accounts from then on,
+      // so accounts made before it don't look as if they skipped setup.
+      await db.hsetnx("an:meta", "steps_from", day());
       await db.hset(fkey, `${feature}|${who}`, "1");
       await db.expire(fkey, ACTIVE_DAYS * 86400);
       if (feature === "ai_set" || feature === "set_own") await db.hsetnx("an:firstset", who, day());
@@ -248,7 +251,8 @@ async function usage(days, activeOn, monthIds) {
   // New accounts in the period, step by step. (Today's can't have come back yet; that shows as a drop until tomorrow.)
   const today = day();
   const first = (await db.hgetall("an:first")) || {}, studiedOn = (await db.hgetall("an:studied")) || {}, firstSet = (await db.hgetall("an:firstset")) || {};
-  const start = day(-(days - 1));
+  const stepsFrom = (await db.hgetall("an:meta"))?.steps_from || today;
+  const start = [day(-(days - 1)), stepsFrom].sort().pop();
   const cohort = Object.entries(first).filter(([, d]) => d >= start && d <= today);
   const cameBack = ([id, d]) => [...activeOn].some(([date, ids]) => date > d && ids.has(id));
   const funnel = {
@@ -257,6 +261,7 @@ async function usage(days, activeOn, monthIds) {
     madeSet: cohort.filter(([id]) => firstSet[id]).length,
     studied: cohort.filter(([id]) => studiedOn[id]).length,
     cameBack: cohort.filter(cameBack).length,
+    from: start !== day(-(days - 1)) ? start : null, // set when recording began inside the period
   };
   return { hours, adoption, funnel, monthActive: monthIds.size };
 }

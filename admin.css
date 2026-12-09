@@ -249,6 +249,7 @@
 .ad-delta.is-down { color: var(--bad); }
 .ad-delta svg { width: 9px; height: 9px; }
 .ad-tiles .ad-delta { order: 2; }
+.ad-funnel-note { margin-bottom: var(--s4); }
 .ad-nav a.is-on { color: var(--carpet-text); background: var(--panel-2); }
 .admin-page code { font-size: 0.86em; padding: 1px 6px; border-radius: 5px; background: var(--panel-2); color: var(--text); overflow-wrap: anywhere; }
 .ad-three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s6); align-items: start; }

@@ -145,6 +145,8 @@ export function startFakeGemini(port) {
       const add = (id, title, channelTitle, duration, categoryId) => { ytVideos.set(id, { duration, title, channelId: `UC${slug(channelTitle)}`, channelTitle, categoryId }); items.push({ id: { videoId: id } }); };
       add("vlog-1", `${topic} prank gone wrong`, "Random Vlogs", "PT12M", "24");
       if (/slit/.test(topic)) {
+        // A lookalike of a trusted channel, outside the Education category: it must never be treated as trusted.
+        add("fake-cc-slit", "Young's double slit experiment explained", "Crash Course Hacks", "PT7M", "24");
         add("kam-slit-1", "Young's double slit introduction | Light waves | Physics | Khan Academy", "khanacademymedicine", "PT9M33S", "27");
         add("kam-slit-2", "Young's double slit equation | Light waves | Physics | Khan Academy", "khanacademymedicine", "PT6M41S", "27");
       }

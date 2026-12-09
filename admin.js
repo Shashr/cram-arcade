@@ -182,6 +182,7 @@ const FUNNEL = [
 function funnel(host, f) {
   host.replaceChildren();
   if (!f.started) { host.append(el("p", "ad-none", "No new accounts in this period yet.")); return; }
+  if (f.from) host.append(el("p", "ad-none ad-funnel-note", `Counts accounts made since ${new Date(`${f.from}T12:00:00`).toLocaleDateString("en-CA", { month: "long", day: "numeric" })}, when these steps started being recorded.`));
   FUNNEL.forEach(([key, label], i) => {
     const n = f[key] || 0, share = n / f.started;
     const row = el("div", "ad-step");

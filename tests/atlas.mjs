@@ -107,6 +107,24 @@ await test("2. sine is cosine shifted: two labelled curves, a shift to the right
   await p.click("#tutor-demo .demo-top button");
 });
 
+await test("2b. the ripple tank simulates real waves: they spread behind a narrow gap, the tutor can change the set-up, and the controls work", async () => {
+  const r = await call(p, "show_demo", { demo: "ripple_tank", setup: "single_gap", gap: "narrow", wavelets: true });
+  ok(r.ok && r.shown && r.setup === "single_gap" && r.gap_in_wavelengths === 0.8 && /semicircles/.test(r.on_screen), JSON.stringify(r));
+  await p.waitForFunction(() => Number(document.getElementById("tutor-demo")?.dataset.t) > 420, null, { timeout: 15000 });
+  // Behind the barrier but far out of line with the gap, a straight-through wave would leave still water. Diffraction moves it.
+  const lit = await p.evaluate(() => { const c = document.querySelector(".ripple-canvas"), x = c.getContext("2d"); const px = (fx, fy) => [...x.getImageData(Math.round(c.width * fx), Math.round(c.height * fy), 1, 1).data]; const samples = []; for (let i = 0; i < 12; i++) samples.push(px(0.62 + i * 0.015, 0.2)[2]); return { spread: Math.max(...samples) - Math.min(...samples), aria: c.getAttribute("aria-label") }; });
+  ok(lit.spread > 25 && /semicircles/.test(lit.aria), `the wave should spread into the region behind the barrier: ${JSON.stringify(lit)}`);
+  const w = await call(p, "show_demo", { demo: "ripple_tank", setup: "double_gap" });
+  ok(w.setup === "double_gap" && (await p.evaluate(() => document.getElementById("tutor-demo").dataset.setup === "double_gap" && document.querySelector('.ripple-setup[data-value="double_gap"]').getAttribute("aria-checked") === "true")), "the tutor can switch the tank to two gaps");
+  await p.click('.ripple-setup[data-value="single_gap"]');
+  await p.evaluate(() => { const s = document.querySelector("#tutor-demo .demo-slider input"); s.value = "4"; s.dispatchEvent(new Event("input", { bubbles: true })); });
+  ok(await p.evaluate(() => document.getElementById("tutor-demo").dataset.gap === "4.00" && /much wider than the wavelength/.test(document.querySelector("#tutor-demo .demo-read").textContent)), "the gap slider should widen the gap and say what that does");
+  await p.click("#tutor-demo .demo-controls button");
+  ok(await p.evaluate(() => document.getElementById("tutor-demo").dataset.playing === "false"), "Pause should stop the simulation");
+  await p.click("#tutor-demo .demo-top button");
+  ok(await p.evaluate(() => !document.getElementById("tutor-demo")), "Back to the board closes it");
+});
+
 await test("10. drawing instructions read aloud never reach the chat, and the tutor is told to use the tool", async () => {
   await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "Can you draw me a vector diagram?"); T.emit("tutor-text", 'Sure, here is the diagram. x=5. y=15. shape="arrow" color="blue" x2=40 y2=30. '); T.emit("tutor-text", 'draw_sketch(title="Vectors") {"shape": "box", "x": 10, "y": 20} <svg><path d="M0 0"/></svg> It shows the two vectors.'); });
   const shown = await p.evaluate(() => [...document.querySelectorAll(".t-msg.tutor .t-body")].at(-1).textContent);

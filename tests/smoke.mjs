@@ -275,7 +275,7 @@ await step("AI tutor: a live session talks, writes on the whiteboard, checks und
   // A topic whose lessons live on a trusted channel's sister channel (Khan Academy's physics videos are on
   // khanacademymedicine) is found by one search across YouTube; an off-topic video from elsewhere never is.
   const slit = await q.evaluate(() => fetch("/api/tutor", { method: "POST", headers: { "content-type": "application/json", ...aiHeaders(true) }, body: JSON.stringify({ action: "find", device: DEVICE_ID, topics: ["double slit experiment"] }) }).then((r) => r.json()));
-  check(slit.videos?.[0]?.id === "kam-slit-1" && slit.videos[0].more?.[0]?.id === "kam-slit-2" && !JSON.stringify(slit).includes("vlog-1") && !slit.missing?.length, `the double slit videos should be found: ${JSON.stringify(slit).slice(0, 300)}`);
+  check(slit.videos?.[0]?.id === "kam-slit-1" && slit.videos[0].more?.[0]?.id === "kam-slit-2" && !JSON.stringify(slit).includes("vlog-1") && !JSON.stringify(slit).includes("fake-cc-slit") && !slit.missing?.length, `the double slit videos should be found: ${JSON.stringify(slit).slice(0, 300)}`);
   const still = await q.evaluate(() => fetch(`/api/tutor?device=${DEVICE_ID}`).then((r) => r.json()));
   check(still.tutor.used === 0, "finding videos shouldn't use tutor time");
   await q.reload(); await q.waitForTimeout(500);
@@ -774,6 +774,28 @@ await step("mock exam: navigator, flags, hand-in check, marking, full review, an
   // The marking endpoint refuses nonsense.
   const bad = await p.evaluate(() => fetch("/api/practice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "mark", items: [{ prompt: "q", criteria: ["only one"], response: "x" }] }) }).then((r) => r.status));
   check(bad === 400, "marking without proper marking points should be refused");
+  // A malformed answer is skipped but keeps its place, so later marks land on the right questions.
+  const kept = await p.evaluate(() => fetch("/api/practice", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "mark", items: [
+    { prompt: "Why do leaves look green?", criteria: ["reflects green", "absorbs red and blue"], response: "maybe light" },
+    { prompt: "broken", criteria: ["only one"], response: "x" },
+    { prompt: "Why does ice float?", criteria: ["less dense", "hydrogen bonds"], response: "because it is less dense" },
+  ] }) }).then((r) => r.json()));
+  check(kept.results?.length === 3 && kept.results[1] === null && kept.results[0].earned === 1 && kept.results[2].earned === 2, `marks should stay with their own answers: ${JSON.stringify(kept).slice(0, 300)}`);
+  // A long paper (12 written answers) is marked in batches of 8, and every answer gets its mark.
+  const long = await p.evaluate(async () => {
+    const set = state.set, q = bankOf(set).find((x) => x.format === "written");
+    const qs = Array.from({ length: 12 }, (_, i) => ({ ...q, prompt: `${q.prompt} (${i + 1})` }));
+    let calls = 0;
+    const real = window.fetch;
+    window.fetch = (url, opts) => { if (String(url).endsWith("/api/practice") && JSON.parse(opts.body).action === "mark") calls++; return real(url, opts); };
+    openSession({ mode: "exam", title: set.title, sets: [set], level: "medium", questions: qs });
+    qs.forEach((_, i) => { sess.answers[i] = "because of chlorophyll"; });
+    await finishSession();
+    window.fetch = real;
+    return { calls, unmarked: sess.record.unmarked, earned: sess.record.earned, marks: sess.record.marks };
+  });
+  check(long.calls === 2 && !long.unmarked && long.earned === long.marks && long.marks > 0, `a 12-answer paper should be marked in two batches: ${JSON.stringify(long)}`);
+  await p.evaluate(() => closeSession());
 });
 
 await step("Ontario (OSSD): a mock exam can focus on one KTAC category, written the Ontario way and labelled T/I", async () => {

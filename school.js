@@ -86,6 +86,18 @@ window.fetch = async (input, init) => {
 let openCounted = false;
 function countOpen() { if (!openCounted && safeGet(SESSION_KEY)) { openCounted = true; trackEvent("open"); } }
 setTimeout(countOpen, 1500);
+// The Android app is rarely reloaded: coming back after 30 minutes or more away counts as another open
+// (and the streak on Home is refreshed, since the day may have changed).
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt >= 30 * 60 * 1000) {
+    openCounted = false;
+    countOpen();
+    if (typeof loadStreak === "function") loadStreak();
+  }
+  hiddenAt = 0;
+});
 function trackEvent(name, extra = {}) {
   const session = safeGet(SESSION_KEY);
   if (!session) return;

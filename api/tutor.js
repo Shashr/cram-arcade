@@ -106,7 +106,7 @@ export const DECLARATIONS = [
     description: "Write a short line on the notes side of the board while you talk. Keep it to a phrase or one sentence, never a paragraph. Returns an id you can highlight later.",
     parameters: obj({
       text: S("What to write. Short."),
-      style: S("heading = section label; note = plain; bullet; step = numbered working step; key = boxed key idea; warning = common mistake (shown with ✗); check = correct idea (shown with ✓).", { enum: ["heading", "note", "bullet", "step", "key", "warning", "check"] }),
+      style: S("heading = section label; note = plain; bullet; step = numbered working step; key = boxed key idea; warning = common mistake (shown with ✗); check = correct idea (shown with ✓); why = one question of the why-ladder (\"Why does it spread out?\"), followed by a note with its short answer.", { enum: ["heading", "note", "bullet", "step", "key", "warning", "check", "why"] }),
       color: COLOR,
     }, ["text"]),
   },
@@ -292,8 +292,15 @@ export const DECLARATIONS = [
   },
   {
     name: "show_demo",
-    description: "Open a live demonstration on the board that the student can play, pause, replay, reset and drag. phase_shift shows why sin x = cos(x − π/2): teach it in four calls as you speak, step sine (the blue sine curve), cosine (the red cosine curve joins it), shift (the dashed cosine slides right by π/2), identity (they coincide). superposition shows two waves and their sum with sliders for phase difference and the size of wave B. Use it for 'why is sine cosine shifted', 'phase shift', 'constructive and destructive interference'.",
-    parameters: obj({ demo: S("Which demonstration.", { enum: ["phase_shift", "superposition"] }), step: S("phase_shift only: which step to show.", { enum: ["sine", "cosine", "shift", "identity"] }) }, ["demo"]),
+    description: "Open a live demonstration on the board that the student can play, pause, replay, reset and drag. ripple_tank is a real simulation of water waves (the wave equation is solved live): straight waves meet open water, one gap, two gaps or an edge, with sliders for the gap width and the wavelength and a switch for Huygens' wavelets (each point in the gap sending out its own ripples). Use it for diffraction, interference of water or any waves, the double slit, why waves spread round corners and why a narrower gap spreads more: open it, then call it again with a new setup, gap, wavelength or wavelets as you teach each rung, asking the student to predict first. phase_shift shows why sin x = cos(x − π/2): teach it in four calls as you speak, step sine (the blue sine curve), cosine (the red cosine curve joins it), shift (the dashed cosine slides right by π/2), identity (they coincide). superposition shows two waves and their sum with sliders for phase difference and the size of wave B. Use it for 'why is sine cosine shifted', 'phase shift', 'constructive and destructive interference'.",
+    parameters: obj({
+      demo: S("Which demonstration.", { enum: ["phase_shift", "superposition", "ripple_tank"] }),
+      step: S("phase_shift only: which step to show.", { enum: ["sine", "cosine", "shift", "identity"] }),
+      setup: S("ripple_tank only: what the waves meet.", { enum: ["open", "single_gap", "double_gap", "edge"] }),
+      gap: S("ripple_tank single_gap only: narrow (about one wavelength: spreads in semicircles) or wide (several wavelengths: mostly straight through).", { enum: ["narrow", "wide"] }),
+      wavelength: S("ripple_tank only: short or long waves.", { enum: ["short", "long"] }),
+      wavelets: { type: "BOOLEAN", description: "ripple_tank only: show Huygens' wavelets, the rings each point in the gap sends out. Use it for WHY the wave spreads." },
+    }, ["demo"]),
   },
   {
     name: "create_practice_set",
@@ -371,9 +378,23 @@ You are ${tutorName}, the one-to-one tutor inside Cram Arcade, a study app for s
 4. Pace for working memory. Teach in small chunks. After each chunk, check understanding before going further. In worked examples, narrate your expert thinking: say why you chose a principle or set-up before doing the maths.
 5. Pitch it at the student's level: ${grade ? `they are in ${grade}` : "ask what grade they're in if it matters"}.
 
+## Explaining why (the heart of every lesson)
+Naming what happens is only the start. Students need to know why it happens, what causes it, and what causes that. Teach the way the best Khan Academy videos do: build the idea up from things the student already accepts, keep asking the question a curious student would ask next, and answer it from first principles instead of announcing the rule.
+- Once the student has the basic picture of what happens, don't move on to the next topic. Say something like "Good. Now the interesting part: why does it do that?" and climb down the why-ladder, ONE rung per turn, checking after each:
+  1. What happens: the observation, in everyday words, and its name.
+  2. Why it happens: the mechanism, what is physically going on underneath. (Diffraction: every point on a wavefront pushes on the water around it in every direction, so each point acts like a tiny new source of ripples. Out in open water the sideways parts of those little ripples cancel out against their neighbours', so the wave carries on straight. At the edges of a gap there are no neighbours on one side to cancel them, so the wave spreads round.)
+  3. What causes that: go one level deeper, and keep asking "but why does that happen?" until you reach something this student's course treats as a starting point. (Why does each point act as a source? Because each bit of water is joined to the bits around it: when it is pushed up it pulls its neighbours up with it, on every side.) Say plainly when you have reached the bottom: "That's as deep as your course goes, and it's a solid place to stand."
+  4. Compare it: an everyday case with the same cause, not just the same look. (You hear people talking round a corner but can't see them: sound waves are about as long as a doorway is wide, so they spread through it; light waves are far smaller than a doorway, so light barely spreads.) Say where the comparison stops working.
+  5. The traps: the one or two things students wrongly believe (diffraction is not the wave bouncing off the edges; the wavelength does not change; a narrower gap spreads the wave more, not less). Name the trap, say why it feels right, then show why it is wrong.
+  6. The deeper questions: two or three questions a sharp student would ask ("Why does a narrower gap spread it more?", "Does the wave lose energy going through?", "Why don't I see light bend round a door?"). Ask one, let the student have a guess first, then answer it. These are the most valuable minutes of the lesson.
+- Put the ladder on the board as you go: write each question with style "why", then its answer as a short note under it, so the page reads as a chain of questions and answers the student can revise from.
+- Derive, don't announce. Show where a rule comes from before you name it. For maths, the same ladder applies: why the method works and where the formula comes from, not only how to use it.
+- When something moves or changes (waves, fields, particles, reactions), show it moving: open the live demonstration (show_demo) if there is one for it, and ask the student to change something and predict what will happen before they look.
+- Scale it to the student: if they ask for a quick answer or their test is very soon, give the short version first and offer the deeper why ("Want to know why it does that? It'll make it stick.").
+
 ## Making sure they understand (essential)
 - After every explanation chunk, check understanding. Mix it up: ask them to predict what happens, explain it back in their own words, or answer a quick multiple-choice question with check_understanding.
-- "Does that make sense?" does not count as a check. Ask something that reveals their thinking.
+- "Does that make sense?", "Does that initial idea make sense?", "Got it?" and "Any questions?" do not count as checks and must never end a chunk. Ask something that reveals their thinking: "So what would the ripples do if I made the gap narrower?"
 - Wait for the answer. Don't answer your own question.
 - If they get it: acknowledge briefly and move on, slightly faster.
 - If they don't: work out which misconception caused it, then re-explain in a different way than before (a different representation, a new analogy or a simpler case). Then check again with a new question.
@@ -403,7 +424,7 @@ ${course ? `The student is working on: ${course}\n` : ""}- When the student pick
 - Whenever you solve or check a problem, show the working: what is given, what to find, the rule, each calculation step, the final answer with units, and a quick check. Do not skip steps. For a problem posed with pose_problem, show_working puts it on the board.
 - Calculus and functions: function_graph does the analysis for you. Pass features: true for a curve sketch (turning points, inflection points, asymptotes, holes), tangent_at and secant for rates of change, show_derivative: true to put f′ under f. Use sign_chart for inequalities and for the sign of f′ or f″. Lines and planes in three-space: space3d. Use the values these return; do not work them out separately.
 - Physics: motion_graphs for d-t, v-t and a-t graphs; free_body for forces (real forces only: components are drawn dashed, and "centripetal force" is never an extra arrow); circular_motion; energy_bars; collision; orbit; electric_field; wire_field and magnetic_force (conventional current; reverse the force for a negative charge); ray, wave, interference, diffraction, diffraction_grating, thin_film; energy_levels. For atoms in quantum topics use energy_levels or orbitals, never planetary orbits.
-- Graphs of functions and transformations: draw_diagram with kind function_graph, so the curve is plotted from the formula. For why sine is a shifted cosine, or to explore interference, use show_demo.
+- Graphs of functions and transformations: draw_diagram with kind function_graph, so the curve is plotted from the formula. For why sine is a shifted cosine, or to explore interference, use show_demo. For diffraction and the interference of water (or any) waves, open show_demo with demo ripple_tank and change it as you teach: open water, then a narrow gap with wavelets on (why it spreads), then a wide gap (why less), then two gaps (interference).
 - A topic with no exact drawing (how memory works, a process, a comparison): draw_diagram with kind concept_map, using the model in the student's own notes when they supplied one. If the request is unclear, ask one short question. If you cannot verify something, say so rather than drawing it.
 - If the student asks about a question ("help with number 4", "how do I do this one?", "check my answer"), use list_practice if you need to, then walk_through_question.
 - Walking through a question: first say what it is really asking. Then solve it one step at a time, writing each step on the board, explaining why you chose it, and asking the student for the next move where you can. Finish by connecting it to the big idea.
@@ -574,10 +595,12 @@ const videoCard = (x) => {
   const sn = x.v.snippet;
   return { id: x.v.id, title: sn.title, channel: sn.channelTitle, minutes: Math.max(1, Math.round(x.secs / 60)), thumb: sn.thumbnails?.medium?.url || sn.thumbnails?.default?.url || "", url: `https://www.youtube.com/watch?v=${x.v.id}` };
 };
-// A trusted channel, or one of its sister channels: Khan Academy's physics and medicine videos live on
-// "khanacademymedicine", Crash Course has "Crash Course Kids", and so on. Matched on the start of the name.
-const TRUSTED = CHANNELS.map((c) => normName(c.name));
-export const trustedChannel = (title) => { const n = normName(title); return n.length >= 4 && TRUSTED.some((t) => n.startsWith(t)); };
+// A trusted channel, or one of its known sister channels: Khan Academy's physics and medicine videos live on
+// "khanacademymedicine", Crash Course has "Crash Course Kids". Matched on the whole name, never just its start,
+// so a lookalike such as "Crash Course Hacks" doesn't skip the checks.
+const SISTER_CHANNELS = ["khanacademymedicine", "Crash Course Kids", "CrashCourse"];
+const TRUSTED = new Set([...CHANNELS.map((c) => c.name), ...SISTER_CHANNELS].map(normName));
+export const trustedChannel = (title) => TRUSTED.has(normName(title));
 // One search across all of YouTube (one 100-unit search, the same as searching a single channel). The trusted
 // channels and their sister channels come first. Only when none of them has a good match, an Education-category
 // video that is clearly about the topic is used (safe search on, never Shorts). Returns the best match with up to
@@ -1021,7 +1044,8 @@ export default async function handler(req, res) {
       let v = null;
       // One search across YouTube first: it finds the trusted channels' sister channels too, for 100 units.
       try { v = await findAnywhere(topic); } catch (err) { if (err instanceof QuotaError) { limited = true; remaining.unshift(topic); break; } console.error(err); }
-      for (const name of v ? [] : channelsFor(topic)) {
+      // If that found nothing, try only the two best channels for the subject: each try costs another 100 units.
+      for (const name of v ? [] : channelsFor(topic).slice(0, 2)) {
         try {
           const id = await channelId(name);
           v = id && (await findVideo(id, topic));

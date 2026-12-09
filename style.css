@@ -4161,6 +4161,19 @@ body.tutor-full { overflow: hidden; }
 .demo-read { margin: 0; min-height: 1.4em; font-size: 1.1rem; }
 .demo-final { margin: 0; font-size: 1.1rem; color: #1c6b2f; font-weight: 700; }
 .demo-final:empty { display: none; }
+/* Ripple tank: a live water simulation that fills the demo's middle row */
+.tutor-demo.ripple { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
+.ripple-stage { min-height: 0; display: grid; place-items: center; }
+.ripple-canvas { display: block; height: 100%; width: auto; max-width: 100%; min-height: 200px; max-height: 52vh; aspect-ratio: 198 / 150; border-radius: 12px; }
+.ripple-setups { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-body, system-ui, sans-serif); }
+.ripple-setup { font: inherit; font-size: 0.88rem; padding: 7px 13px; border-radius: 999px; border: 1.5px solid #c9c6d8; background: transparent; color: #2b2a3a; cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.ripple-setup:hover { border-color: #2b2a3a; }
+.ripple-setup[aria-checked="true"] { background: #2b2a3a; border-color: #2b2a3a; color: #fbfaf5; font-weight: 700; }
+.ripple-setup:focus-visible { outline: 3px solid #1f5fbf; outline-offset: 2px; }
+.ripple .demo-legend { font-size: 1rem; font-weight: 400; color: #4a4860; }
+.demo-check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; color: #4a4860; cursor: pointer; }
+.demo-check input { width: 18px; height: 18px; accent-color: #1f5fbf; color-scheme: light; }
+.demo-slider[hidden] { display: none; }
 .demo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-family: var(--font-body, system-ui, sans-serif); }
 .demo-controls[hidden] { display: none; }
 .demo-slider { display: flex; align-items: center; gap: 8px; flex: 1 1 14rem; font-size: 0.9rem; color: #4a4860; }
@@ -4170,6 +4183,8 @@ body.tutor-full { overflow: hidden; }
 @media (max-width: 640px) {
   .tutor-demo { position: fixed; inset: 0; z-index: 80; border-radius: 0; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)); grid-template-rows: none; grid-auto-rows: auto; align-content: start; gap: 10px; overscroll-behavior: contain; }
   .demo-plot { height: auto; min-height: 0; max-height: none; aspect-ratio: 720 / 300; }
+  .tutor-demo.ripple { grid-template-rows: none; }
+  .ripple-canvas { height: auto; min-height: 0; max-height: none; aspect-ratio: 198 / 150; width: 100%; }
   .demo-controls .btn { min-height: 44px; }
   .tutor { height: max(620px, calc(100dvh - 170px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
 }

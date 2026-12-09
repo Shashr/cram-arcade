@@ -358,12 +358,15 @@ export default async function handler(req, res) {
 
   // ---- Mark written answers ----
   if (action === "mark") {
-    const items = (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, MAX_MARK_ITEMS).map((it) => ({
+    // Malformed answers are skipped but keep their place: results[i] always belongs to the i-th answer sent.
+    const sent = (Array.isArray(req.body?.items) ? req.body.items : []).slice(0, MAX_MARK_ITEMS).map((it) => ({
       prompt: str(it?.prompt, 600),
       criteria: list(it?.criteria, 4, 200),
       response: String(it?.response || "").trim().slice(0, MAX_RESPONSE),
       ossdComm: it?.style === "ossd" && it?.cat === "communication",
-    })).filter((it) => it.prompt && it.criteria.length >= 2);
+    }));
+    const usable = sent.map((it) => Boolean(it.prompt && it.criteria.length >= 2));
+    const items = sent.filter((_, i) => usable[i]);
     if (!items.length) return res.status(400).json({ error: "There are no written answers to mark." });
     const chars = items.reduce((n, it) => n + it.prompt.length + it.response.length + it.criteria.join("").length, 0);
     const worst = costMicro((Math.ceil(chars / 3) + 700) * ATTEMPTS, MARK_OUTPUT_TOKENS * ATTEMPTS);
@@ -398,7 +401,9 @@ export default async function handler(req, res) {
     if (out.result) { count("ai_practice"); seen(session?.sub, "ai_practice"); studied(session?.sub); }
     const u = await usageFor(who).catch(() => null);
     if (!out.result) return res.status(502).json({ error: "Couldn't mark those answers. Try again. (It didn't count.)", ...(u || {}) });
-    return res.status(200).json({ results: out.result, ...(u || {}) });
+    let k = 0;
+    const results = usable.map((ok) => (ok ? out.result[k++] : null));
+    return res.status(200).json({ results, ...(u || {}) });
   }
 
   return res.status(400).json({ error: "Unknown action." });

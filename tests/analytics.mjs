@@ -48,9 +48,15 @@ const { db: _db } = await import("../api/_db.js");
 for (const [i, steps] of [[0, ["setup_done", "ai_set"]], [1, ["setup_done", "set_own"]], [2, ["setup_done"]]]) for (const f of steps) await _db.hset(`an:fu:${day(-1)}`, `${f}|b${i}`, "1");
 for (const i of [0, 1]) await _db.hset("an:firstset", `b${i}`, day(-2));
 await _db.hset("an:studied", "b0", day(-2));
+await _db.hset("an:meta", "steps_from", day(-29)); // recording began before these accounts
 const u = await report(30);
 check("adoption counts different accounts, not presses", u.adoption.setup_done === 3 && u.adoption.ai_set === 1 && u.adoption.set_own === 1, JSON.stringify(u.adoption));
 check("the funnel follows new accounts step by step", u.funnel.started === 5 && u.funnel.setup === 3 && u.funnel.madeSet === 2 && u.funnel.studied === 1 && u.funnel.cameBack === 5, JSON.stringify(u.funnel));
+// Accounts made before per-account steps were recorded are left out, so they don't look like they skipped setup.
+await _db.hset("an:meta", "steps_from", day(0));
+const late = (await report(30)).funnel;
+check("the funnel skips accounts from before steps were recorded", late.started === 0 && late.from === day(0), JSON.stringify(late));
+await _db.hset("an:meta", "steps_from", day(-29));
 await seen("someone-real", "view_home");
 const v = await report(30);
 check("a feature used through seen() is counted for that account", v.adoption.view_home === 1, JSON.stringify(v.adoption));
