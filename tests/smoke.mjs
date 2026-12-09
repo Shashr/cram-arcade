@@ -880,7 +880,7 @@ await step("practice page: games first, each in its own colour, and a difficulty
     const tones = [...document.querySelectorAll("#page-practice .game-row")].map((r) => getComputedStyle(r.querySelector(".game-ico")).backgroundColor);
     return { gamesFirst: top(".games-panel") <= top("#pm-sessions"), aboveWorkon: document.getElementById("workon").hidden || top(".practice-modes") < top("#workon"), games: [...document.querySelectorAll(".games-panel .game-row")].map((r) => r.dataset.game), distinct: new Set(tones).size, rows: tones.length };
   });
-  check(page.gamesFirst && page.aboveWorkon && page.games.join() === "cards,quiz,match,boss,blitz,tower" && page.distinct === page.rows && page.rows === 9, `Practice layout: ${JSON.stringify(page)}`);
+  check(page.gamesFirst && page.aboveWorkon && page.games.join() === "cards,quiz,match,boss,tower" && page.distinct === page.rows && page.rows === 8, `Practice layout: ${JSON.stringify(page)}`);
   await p.click('#game-level [data-value="hard"]');
   check(await p.evaluate(() => gameLevelPick() === "hard" && document.querySelector('#game-level [data-value="hard"]').getAttribute("aria-checked") === "true" && document.getElementById("game-level-desc").textContent.includes("typed")), "picking Hard should stick and say what it means");
 });
@@ -997,24 +997,9 @@ await step("twelve bosses: each new one fights by its own rule and can be beaten
   check((await p.textContent(".boss-title")) === "The Curve Dragon" && await p.isVisible("#boss-start"), "picking a boss on the roster should open its briefing");
 });
 
-await step("Blitz and The Tower: a minute on the clock, and a climb that ends after three slips", async () => {
-  await p.evaluate(() => { goStudy("blitz"); });
-  await p.click("#blitz-start");
-  const answer = (host, ok) => p.evaluate(([host, ok]) => { const run = host === "blitz" ? blitz : tower, q = run.q, box = document.getElementById(`${host}-q`); if (q.typed) { box.querySelector("input").value = ok ? q.accept[0] : "zzzz"; box.querySelector("form").requestSubmit(); } else box.querySelectorAll(".option")[ok ? q.answer : (q.answer + 1) % 4].click(); }, [host, ok]);
-  await answer("blitz", true);
-  await p.waitForFunction(() => blitz.answered === 1 && blitz.ask && blitz.tally.times.length === 1);
-  await p.waitForTimeout(400);
-  await answer("blitz", true);
-  await p.waitForTimeout(400);
-  check(await p.evaluate(() => blitz.score === 225 && blitz.streak === 2), "two right in a row should score 100 then 125");
-  await answer("blitz", false);
-  const paused = await p.evaluate(async () => { const a = blitz.left; await new Promise((r) => setTimeout(r, 300)); return { paused: blitz.paused, moved: a - blitz.left, streak: blitz.streak, log: document.getElementById("blitz-log").textContent }; });
-  check(paused.paused && paused.moved < 30 && paused.streak === 0 && paused.log.includes("The answer is"), `the clock should wait while a wrong answer is shown: ${JSON.stringify(paused)}`);
-  await p.waitForFunction(() => !blitz.paused);
-  await p.evaluate(() => { blitz.left = 30; });
-  await p.waitForSelector("#blitz-body .run-end", { timeout: 5000 });
-  const end = await p.evaluate(() => ({ text: document.querySelector("#blitz-body .run-end").textContent, best: localStorage.getItem(blitzKey()) }));
-  check(end.text.includes("2 right answers") && end.text.includes("Match report") && end.best === "225", `Blitz result: ${end.text.slice(0, 120)} best ${end.best}`);
+await step("The Tower: a climb that ends after three slips (and Blitz is gone)", async () => {
+  check(await p.evaluate(() => !document.getElementById("tab-blitz") && !document.getElementById("view-blitz") && !document.querySelector('[data-game="blitz"]') && typeof startBlitz === "undefined"), "Blitz should be gone from the page and the code");
+  const answer = (host, ok) => p.evaluate(([host, ok]) => { const run = tower, q = run.q, box = document.getElementById(`${host}-q`); if (q.typed) { box.querySelector("input").value = ok ? q.accept[0] : "zzzz"; box.querySelector("form").requestSubmit(); } else box.querySelectorAll(".option")[ok ? q.answer : (q.answer + 1) % 4].click(); }, [host, ok]);
 
   await p.evaluate(() => goStudy("tower"));
   await p.click("#tower-start");
@@ -1407,13 +1392,6 @@ await step("phone size: nothing scrolls sideways, tabs at the bottom, header but
   // On a phone, the create box and its button fit on the first screen.
   const fold = await phone.evaluate(() => document.getElementById("home-create").getBoundingClientRect().bottom);
   check(fold < 700, `Create a study set should be on the first phone screen (button ends at ${Math.round(fold)})`);
-  // Home's calendar on a phone: one column, under New study set, with days big enough to tap.
-  const pc = await phone.evaluate(() => {
-    addTest({ name: "Phone calendar test", date: todayISO(), source: "manual" }); savePlayer(); renderTests();
-    const day = document.querySelector("#hc-grid .hc-day.today").getBoundingClientRect();
-    return { shown: !document.getElementById("home-cal").hidden, w: day.width, h: day.height, below: document.getElementById("home-cal").getBoundingClientRect().top > document.getElementById("create-hero").getBoundingClientRect().bottom, first: document.querySelector("#hc-list .hc-item strong")?.textContent, wide: document.documentElement.scrollWidth > innerWidth + 1 };
-  });
-  check(pc.shown && pc.w >= 40 && pc.h >= 40 && pc.below && pc.first === "Phone calendar test" && !pc.wide, `phone calendar: ${JSON.stringify(pc)}`);
   for (const page of ["practice", "assess", "learn", "library", "create"]) {
     await phone.evaluate((pg) => goPage(pg), page);
     check(!(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)), `${page} is wider than the phone screen`);

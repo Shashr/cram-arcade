@@ -12,7 +12,7 @@ after a game said what to do next, and there was no exam.
 | --- | --- | --- |
 | **Home** | What to do next | Your current set, the three sections, upcoming tests |
 | **Learn** | Understand it | AI teacher lessons, understanding checks, follow-up questions, your past lessons |
-| **Practice** | Strengthen it | Practice sessions (level, focus, length), and the four games: flashcards, quiz, match, boss battle |
+| **Practice** | Strengthen it | Practice sessions (level, focus, length), and the five games: flashcards, quiz, match, boss battle, The Tower |
 | **Assess** | Check it | Mock exams (sets, level, length, timed or not), past exams to review |
 | **Library** | Your material | Saved sets and lessons, "New study set" |
 

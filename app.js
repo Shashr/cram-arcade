@@ -359,7 +359,7 @@ function goStudy(view) {
 }
 // Which game you last played, so Home's "Continue" takes you back to it.
 const GAME_NAMES = { cards: "Flashcards", quiz: "Quiz", match: "Match", boss: "Boss battle", blitz: "Blitz", tower: "The Tower" };
-const lastGame = () => (GAME_NAMES[safeGet("cram-last-game")] ? safeGet("cram-last-game") : "cards");
+const lastGame = () => (GAME_KINDS.includes(safeGet("cram-last-game")) ? safeGet("cram-last-game") : "cards"); // a game that has since been removed (Blitz) falls back to Flashcards
 window.addEventListener("hashchange", () => {
   const name = location.hash.slice(1);
   if (PAGES.includes(name)) goPage(name, { fromHash: true });
@@ -1111,7 +1111,7 @@ function repeatFactor(game) {
 // Games are here to help you study, not instead of it. Each day the first few game rounds
 // earn tickets; after that, a practice session, a lesson or a mock exam earns more rounds.
 // The games themselves are never locked: only their tickets wait for some real study.
-const GAME_KINDS = ["cards", "quiz", "match", "boss", "blitz", "tower"], STUDY_KINDS = ["lesson", "practice", "exam"];
+const GAME_KINDS = ["cards", "quiz", "match", "boss", "tower"], STUDY_KINDS = ["lesson", "practice", "exam"];
 const FREE_ROUNDS = 3, ROUNDS_PER_STUDY = 3, MAX_ROUNDS = 12;
 function gameRoundsLeft(log = playLog()) {
   return Math.max(0, Math.min(MAX_ROUNDS, FREE_ROUNDS + ROUNDS_PER_STUDY * (log.study || 0)) - (log.games || 0));
@@ -3841,11 +3841,12 @@ document.getElementById("hud-play")?.addEventListener("click", () => {
 });
 
 function showView(view) {
+  if (!GAME_KINDS.includes(view)) view = "cards";
   safeSet("cram-last-game", view);
   document.querySelectorAll(".tab[data-view]").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.view === view)));
-  Object.keys(GAME_NAMES).forEach((v) => { $("view-" + v).hidden = v !== view; });
+  GAME_KINDS.forEach((v) => { $("view-" + v).hidden = v !== view; });
   if (view !== "boss" && boss.active) renderBossIntro(); // leaving mid-fight ends the fight
-  if (typeof arcadeShown === "function") arcadeShown(view); // Blitz and The Tower (arcade.js)
+  if (typeof arcadeShown === "function") arcadeShown(view); // The Tower (arcade.js)
 }
 
 /* ---------- Flashcards ---------- */
@@ -3917,7 +3918,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 /* ---------- Difficulty and questions for the games ----------
-   Quiz, Boss battle, Blitz and The Tower all ask from the same pool, built from the set:
+   Quiz, Boss battle and The Tower all ask from the same pool, built from the set:
    level 0  a flashcard with four answers to pick from
    level 1  the set's own quiz questions (answers shuffled, so position is no clue)
    level 2  type the term for a flashcard, or a reasoning question from practice

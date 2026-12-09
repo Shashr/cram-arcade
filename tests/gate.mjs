@@ -43,7 +43,7 @@ await step("a visitor sees a line about signing in instead of the AI counter", a
   check(await p.isVisible("#create-hero .guest-only"), "no note for visitors on Home");
   check(!(await p.isVisible("#home-limit")), "the AI counter should be hidden for visitors");
   check((await p.textContent("#open-account")).trim() === "Sign in", "the header should offer Sign in");
-  check(await p.evaluate(() => document.getElementById("home-cal").hidden), "a visitor has no tests, so Home shouldn't show the calendar");
+  check(await p.evaluate(() => !document.getElementById("home-cal")), "Home no longer carries a calendar");
 });
 
 await step("a visitor can play the example set: quick practice, flashcards and the quiz, with no AI", async () => {
@@ -357,31 +357,13 @@ await step("subjects: a new set goes under the subject you pick, and Practice an
   // Home: greeting, focus next, the new-set bar, then recent sets last; the bar has shrunk now there's a library.
   const home = await p.evaluate(() => ({ order: [...document.querySelectorAll("#home-head, #my-top, #continue, #create-hero")].filter((x) => x.offsetParent).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top).map((x) => x.id), bar: document.getElementById("create-hero").classList.contains("is-bar"), modes: document.getElementById("home-modes").hidden, title: document.querySelector("#create-hero h2, #create-hero .create-title")?.textContent || "" }));
   check(home.order.join() === "home-head,my-top,create-hero,continue" && home.bar && home.modes, `Home order: ${JSON.stringify(home)}`);
-  // Home's calendar sits beside Focus next, and the two columns line up: headings on one line,
-  // the list and the calendar card starting together, and both columns ending together.
-  const hc = await p.evaluate(() => {
-    const top = (q) => Math.round(document.querySelector(q).getBoundingClientRect().top), bottom = (q) => Math.round(document.querySelector(q).getBoundingClientRect().bottom), mid = (q) => { const r = document.querySelector(q).getBoundingClientRect(); return Math.round(r.top + r.height / 2); };
-    return { shown: !document.getElementById("home-cal").hidden, wide: innerWidth,
-      heads: [mid("#focus-title"), mid("#hc-month")], starts: [top("#focus-list"), top(".hc-card")], ends: [bottom("#create-hero"), bottom(".hc-card")],
-      right: [Math.round(document.querySelector(".hc-card").getBoundingClientRect().right), Math.round(document.getElementById("home-head").getBoundingClientRect().right)],
-      focus: document.querySelectorAll("#focus-list .focus-item").length,
-      month: document.getElementById("hc-month").textContent, today: document.querySelectorAll("#hc-grid .hc-day.today").length,
-      marked: [...document.querySelectorAll("#hc-grid .hc-day.has-test")].map((d) => d.dataset.date).sort().join(), wanted: [...new Set((player.tests || []).map((t) => t.date))].filter((d) => document.querySelector(`.hc-day[data-date="${d}"]`)).sort().join(),
-      coming: [...document.querySelectorAll("#hc-list .hc-item strong")].map((x) => x.textContent), upcoming: upcomingTests().slice(0, 3).map((t) => t.name), empty: document.querySelector("#hc-list .hc-empty")?.textContent || "" };
-  });
-  const near = ([a, b]) => Math.abs(a - b) <= 2;
-  check(hc.shown && hc.wide >= 900 && near(hc.heads) && near(hc.starts) && near(hc.ends) && near(hc.right), `the two columns on Home should line up: ${JSON.stringify(hc)}`);
+  // Home has no calendar of its own any more; the full one opens from the menu.
+  const hc = await p.evaluate(() => ({ cal: Boolean(document.getElementById("home-cal")), focus: document.querySelectorAll("#focus-list .focus-item").length, wide: document.documentElement.scrollWidth > innerWidth + 1 }));
+  check(!hc.cal && !hc.wide, `Home should have no calendar and still fit: ${JSON.stringify(hc)}`);
   check(hc.focus >= 1 && hc.focus <= 3, `Focus next should hold at most three things (${hc.focus})`);
-  check(hc.month === new Date().toLocaleDateString([], { month: "long", year: "numeric" }) && hc.today === 1 && hc.marked === hc.wanted && hc.coming.join() === hc.upcoming.join(), `Home calendar: ${JSON.stringify(hc)}`);
-  if (hc.coming.length) {
-    await p.click("#hc-list .hc-item >> nth=0");
-    check(await p.isVisible("#calendar[open]") && (await p.evaluate(() => cal.selected)) === (await p.evaluate(() => upcomingTests()[0].date)), "a test under Coming up should open the full calendar on its day");
-    await p.click("#calendar [data-close]");
-  } else check(hc.empty.includes("No tests coming up"), `with no tests the calendar should say so: ${hc.empty}`);
-  await p.click("#hc-next");
-  check((await p.textContent("#hc-month")) !== hc.month && await p.isVisible("#hc-today"), "the arrows should change the month and offer a way back");
-  await p.click("#hc-today");
-  check((await p.textContent("#hc-month")) === hc.month && !(await p.isVisible("#hc-today")), "Today should come back to this month");
+  await p.click("#side-calendar");
+  check(await p.isVisible("#calendar[open]"), "the full calendar should still open from the menu");
+  await p.click("#calendar [data-close]");
   // However much there is to do, Focus next never lists more than three.
   const most = await p.evaluate(() => {
     const day = (k) => isoOf(new Date(Date.now() + k * 86400000));

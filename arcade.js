@@ -1,4 +1,4 @@
-/* ---------- More ways to play: difficulty, the match report, Blitz, The Tower, daily quests ----------
+/* ---------- More ways to play: difficulty, the match report, The Tower, daily quests ----------
    Loaded after app.js. Everything here asks from the same question pool as Quiz and Boss
    battle (gameQuestions in app.js), so difficulty and typed answers work the same everywhere. */
 
@@ -23,7 +23,7 @@ $("game-level")?.addEventListener("click", (e) => {
 });
 
 /* ----- The match report: what happened in a game, in numbers -----
-   Shown after Quiz, Boss battle, Blitz and The Tower. Every figure comes from the answers
+   Shown after Quiz, Boss battle and The Tower. Every figure comes from the answers
    that were actually given in that game; the comparison is with your own earlier games. */
 const STATS_KEY = "cram-game-stats";
 const gameHistory = () => { try { const a = JSON.parse(safeGet(STATS_KEY) || "[]"); return Array.isArray(a) ? a : []; } catch { return []; } };
@@ -87,7 +87,7 @@ function matchReport(host, { game, tally, right, total, secs = 0, level = "", wo
   safeSet(STATS_KEY, JSON.stringify([{ game, avg: Math.round(avg), acc, n: times.length, when: Date.now() }, ...gameHistory()].slice(0, 40))); scheduleSync();
 }
 
-/* ----- Shared by Blitz and The Tower: put one question on screen ----- */
+/* ----- The Tower's questions: put one on screen ----- */
 function askInto(host, q, onAnswer) {
   host.replaceChildren();
   const kind = el("p", "eyebrow", q.typed ? "Type the answer" : q.kind === "hard" ? "Think it through" : q.kind === "card" ? "Which answer matches this?" : "Question");
@@ -135,122 +135,6 @@ function drawFrom(run, level) {
   return q;
 }
 const missedList = (run) => [...run.missed.values()].map(({ q, yours }) => ({ prompt: q.prompt, yours: yours || "", answer: answerText(q), why: q.explain || "", q: gameToPractice(q) }));
-
-/* ----- Blitz: a minute on the clock -----
-   Every right answer scores, and a streak scores more. A wrong answer shows the right one
-   (the clock waits while you read it) and breaks the streak. */
-const BLITZ = { ms: 60_000, wrongMs: 1400, rightMs: 260 };
-const blitz = { active: false, raf: 0 };
-const blitzKey = () => "cram-blitz:" + state.set.title;
-function renderBlitzIntro() {
-  stopBlitz();
-  const body = $("blitz-body");
-  if (!body) return;
-  const best = Number(safeGet(blitzKey())) || 0;
-  body.innerHTML = `<div class="run-intro run-blitz">
-    <p class="eyebrow">Blitz</p>
-    <h3 class="run-title">60 seconds. Go.</h3>
-    <ul class="rules"><li>Each right answer scores <strong>100</strong>, plus <strong>25 more</strong> for every answer in your streak (up to 5).</li><li>A wrong answer shows you the right one. The clock waits while you read it, but your streak is gone.</li><li>Questions come at the difficulty you picked on Practice.</li></ul>
-    <p class="run-best">${best ? `Your best on this set: <strong>${best}</strong>` : "No score on this set yet"}</p>
-    <div class="card-controls"><button class="btn btn-primary btn-fight" id="blitz-start" type="button">Start the clock</button></div>
-  </div>`;
-  $("blitz-start").addEventListener("click", startBlitz);
-}
-function stopBlitz() { cancelAnimationFrame(blitz.raf); clearTimeout(blitz.wait); blitz.active = false; }
-function startBlitz() {
-  const { range, pool } = runPool();
-  const body = $("blitz-body");
-  if (pool.length < 4) { body.innerHTML = '<p class="muted">This set is too small for Blitz.</p>'; return; }
-  stopBlitz();
-  Object.assign(blitz, { active: true, range, pool, seen: new Set(), missed: new Map(), tally: newTally(), level: range.start, left: BLITZ.ms, last: performance.now(), paused: false, score: 0, right: 0, answered: 0, streak: 0, start: Date.now() });
-  body.innerHTML = `<div class="run run-blitz" id="blitz-run">
-    <div class="run-hud"><div class="run-stat"><strong id="blitz-score">0</strong><span>Score</span></div><div class="run-clock"><div class="timer" id="blitz-timer"><span id="blitz-fill"></span></div><b id="blitz-time" class="mono">1:00</b></div><div class="run-stat"><strong id="blitz-streak">0</strong><span>Streak</span></div></div>
-    <div class="run-q" id="blitz-q"></div>
-    <p class="feedback" id="blitz-log" aria-live="polite"></p>
-  </div>`;
-  fx.play("enrage");
-  bringIntoView($("blitz-run")); // the Start button sits below the game, so bring the game itself into view
-  const tick = (now) => {
-    if (!blitz.active) return;
-    const dt = now - blitz.last;
-    blitz.last = now;
-    if (!blitz.paused) blitz.left = Math.max(0, blitz.left - dt);
-    const frac = blitz.left / BLITZ.ms;
-    $("blitz-fill").style.width = `${frac * 100}%`;
-    $("blitz-timer").classList.toggle("low", frac < 0.2);
-    const s = Math.ceil(blitz.left / 1000);
-    $("blitz-time").textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
-    if (blitz.left <= 0) return endBlitz();
-    blitz.raf = requestAnimationFrame(tick);
-  };
-  blitz.raf = requestAnimationFrame(tick);
-  nextBlitz();
-}
-function nextBlitz() {
-  if (!blitz.active) return;
-  blitz.paused = false;
-  blitz.last = performance.now();
-  const q = drawFrom(blitz, blitz.level);
-  blitz.q = q;
-  blitz.ask = askInto($("blitz-q"), q, (right, ms, response) => {
-    logStudy();
-    blitz.answered++;
-    tallyAnswer(blitz.tally, q, right, ms);
-    const log = $("blitz-log");
-    if (right) {
-      blitz.right++;
-      blitz.streak++;
-      const gain = 100 + 25 * Math.min(blitz.streak - 1, 5);
-      blitz.score += gain;
-      if (blitz.streak % 2 === 0) blitz.level = Math.min(blitz.range.max, blitz.level + 1);
-      fx.play(blitz.streak >= 3 ? "crit" : "good");
-      log.innerHTML = `<strong class="ok">+${gain}</strong>`;
-      replay($("blitz-score"), "bump", 300);
-    } else {
-      blitz.streak = 0;
-      blitz.level = Math.max(blitz.range.min, blitz.level - 1);
-      blitz.missed.set(q.prompt, { q, yours: q.typed ? String(response) : q.options[response] });
-      blitz.paused = true; // the clock waits while the answer is on screen
-      fx.play("bad");
-      log.innerHTML = '<strong class="no">Not that one.</strong> <span></span>';
-      log.lastChild.textContent = `The answer is ${answerText(q)}.`;
-      replay($("blitz-run"), "shake", 400);
-    }
-    $("blitz-score").textContent = String(blitz.score);
-    $("blitz-streak").textContent = String(blitz.streak);
-    blitz.wait = setTimeout(nextBlitz, right ? BLITZ.rightMs : BLITZ.wrongMs);
-  });
-}
-function endBlitz() {
-  stopBlitz();
-  const body = $("blitz-body");
-  const best = Number(safeGet(blitzKey())) || 0;
-  const record = blitz.score > best;
-  if (record) safeSet(blitzKey(), String(blitz.score)); scheduleSync();
-  noteSkill(blitz.right, blitz.answered, blitz.level);
-  questEvent("blitz", blitz.right);
-  const tune = gameTuning(blitz.level);
-  const got = award(Math.round(Math.min(60, blitz.right * 4) * tune.tickets), "for your Blitz", "blitz");
-  reportToClass({ kind: "quiz", score: blitz.right, total: blitz.answered, missed: [...blitz.missed.keys()], asked: [...blitz.seen].map((q) => q.prompt) });
-  if (record && blitz.score) { confetti(80); fx.play("win"); } else fx.play("pair");
-  const card = el("div", "run-end run-blitz");
-  card.append(el("p", "eyebrow", "Time's up"));
-  const big = el("p", "score-big");
-  big.append(el("span", "", "0"));
-  card.append(big, el("p", "run-sub", `${blitz.right} right ${blitz.right === 1 ? "answer" : "answers"} in a minute${record && best ? `. That beats your best of ${best}` : record ? ". A first score on this set" : best ? `. Your best is ${best}` : ""}.`));
-  countUp(big.firstChild, blitz.score);
-  if (got > 0) { const p = el("p", "prize-line"); p.append(el("strong", "", `+${got} tickets`)); card.append(p); }
-  const row = el("div", "card-controls");
-  const again = el("button", "btn btn-primary", "Go again");
-  again.type = "button";
-  again.addEventListener("click", startBlitz);
-  row.append(again);
-  card.append(row);
-  matchReport(card, { game: "blitz", tally: blitz.tally, right: blitz.right, total: blitz.answered, secs: BLITZ.ms / 1000, level: tune.label, extra: [[String(blitz.score), "Score"]] });
-  gameFeedback(card, { game: "blitz", right: blitz.right, total: blitz.answered, secs: BLITZ.ms / 1000, missed: missedList(blitz) });
-  body.replaceChildren(card);
-  again.focus({ preventScroll: true });
-}
 
 /* ----- The Tower: a floor for every right answer -----
    No clock. The questions get harder as you climb, and three slips end the climb. Every
@@ -384,17 +268,15 @@ function endTower() {
 }
 // Called by showView: leaving a run ends it, and coming to one shows its start screen.
 function arcadeShown(view) {
-  if (view !== "blitz" && blitz.active) renderBlitzIntro();
   if (view !== "tower" && tower.active) renderTowerIntro();
-  if (view === "blitz" && !blitz.active && !$("blitz-body").querySelector(".run-end")) renderBlitzIntro();
   if (view === "tower" && !tower.active && !$("tower-body").querySelector(".run-end")) renderTowerIntro();
 }
-// Number keys answer in Blitz and The Tower, the same as in a boss battle.
+// Number keys answer in The Tower, the same as in a boss battle.
 document.addEventListener("keydown", (e) => {
   if (e.target.matches("textarea, input") || e.ctrlKey || e.metaKey || e.altKey) return;
   const n = "1234".indexOf(e.key);
   if (e.key.length !== 1 || n < 0) return;
-  const host = !$("view-blitz").hidden && blitz.active ? $("blitz-q") : !$("view-tower").hidden && tower.active ? $("tower-q") : null;
+  const host = !$("view-tower").hidden && tower.active ? $("tower-q") : null;
   host?.querySelectorAll(".option")[n]?.click();
 });
 
@@ -411,7 +293,6 @@ const QUESTS = [
   { id: "boss", goal: 1, tickets: 25, text: "Beat a boss" },
   { id: "boss", goal: 2, tickets: 35, text: "Beat two different bosses", distinct: true },
   { id: "bosshard", goal: 1, tickets: 35, text: "Beat a boss on Medium or Hard" },
-  { id: "blitz", goal: 10, tickets: 25, text: "Get 10 right in one Blitz", best: true },
   { id: "tower", goal: 8, tickets: 25, text: "Reach floor 8 of The Tower", best: true },
 ];
 const QUEST_KEY = "cram-quests";
@@ -488,7 +369,7 @@ paintGameLevel();
 renderQuests();
 
 /* ----- Game records travel with your account -----
-   Best Blitz scores, highest Tower floors, how you're doing on each set (for "Adapts to you"),
+   Highest Tower floors (and Blitz scores from before Blitz was removed, so nothing is lost), how you're doing on each set (for "Adapts to you"),
    bosses beaten, today's quests, the match-report history and the difficulty you picked.
    localData/mergeData/applyData in app.js call these. Merging keeps the better of the two
    sides, so syncing never loses a record or undoes a claimed quest. */
