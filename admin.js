@@ -557,6 +557,40 @@ $("ad-plan").addEventListener("submit", async (e) => {
   if (reply.status === 200) { status.textContent = `Done. That account is now on ${reply.data.plan === "premium" ? "Premium" : "Free"}.`; loadAccounts(); }
   else { status.classList.add("error"); status.textContent = reply.data.error || "Couldn't save that. Try again."; }
 });
+// Where accounts live, and the one-time move from Redis to Supabase.
+const STORE_ROWS = [["profile", "Accounts"], ["data", "Synced study data"], ["emailacct", "Email sign-ins"], ["acctmail", "Email lookups"], ["plan", "Plans set"], ["streak", "Streaks"]];
+function renderStore(st) {
+  const note = $("ad-store-note"), table = $("ad-store-table"), go = $("ad-store-switch");
+  const ping = st.lastPing ? ` The daily check last ran ${new Date(st.lastPing).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "";
+  table.hidden = !st.configured;
+  go.hidden = !(st.configured && st.reachable && st.mode !== "supabase");
+  if (!st.configured) note.textContent = "Accounts are in Redis. Supabase isn't connected: add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to the server's settings, then redeploy.";
+  else if (!st.reachable) note.textContent = `Supabase is connected but didn't answer${st.error ? `: ${st.error}` : "."} Check the two settings, and that supabase/schema.sql has been run in the SQL editor.`;
+  else if (st.mode === "supabase") note.textContent = `Accounts live in Supabase. Daily limits, classes, crews and usage counts stay in Redis. The old Redis copies are kept as a backup and are no longer updated.${ping}`;
+  else note.textContent = "Supabase is connected and ready. Accounts are still in Redis. The button copies every account across, checks the counts, then switches. It takes a few seconds and can't be undone from here.";
+  table.querySelector("tbody").replaceChildren(...STORE_ROWS.map(([k, label]) => {
+    const tr = el("tr", "");
+    tr.append(el("th", "", label), el("td", "", fmt(st.redis?.[k])), el("td", "", st.supabase ? fmt(st.supabase[k]) : "–"));
+    tr.firstChild.scope = "row";
+    return tr;
+  }));
+}
+async function loadStore() {
+  const reply = await api(null, "?view=store").catch(() => ({ status: 0, data: {} }));
+  if (reply.status === 200) renderStore(reply.data); else $("ad-store-note").textContent = "Couldn't check the storage. Try again.";
+}
+$("ad-store-check").addEventListener("click", () => { $("ad-store-status").textContent = ""; loadStore(); });
+$("ad-store-switch").addEventListener("click", async () => {
+  const status = $("ad-store-status"), go = $("ad-store-switch");
+  if (go.dataset.armed !== "yes") { go.dataset.armed = "yes"; go.textContent = "Yes, copy and switch now"; status.className = "status"; status.textContent = "This moves every account to Supabase for good. Press again to confirm."; return; }
+  go.disabled = true; status.className = "status"; status.textContent = "Copying…";
+  const reply = await api({ action: "store-switch" }).catch(() => ({ status: 0, data: {} }));
+  go.disabled = false; go.dataset.armed = ""; go.textContent = "Copy accounts and switch to Supabase";
+  if (reply.status === 200) { renderStore(reply.data); status.textContent = reply.data.already ? "Already switched." : `Done. ${fmt(reply.data.copied?.profile)} accounts copied; accounts now live in Supabase.`; }
+  else { status.classList.add("error"); status.textContent = reply.data.error || "The switch didn't happen. Nothing was changed."; }
+});
+loadStore();
+
 const save = (blob, name) => {
   const url = URL.createObjectURL(blob);
   const a = el("a", "");

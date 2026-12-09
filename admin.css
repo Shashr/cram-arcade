@@ -311,3 +311,10 @@
 @media (max-width: 560px) { .ad-insight { grid-template-columns: minmax(0, 1fr); } }
 
 .ad-saved { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
+.ad-store-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); margin-top: var(--s4); }
+.ad-store-actions .status { flex: 1 1 240px; margin: 0; }
+.ad-table-wrap:has(#ad-store-table) { max-width: 620px; }
+#ad-store-table th:first-child { text-align: left; white-space: normal; }
+#ad-store-table tbody th { position: static; background: none; border-bottom: 0; border-top: 1px solid var(--edge); text-transform: none; letter-spacing: 0; font-size: 0.88rem; font-weight: 500; color: var(--text); }
+#ad-store-table tbody tr:first-child th { border-top: 0; }
+@media (max-width: 480px) { #ad-store-table th, #ad-store-table td { padding-left: var(--s3); padding-right: var(--s3); } }

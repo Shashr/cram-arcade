@@ -27,6 +27,7 @@
         <a href="#retention">Retention</a>
         <a href="#accounts">Students</a>
         <a href="#plans">Plans</a>
+        <a href="#storage">Storage</a>
       </nav>
       <a class="ad-back" href="/">Open app <span aria-hidden="true">↗</span></a>
     </div>
@@ -194,6 +195,20 @@
           <button class="ad-btn" type="submit">Set plan</button>
           <p class="status" id="ad-plan-status" role="status"></p>
         </form>
+      </section>
+
+      <section class="ad-group" id="storage" aria-labelledby="ad-store-title">
+        <header class="ad-group-head"><span class="ad-num">07</span><h2 class="ad-group-title" id="ad-store-title">Where accounts are stored</h2></header>
+        <p class="ad-desc" id="ad-store-note">Checking…</p>
+        <div class="ad-table-wrap"><table class="ad-table ad-num-table" id="ad-store-table" hidden>
+          <thead><tr><th scope="col">Record</th><th scope="col">In Redis</th><th scope="col">In Supabase</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <div class="ad-store-actions">
+          <button class="ad-btn" id="ad-store-switch" type="button" hidden>Copy accounts and switch to Supabase</button>
+          <button class="ad-btn-ghost" id="ad-store-check" type="button">Check again</button>
+          <p class="status" id="ad-store-status" role="status"></p>
+        </div>
       </section>
 
       <footer class="ad-foot">

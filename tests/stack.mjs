@@ -6,10 +6,14 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { startFakeClaude, startFakeGoogle, startFakeGemini } from "./fake-services.mjs";
+import { startFakeSupabase, freshDatabase, available as postgresAvailable } from "./fake-supabase.mjs";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-export async function startStack({ port = 3000, quiet = false, requireSignIn = false } = {}) {
+// supabase: "off" (accounts in memory, as always), "ready" (Supabase connected but not yet
+// switched to) or "on" (accounts in a local Postgres through the Supabase stand-in).
+// CRAM_TEST_SUPABASE=on runs any test file that doesn't choose with accounts in Postgres.
+export async function startStack({ port = 3000, quiet = false, requireSignIn = false, supabase = process.env.CRAM_TEST_SUPABASE || "off", supabaseKey = "test-service-key" } = {}) {
   // Make sure nothing else (an old copy of the server) is already answering on this port,
   // or the tests would quietly run against it.
   const taken = await fetch(`http://localhost:${port}/api/config`).then(() => true, () => false);
@@ -17,6 +21,13 @@ export async function startStack({ port = 3000, quiet = false, requireSignIn = f
   const ai = await startFakeClaude(port + 99);
   const google = await startFakeGoogle(port + 98, "test-client");
   const gemini = await startFakeGemini(port + 96);
+  let sbase = null;
+  if (supabase !== "off") {
+    if (!postgresAvailable()) throw new Error("These tests need a local PostgreSQL that `psql` can reach.");
+    const database = `cramtest_${port}`;
+    freshDatabase(database);
+    sbase = { ...(await startFakeSupabase(port + 95, { database, key: "test-service-key" })), database };
+  }
   const env = {
     ...process.env,
     PORT: String(port),
@@ -38,6 +49,8 @@ export async function startStack({ port = 3000, quiet = false, requireSignIn = f
     ADMIN_EMAILS: "dev@gmail.com, devunverified@gmail.com, owner@example.test",
     // No database settings, so accounts, crews and classes use memory ("test mode").
     KV_REST_API_URL: "", KV_REST_API_TOKEN: "", UPSTASH_REDIS_REST_URL: "", UPSTASH_REDIS_REST_TOKEN: "",
+    SUPABASE_URL: sbase ? sbase.url : "", SUPABASE_SERVICE_ROLE_KEY: sbase ? supabaseKey : "", SUPABASE_SECRET_KEY: "",
+    CRAM_STORE_FORCE: supabase === "on" ? "supabase" : "",
   };
   const app = spawn(process.execPath, ["server.js"], { cwd: root, env, stdio: quiet ? "ignore" : "inherit" });
   // Wait until the server answers.
@@ -45,8 +58,8 @@ export async function startStack({ port = 3000, quiet = false, requireSignIn = f
     try { if ((await fetch(`http://localhost:${port}/api/config`)).ok) break; } catch { /* not up yet */ }
     await new Promise((r) => setTimeout(r, 100));
   }
-  const stop = () => { app.kill(); ai.server.close(); google.server.close(); gemini.server.close(); };
-  return { url: `http://localhost:${port}`, aiCalls: ai.calls, gemini, stop };
+  const stop = () => { app.kill(); ai.server.close(); google.server.close(); gemini.server.close(); sbase?.server.close(); };
+  return { url: `http://localhost:${port}`, aiCalls: ai.calls, gemini, supabase: sbase, stop };
 }
 
 // `node tests/stack.mjs` (npm run dev): keep it running until you press Ctrl+C.
