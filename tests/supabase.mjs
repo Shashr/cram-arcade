@@ -37,7 +37,22 @@ try {
   const gone = await account({ action: "signup", email: `gone${Date.now()}@example.test`, password: pass, name: "Gone" });
   await account({ action: "delete" }, gone.data.session);
 
+  // a class with two students and results, and a crew with scores
+  const cards = [1, 2, 3, 4].map((i) => ({ front: `term ${i}`, back: `meaning ${i}` }));
+  const cls = (await api("/api/classroom", { action: "create", className: "Physics 12", teacherName: "Ms. Lee", sets: [{ title: "Waves", cards, quiz: [] }] })).data;
+  const P1 = "player-aaaa1111", P2 = "player-bbbb2222", P3 = "player-cccc3333";
+  await api("/api/classroom", { action: "join", code: cls.code, playerId: P1, name: "Ana" });
+  await api("/api/classroom", { action: "join", code: cls.code, playerId: P2, name: "Ben" });
+  await api("/api/classroom", { action: "report", code: cls.code, playerId: P1, setTitle: "Waves", kind: "quiz", score: 3, total: 4, missed: ["term 1"], asked: ["term 1", "term 2"] });
+  const dashBefore = (await api("/api/classroom", { action: "dashboard", code: cls.code, teacherKey: cls.teacherKey })).data;
+  const crew = (await api("/api/crew", { action: "create", playerId: P1, name: "Ana", crewName: "Night Owls" })).data;
+  await api("/api/crew", { action: "join", code: crew.code, playerId: P2, name: "Ben" });
+  await api("/api/crew", { action: "score", code: crew.code, playerId: P1, tickets: 40, win: true });
+  await api("/api/crew", { action: "score", code: crew.code, playerId: P2, tickets: 15 });
+  const crewBefore = (await api("/api/crew", { action: "board", code: crew.code, playerId: P1 })).data;
+
   const before = (await api("/api/admin?view=store", null, dev.session)).data;
+  check("before: one class and one crew are in the old store, none in Postgres", before.schemaOk && before.groups === "redis" && before.redis.classes === 1 && before.redis.crews === 1 && before.supabase.classes === 0 && before.supabase.crews === 0 && sql("select count(*) from group_meta") === "0" && dashBefore.students?.length === 2 && crewBefore.players?.length === 2, JSON.stringify([before, dashBefore, crewBefore]).slice(0, 500));
   check("before: Supabase is connected, reachable and empty; accounts are in the old store", before.configured && before.reachable && before.mode === "redis" && before.supabase.profile === 0 && before.redis.profile === 3 && before.redis.data === 2 && before.redis.emailacct === 1 && before.redis.plan === 1 && before.redis.streak === 2 && before.redis.hide === 1, JSON.stringify(before));
   check("nothing was written to Postgres before the switch", sql("select count(*) from accounts") === "0");
   check("a student can't see or run the switch", (await api("/api/admin?view=store", null, sam)).status === 403 && (await api("/api/admin", { action: "store-switch" }, sam)).status === 403 && sql("select count(*) from accounts") === "0");
@@ -45,6 +60,23 @@ try {
 
   // ---- the switch ----
   const sw = await api("/api/admin", { action: "store-switch" }, dev.session);
+  check("classes and crews came across with it", sw.data.groups === "supabase" && sw.data.copied.classes === 1 && sw.data.copied.crews === 1 && sw.data.supabase.classes === 1 && sw.data.supabase.crews === 1, JSON.stringify(sw.data));
+  const dashAfter = (await api("/api/classroom", { action: "dashboard", code: cls.code, teacherKey: cls.teacherKey })).data;
+  const crewAfter = (await api("/api/crew", { action: "board", code: crew.code, playerId: P1 })).data;
+  check("the teacher's dashboard and the crew board read exactly the same from Postgres", JSON.stringify(dashAfter) === JSON.stringify(dashBefore) && JSON.stringify(crewAfter) === JSON.stringify(crewBefore), JSON.stringify([dashAfter, crewAfter]).slice(0, 400));
+  check("students and crew members are ordinary rows in the views", sql("select string_agg(name, ',' order by name) from class_students") === "Ana,Ben" && sql("select string_agg(name || ':' || tickets || ':' || wins, ',' order by name) from crew_members") === "Ana:40:1,Ben:15:0", sql("select * from crew_members"));
+  check("a wrong teacher key is still refused", (await api("/api/classroom", { action: "dashboard", code: cls.code, teacherKey: "nope" })).status !== 200);
+  await api("/api/classroom", { action: "join", code: cls.code, playerId: P3, name: "Cy" });
+  await api("/api/classroom", { action: "report", code: cls.code, playerId: P3, setTitle: "Waves", kind: "quiz", score: 1, total: 4, missed: ["term 1"], asked: ["term 1"] });
+  await api("/api/crew", { action: "score", code: crew.code, playerId: P2, tickets: 10, win: true });
+  const dash2 = (await api("/api/classroom", { action: "dashboard", code: cls.code, teacherKey: cls.teacherKey })).data;
+  check("new joins, results and scores land in Postgres and count up from the copied values", dash2.students.length === 3 && sql(`select value from group_fields where kind = 'class' and part = 'missed'`) === "2" && sql("select tickets || ':' || wins from crew_members where name = 'Ben'") === "25:1", JSON.stringify(dash2).slice(0, 300));
+  await api("/api/classroom", { action: "removeStudent", code: cls.code, teacherKey: cls.teacherKey, playerId: P3 });
+  check("removing a student removes every record of them", sql(`select count(*) from group_fields where field = '${P3}' or field like '${P3}%'`) === "0" && sql("select count(*) from class_students") === "2");
+  const cls2 = (await api("/api/classroom", { action: "create", className: "Calc", teacherName: "Mr. Roy", sets: [{ title: "Limits", cards, quiz: [] }] })).data;
+  check("a class made after the switch exists only in Postgres, with a date to be cleared after", (await api(`/api/classroom?code=${cls2.code}`)).status === 200 && sql(`select (expires_at > now() + interval '300 days')::text from group_meta where code = '${cls2.code}'`) === "true" && (await api("/api/classroom?code=ZZZZZ9")).status === 404);
+  const caught = await api("/api/admin", { action: "store-catchup" }, dev.session);
+  check("the catch-up sweep is safe to run: nothing is duplicated or overwritten", caught.status === 200 && caught.data.supabase.classes === 2 && caught.data.supabase.crews === 1 && sql("select tickets from crew_members where name = 'Ben'") === "25" && (await api("/api/admin", { action: "store-catchup" }, sam)).status === 403, JSON.stringify(caught.data).slice(0, 300));
   check("the switch copies everything and reports it", sw.status === 200 && sw.data.mode === "supabase" && sw.data.copied.profile === 3 && sw.data.copied.data === 2 && sw.data.copied.emailacct === 1 && sw.data.copied.plan === 1 && sw.data.copied.streak === 2 && sw.data.copied.hide === 1, JSON.stringify(sw.data));
   check("Postgres holds the accounts in real columns", sql("select name || '|' || email || '|' || provider || '|' || (plan->>'plan') || '|' || streak_cur from accounts where email = '" + email + "'") === `Mover|${email}|email|premium|1`, sql("select sub, name, email, provider, plan, streak_cur from accounts"));
   check("the deleted account was not brought back", sql("select count(*) from accounts where name = 'Gone'") === "0" && sql("select count(*) from email_logins") === "1");
@@ -87,6 +119,8 @@ try {
   check("pressing the switch again changes nothing", again.status === 200 && again.data.already === true && sql(`select data::jsonb->>'tickets' from account_data d join accounts a using (sub) where a.email = '${email}'`) === "999");
   const ping = await fetch(origin + "/api/ping").then((r) => r.json());
   const st = (await api("/api/admin?view=store", null, dev.session)).data;
+  sql(`update group_meta set expires_at = now() - interval '1 day' where code = '${cls2.code}'`);
+  check("a class past its date is gone", (await api(`/api/classroom?code=${cls2.code}`)).status === 404);
   check("the daily ping works, says nothing about anyone, and its time is recorded", ping.ok === true && Object.keys(ping).join() === "ok" && st.lastPing > Date.now() - 60_000, JSON.stringify([ping, st.lastPing]));
   const sam2 = reset.data.session; // the reset ended every earlier sign-in
   check("the reset signed the old session out", (await account(null, sam)).status === 401 && (await account(null, sam2)).status === 200);

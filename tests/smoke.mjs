@@ -1193,13 +1193,15 @@ await step("crew: start a crew and a friend joins it", async () => {
   await p.evaluate(() => goPage("home"));
   await p.click("#open-crew"); await p.waitForTimeout(200);
   await p.fill("#crew-name-me", "Sam"); await p.fill("#crew-new-name", "Test crew");
-  await p.click("#crew-create button[type=submit]"); await p.waitForTimeout(500);
+  await p.click("#crew-create button[type=submit]");
+  await p.waitForFunction(() => player.crew?.code, null, { timeout: 8000 }).catch(() => {});
   const code = await p.evaluate(() => player.crew?.code);
   check(code && code.length === 5, "no crew code");
   const friend = await newPage();
   await friend.click("#open-crew"); await friend.waitForTimeout(200);
   await friend.fill("#crew-name-me", "Ali"); await friend.fill("#crew-code", code);
-  await friend.click("#crew-join button[type=submit]"); await friend.waitForTimeout(600);
+  await friend.click("#crew-join button[type=submit]");
+  await friend.waitForFunction(() => /Ali/.test(document.getElementById("crew-body").textContent), null, { timeout: 8000 }).catch(() => {});
   const board = await friend.textContent("#crew-body");
   check(board.includes("Sam") && board.includes("Ali"), "board doesn't show both players");
   await friend.close();

@@ -329,10 +329,10 @@ written permission. See [LICENSE](LICENSE), and the app's [Terms of Use](terms.h
 
 ## Accounts in Supabase (optional)
 
-Accounts can be kept in a Supabase (Postgres) database instead of Redis.
+Accounts, classes and crews can be kept in a Supabase (Postgres) database instead of Redis.
 
 1. Create a Supabase project (region: Canada Central) and run `supabase/schema.sql` in its SQL editor.
 2. Add `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the server's environment variables and redeploy. The service key must never be put in a file that is committed or sent to a browser.
-3. Open the developer page → Storage and press the switch. It copies every account, checks the counts, and then accounts live in Supabase. Daily limits, classes, crews and usage counts stay in Redis.
+3. Open the developer page → Storage and press the switch. It copies everything, checks the counts, and then accounts, classes and crews live in Supabase. Daily limits and usage counts stay in Redis.
 
 `/api/ping` is called once a day by a Vercel cron (see `vercel.json`) so a free Supabase project is not paused for inactivity.

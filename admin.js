@@ -558,16 +558,20 @@ $("ad-plan").addEventListener("submit", async (e) => {
   else { status.classList.add("error"); status.textContent = reply.data.error || "Couldn't save that. Try again."; }
 });
 // Where accounts live, and the one-time move from Redis to Supabase.
-const STORE_ROWS = [["profile", "Accounts"], ["data", "Synced study data"], ["emailacct", "Email sign-ins"], ["acctmail", "Email lookups"], ["plan", "Plans set"], ["streak", "Streaks"]];
+const STORE_ROWS = [["profile", "Accounts"], ["data", "Synced study data"], ["emailacct", "Email sign-ins"], ["acctmail", "Email lookups"], ["plan", "Plans set"], ["streak", "Streaks"], ["classes", "Classes"], ["crews", "Crews"]];
 function renderStore(st) {
   const note = $("ad-store-note"), table = $("ad-store-table"), go = $("ad-store-switch");
   const ping = st.lastPing ? ` The daily check last ran ${new Date(st.lastPing).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.` : "";
   table.hidden = !st.configured;
-  go.hidden = !(st.configured && st.reachable && st.mode !== "supabase");
+  const done = st.mode === "supabase" && st.groups === "supabase";
+  go.hidden = !(st.configured && st.reachable && st.schemaOk && !done);
+  go.textContent = st.mode === "supabase" ? "Move classes and crews to Supabase" : "Copy everything and switch to Supabase";
   if (!st.configured) note.textContent = "Accounts are in Redis. Supabase isn't connected: add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY to the server's settings, then redeploy.";
   else if (!st.reachable) note.textContent = `Supabase is connected but didn't answer${st.error ? `: ${st.error}` : "."} Check the two settings, and that supabase/schema.sql has been run in the SQL editor.`;
-  else if (st.mode === "supabase") note.textContent = `Accounts live in Supabase. Daily limits, classes, crews and usage counts stay in Redis. The old Redis copies are kept as a backup and are no longer updated.${ping}`;
-  else note.textContent = "Supabase is connected and ready. Accounts are still in Redis. The button copies every account across, checks the counts, then switches. It takes a few seconds and can't be undone from here.";
+  else if (!st.schemaOk) note.textContent = "Supabase is connected, but its tables are from an older copy of supabase/schema.sql. Run the newest one in the SQL editor (it's safe to run again), then press Check again.";
+  else if (done) note.textContent = `Accounts, classes and crews live in Supabase. Daily limits and usage counts stay in Redis. The old Redis copies are kept as a backup and are no longer updated.${ping}`;
+  else if (st.mode === "supabase") note.textContent = "Accounts live in Supabase. Classes and crews are still in Redis: the button moves them too.";
+  else note.textContent = "Supabase is connected and ready. Accounts, classes and crews are still in Redis. The button copies everything across, checks the counts, then switches. It takes a few seconds and can't be undone from here. Best done when nobody is studying.";
   table.querySelector("tbody").replaceChildren(...STORE_ROWS.map(([k, label]) => {
     const tr = el("tr", "");
     tr.append(el("th", "", label), el("td", "", fmt(st.redis?.[k])), el("td", "", st.supabase ? fmt(st.supabase[k]) : "–"));
@@ -579,14 +583,33 @@ async function loadStore() {
   const reply = await api(null, "?view=store").catch(() => ({ status: 0, data: {} }));
   if (reply.status === 200) renderStore(reply.data); else $("ad-store-note").textContent = "Couldn't check the storage. Try again.";
 }
-$("ad-store-check").addEventListener("click", () => { $("ad-store-status").textContent = ""; loadStore(); });
+$("ad-store-check").addEventListener("click", async () => {
+  const status = $("ad-store-status");
+  status.className = "status"; status.textContent = "";
+  await loadStore();
+  // Once switched, checking also sweeps up anything still only in Redis. It is safe to repeat.
+  if (!$("ad-store-table").hidden && $("ad-store-switch").hidden && /live in Supabase/.test($("ad-store-note").textContent)) {
+    const again = await api({ action: "store-catchup" }).catch(() => ({ status: 0, data: {} }));
+    if (again.status === 200) { renderStore(again.data); status.textContent = "Checked. Nothing is left behind in Redis."; }
+  }
+});
 $("ad-store-switch").addEventListener("click", async () => {
   const status = $("ad-store-status"), go = $("ad-store-switch");
-  if (go.dataset.armed !== "yes") { go.dataset.armed = "yes"; go.textContent = "Yes, copy and switch now"; status.className = "status"; status.textContent = "This moves every account to Supabase for good. Press again to confirm."; return; }
+  if (go.dataset.armed !== "yes") { go.dataset.armed = "yes"; go.textContent = "Yes, copy and switch now"; status.className = "status"; status.textContent = "This moves accounts, classes and crews to Supabase for good. Press again to confirm."; return; }
   go.disabled = true; status.className = "status"; status.textContent = "Copying…";
   const reply = await api({ action: "store-switch" }).catch(() => ({ status: 0, data: {} }));
-  go.disabled = false; go.dataset.armed = ""; go.textContent = "Copy accounts and switch to Supabase";
-  if (reply.status === 200) { renderStore(reply.data); status.textContent = reply.data.already ? "Already switched." : `Done. ${fmt(reply.data.copied?.profile)} accounts copied; accounts now live in Supabase.`; }
+  go.disabled = false; go.dataset.armed = "";
+  if (reply.status === 200) {
+    renderStore(reply.data);
+    const c = reply.data.copied || {};
+    status.textContent = reply.data.already ? "Already switched." : `Switched: ${fmt(c.profile)} accounts, ${fmt(c.classes)} classes and ${fmt(c.crews)} crews copied. Checking for stragglers in a few seconds…`;
+    // Other servers may write to Redis for a few more seconds; sweep up after them once they've noticed.
+    if (!reply.data.already) setTimeout(async () => {
+      const again = await api({ action: "store-catchup" }).catch(() => ({ status: 0, data: {} }));
+      if (again.status === 200) { renderStore(again.data); status.textContent = "Done. Everything is in Supabase, and nothing was left behind."; }
+      else { status.classList.add("error"); status.textContent = "Switched, but the final check didn't run. Press Check again in a minute; nothing is lost."; }
+    }, 12_000);
+  }
   else { status.classList.add("error"); status.textContent = reply.data.error || "The switch didn't happen. Nothing was changed."; }
 });
 loadStore();

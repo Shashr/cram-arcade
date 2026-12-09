@@ -124,7 +124,7 @@ let modeSeen = { v: "", at: 0 };
 export async function storeMode() {
   if (!supabaseReady) return "redis";
   if (process.env.CRAM_STORE_FORCE === "supabase") return "supabase"; // tests
-  if (modeSeen.v === "supabase" || (modeSeen.v && Date.now() - modeSeen.at < 30_000)) return modeSeen.v;
+  if (modeSeen.v === "supabase" || (modeSeen.v && Date.now() - modeSeen.at < 10_000)) return modeSeen.v;
   modeSeen = { v: (await legacy.get(MODE_KEY)) === "supabase" ? "supabase" : "redis", at: Date.now() };
   return modeSeen.v;
 }
@@ -153,19 +153,78 @@ async function sbRead(keys, routes) {
   return got;
 }
 
+/* ----- Classes and crews in Supabase -----
+   class:{code}:{part} and crew:{code}:{part} keys go to the group tables once their own switch
+   is made. A group that is still only in Redis is brought across whole the first time it is
+   touched, so nothing is lost if a class is used while the switch is happening. */
+const GROUP_KEY = "store:groups";
+let groupSeen = { v: "", at: 0 };
+export async function groupMode() {
+  if (!supabaseReady) return "redis";
+  if (process.env.CRAM_STORE_FORCE === "supabase") return "supabase";
+  if (groupSeen.v === "supabase" || (groupSeen.v && Date.now() - groupSeen.at < 10_000)) return groupSeen.v;
+  groupSeen = { v: (await legacy.get(GROUP_KEY)) === "supabase" ? "supabase" : "redis", at: Date.now() };
+  return groupSeen.v;
+}
+function routeGroup(key) {
+  const m = /^(class|crew):([A-Z0-9]{4,8}):(.+)$/.exec(key);
+  return m ? { kind: m[1], code: m[2], part: m[3] } : null;
+}
+const STRING_PARTS = { class: new Set(["meta", "sets", "tasks"]), crew: new Set() };
+const GROUP_TTL = { class: 365 * 86400, crew: 180 * 86400 };
+const groupExpired = new Map(); // "kind:code" -> when this server last set its date
+const groupChecked = new Map(); // "kind:code" -> when this server last made sure it was across
+// Copies one group from Redis if Supabase doesn't have it yet. Returns true if it copied.
+async function bringGroup(kind, code) {
+  const id = `${kind}:${code}`, seen = groupChecked.get(id);
+  if (seen && (seen.here || Date.now() - seen.at < 30_000)) return false;
+  if (await sb("cram_group", { op: "has", kind, code })) { groupChecked.set(id, { here: true, at: Date.now() }); return false; }
+  const keys = (await legacy.keys(`${id}:*`, 400)).filter((k) => routeGroup(k)?.code === code);
+  const values = {}, fields = {};
+  for (const key of keys) {
+    const part = routeGroup(key).part;
+    if (STRING_PARTS[kind].has(part)) { const v = await legacy.get(key); if (v != null) values[part] = clean(v); }
+    else { const h = await legacy.hgetall(key); if (Object.keys(h).length) fields[part] = Object.fromEntries(Object.entries(h).map(([f, v]) => [f, clean(v)])); }
+  }
+  const found = Object.keys(values).length + Object.keys(fields).length > 0;
+  if (found) await sb("cram_group", { op: "import", kind, code, values, fields, seconds: GROUP_TTL[kind] });
+  groupChecked.set(id, { here: found, at: Date.now() });
+  if (groupChecked.size > 5000) groupChecked.clear();
+  return found;
+}
+// Runs one group operation in Supabase, or returns undefined if this key isn't a group's (or
+// groups haven't been switched), so the caller falls through to Redis.
+async function group(key, op, extra = {}) {
+  const r = routeGroup(key);
+  if (!r || (await groupMode()) !== "supabase") return undefined;
+  await bringGroup(r.kind, r.code);
+  const out = await sb("cram_group", { op, ...r, ...extra });
+  if (op === "set" || op === "hset" || op === "hincrby" || op === "hsetnx") groupChecked.set(`${r.kind}:${r.code}`, { here: true, at: Date.now() });
+  return out === undefined ? null : out;
+}
+
 export const db = {
   mode: legacy.mode,
   async get(key) {
+    const g = await group(key, "get");
+    if (g !== undefined) return g;
     const r = route(key);
     if (!r || (await storeMode()) !== "supabase") return legacy.get(key);
     return (await sbRead([key], [r]))[0];
   },
   async set(key, value) {
+    if ((await group(key, "set", { v: clean(value) })) !== undefined) return;
     const r = route(key);
     if (!r || (await storeMode()) !== "supabase") return legacy.set(key, value);
     await sb("cram_put", [{ ...r, v: clean(value) }]);
   },
   async del(...keys) {
+    const groups = keys.map(routeGroup).filter(Boolean);
+    if (groups.length && (await groupMode()) === "supabase") {
+      const by = new Map();
+      for (const g of groups) { const id = `${g.kind}:${g.code}`; if (!by.has(id)) by.set(id, { kind: g.kind, code: g.code, parts: [] }); by.get(id).parts.push(g.part); }
+      for (const [id, g] of by) { await sb("cram_group", { op: "del", ...g }); groupChecked.delete(id); groupExpired.delete(id); }
+    }
     const routes = keys.map(route).filter(Boolean);
     if (routes.length && (await storeMode()) === "supabase") await sb("cram_del", routes);
     return legacy.del(...keys); // the old copy goes too, so a deleted account can't come back
@@ -186,16 +245,36 @@ export const db = {
     return legacy.keys(pattern, cap);
   },
   async hgetall(key) {
+    const g = await group(key, "hgetall");
+    if (g !== undefined) return Object.assign(Object.create(null), g || {});
     if (key === "lb:streak" && (await storeMode()) === "supabase") return Object.assign(Object.create(null), await sb("cram_board"));
     return legacy.hgetall(key);
   },
   // The leaderboard is read from the accounts table, so there is no separate list to keep.
-  async hset(key, field, value) { if (key === "lb:streak" && (await storeMode()) === "supabase") return 0; return legacy.hset(key, field, value); },
-  async hdel(key, field) { if (key === "lb:streak" && (await storeMode()) === "supabase") return 0; return legacy.hdel(key, field); },
-  hincrby: (key, field, n) => legacy.hincrby(key, field, n),
-  hsetnx: (key, field, value) => legacy.hsetnx(key, field, value),
-  exists: (key) => legacy.exists(key),
-  expire: (key, seconds) => legacy.expire(key, seconds),
+  async hset(key, field, value) {
+    if ((await group(key, "hset", { field, v: clean(value) })) !== undefined) return 1;
+    if (key === "lb:streak" && (await storeMode()) === "supabase") return 0;
+    return legacy.hset(key, field, value);
+  },
+  async hdel(key, field) {
+    if ((await group(key, "hdel", { field })) !== undefined) return legacy.hdel(key, field); // the old copy too, so a removed student stays removed
+    if (key === "lb:streak" && (await storeMode()) === "supabase") return 0;
+    return legacy.hdel(key, field);
+  },
+  async hincrby(key, field, n) { const g = await group(key, "hincrby", { field, n }); return g !== undefined ? Number(g) : legacy.hincrby(key, field, n); },
+  async hsetnx(key, field, value) { const g = await group(key, "hsetnx", { field, v: clean(value) }); return g !== undefined ? Number(g) : legacy.hsetnx(key, field, value); },
+  async exists(key) { const g = await group(key, "exists"); return g !== undefined ? g === true : legacy.exists(key); },
+  // A group has one date for all its parts, months away, so setting it once an hour per server is plenty.
+  async expire(key, seconds) {
+    const r = routeGroup(key);
+    if (!r || (await groupMode()) !== "supabase") return legacy.expire(key, seconds);
+    const id = `${r.kind}:${r.code}`, last = groupExpired.get(id);
+    if (last && last.seconds === seconds && Date.now() - last.at < 3_600_000) return 1;
+    groupExpired.set(id, { seconds, at: Date.now() });
+    if (groupExpired.size > 5000) groupExpired.clear();
+    try { await group(key, "expire", { seconds }); } catch (err) { groupExpired.delete(id); throw err; }
+    return 1;
+  },
 };
 
 /* ----- Moving accounts across (run from the developer page) ----- */
@@ -206,23 +285,33 @@ async function legacyAccountKeys() {
 }
 const tally = (keys) => { const n = Object.fromEntries(KINDS.map((k) => [k, 0])); for (const key of keys) n[route(key).k]++; return n; };
 
+const SCHEMA = 2; // what supabase/schema.sql reports once the current copy has been run
+async function legacyGroups() {
+  const out = { class: new Set(), crew: new Set() };
+  for (const key of [...(await legacy.keys("class:*")), ...(await legacy.keys("crew:*"))]) { const r = routeGroup(key); if (r) out[r.kind].add(r.code); }
+  return out;
+}
 export async function storeStatus() {
-  const out = { configured: supabaseReady, mode: await storeMode(), reachable: false, error: "", supabase: null, redis: null, lastPing: Number(await legacy.get("store:ping")) || 0 };
-  out.redis = tally(await legacyAccountKeys());
+  const out = { configured: supabaseReady, mode: await storeMode(), groups: await groupMode(), reachable: false, schemaOk: false, error: "", supabase: null, redis: null, lastPing: Number(await legacy.get("store:ping")) || 0 };
+  const groups = await legacyGroups();
+  out.redis = { ...tally(await legacyAccountKeys()), classes: groups.class.size, crews: groups.crew.size };
   if (!supabaseReady) return out;
   try {
     const c = await sb("cram_ping");
     out.reachable = c?.ok === true;
-    out.supabase = { profile: c.accounts, data: c.data, plan: c.plans, streak: c.streaks, emailacct: c.email_logins, acctmail: c.email_index };
+    out.schemaOk = Number(c?.schema) >= SCHEMA;
+    out.supabase = { profile: c.accounts, data: c.data, plan: c.plans, streak: c.streaks, emailacct: c.email_logins, acctmail: c.email_index, classes: c.classes ?? 0, crews: c.crews ?? 0 };
   } catch (err) { out.error = String(err.message).slice(0, 300); }
   return out;
 }
 
 // Copies every account record from Redis into Supabase. Safe to repeat before the switch.
 // After the switch Supabase holds the newer copy, so this refuses rather than overwrite it.
-export async function copyAccounts() {
+// With gentle = true it only fills in what Supabase is missing (and replaces synced data only
+// with a newer save), which is safe at any time and is how stragglers are caught up.
+export async function copyAccounts({ gentle = false } = {}) {
   if (!supabaseReady) throw new Error("Supabase isn't set up on the server yet.");
-  if ((await storeMode()) === "supabase") throw new Error("Accounts already live in Supabase. Copying again would overwrite newer data with old.");
+  if (!gentle && (await storeMode()) === "supabase") throw new Error("Accounts already live in Supabase. Copying again would overwrite newer data with old.");
   const keys = await legacyAccountKeys();
   const copied = Object.fromEntries(KINDS.map((k) => [k, 0]));
   let batch = [], size = 0;
@@ -235,27 +324,54 @@ export async function copyAccounts() {
       const r = route(chunk[n]);
       if (r.k !== "acctmail" && r.k !== "hide") { try { JSON.parse(v); } catch { continue; } } // a damaged record is left behind, not copied
       if (size + v.length > 1_500_000) await flush();
-      batch.push({ ...r, v: clean(v) }); size += v.length; copied[r.k]++;
+      batch.push({ ...r, v: clean(v), ...(gentle ? { only: "missing" } : {}) }); size += v.length; copied[r.k]++;
     }
   }
   await flush();
   return copied;
 }
 
+// Brings across every class and crew that Supabase doesn't have yet.
+export async function copyGroups() {
+  const groups = await legacyGroups(), copied = { classes: 0, crews: 0 };
+  for (const kind of ["class", "crew"]) for (const code of groups[kind]) { groupChecked.delete(`${kind}:${code}`); if (await bringGroup(kind, code)) copied[kind === "class" ? "classes" : "crews"]++; }
+  return copied;
+}
+
+// The switch. Accounts and groups each move once; pressing it again finishes whatever is left.
 export async function switchToSupabase() {
   const before = await storeStatus();
   if (!before.configured) throw new Error("Supabase isn't set up on the server yet.");
   if (!before.reachable) throw new Error(`Supabase can't be reached: ${before.error || "no answer"}`);
-  if (before.mode === "supabase") return { ...before, already: true };
-  const copied = await copyAccounts();
-  const after = await storeStatus();
-  // Supabase must hold at least everything that was copied. (Redis may count a few more:
-  // leftovers of deleted accounts, such as a streak with no profile, are copied as plain rows.)
-  const short = ["profile", "data", "emailacct", "acctmail"].filter((k) => (after.supabase?.[k] ?? -1) < copied[k]);
-  if (short.length) throw new Error(`The copy didn't add up for: ${short.join(", ")}. Nothing was switched.`);
-  await legacy.set(MODE_KEY, "supabase");
-  modeSeen = { v: "supabase", at: Date.now() };
+  if (!before.schemaOk) throw new Error("The tables in Supabase are from an older copy of supabase/schema.sql. Run the newest one in the SQL editor, then try again.");
+  if (before.mode === "supabase" && before.groups === "supabase") return { ...before, already: true };
+  let copied = {};
+  if (before.mode !== "supabase") {
+    copied = await copyAccounts();
+    const after = await storeStatus();
+    // Supabase must hold at least everything that was copied. (Redis may count a few more:
+    // leftovers of deleted accounts, such as a streak with no profile, are copied as plain rows.)
+    const short = ["profile", "data", "emailacct", "acctmail"].filter((k) => (after.supabase?.[k] ?? -1) < copied[k]);
+    if (short.length) throw new Error(`The copy didn't add up for: ${short.join(", ")}. Nothing was switched.`);
+    await legacy.set(MODE_KEY, "supabase");
+    modeSeen = { v: "supabase", at: Date.now() };
+  }
+  if (before.groups !== "supabase") {
+    // Groups switch first and are then brought across; one used in the meantime brings itself.
+    await legacy.set(GROUP_KEY, "supabase");
+    groupSeen = { v: "supabase", at: Date.now() };
+    copied = { ...copied, ...(await copyGroups()) };
+  }
   return { ...(await storeStatus()), copied };
+}
+
+// Other servers can go on writing to Redis for a few seconds after the switch. This brings
+// across anything they left there: missing records, newer saves, and whole groups.
+export async function catchUp() {
+  if ((await storeMode()) !== "supabase" || (await groupMode()) !== "supabase") throw new Error("Switch first.");
+  const accounts = await copyAccounts({ gentle: true });
+  const groups = await copyGroups();
+  return { ...(await storeStatus()), caughtUp: { accounts: accounts.profile, ...groups } };
 }
 
 export async function pingSupabase() {

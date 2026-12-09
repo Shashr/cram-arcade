@@ -13,7 +13,7 @@
 // the ADMIN_EMAILS setting. Email-and-password accounts never qualify, because nothing
 // proves who owns the address they were made with. Nothing in the page can grant this.
 import crypto from "node:crypto";
-import { db, storeStatus, switchToSupabase } from "./_db.js";
+import { db, storeStatus, switchToSupabase, catchUp } from "./_db.js";
 import { cors } from "./_cors.js";
 import { readSession } from "./_session.js";
 import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
@@ -138,9 +138,9 @@ export default async function handler(req, res) {
     if (await tooMany(req, "admin-store", 120, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
     return res.status(200).json(await storeStatus());
   }
-  if (req.method === "POST" && req.body?.action === "store-switch") {
-    if (await tooMany(req, "admin-store-switch", 12, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
-    try { return res.status(200).json(await switchToSupabase()); }
+  if (req.method === "POST" && (req.body?.action === "store-switch" || req.body?.action === "store-catchup")) {
+    if (await tooMany(req, "admin-store-switch", 30, 3600, `acct:${session.sub}`)) return res.status(429).json(SLOW_DOWN);
+    try { return res.status(200).json(await (req.body.action === "store-switch" ? switchToSupabase() : catchUp())); }
     catch (err) { console.error("store switch failed", err.message); return res.status(409).json({ error: String(err.message).slice(0, 300) }); }
   }
 
