@@ -6018,9 +6018,10 @@ renderSaved();
    point and replayed from the account panel. */
 const TOUR_STEPS = [
   { target: "#create-hero", title: "Start by creating a study set", text: "Type a topic, or add notes, a PDF, a photo or your voice. AI turns it into flashcards and a quiz in a few seconds. You can also type your own cards." },
-  { target: "#mode-learn", title: "1. Learn", text: "The AI teacher explains a topic on a whiteboard, checks you're following, and answers your questions." },
-  { target: "#mode-practice", title: "2. Practice", text: "Practice sessions at your level with different kinds of questions, plus flashcards, a quiz, a match game and boss battles. You get feedback on every answer." },
-  { target: "#mode-assess", title: "3. Assess", text: "Sit a mock exam, timed or not. You get marks, a breakdown by topic and question type, and what to work on next." },
+  // The three study cards leave Home once someone has a few sets, so these point at the menu instead.
+  { target: ["#mode-learn", "#nav-learn"], title: "1. Learn", text: "The AI teacher explains a topic on a whiteboard, checks you're following, and answers your questions." },
+  { target: ["#mode-practice", "#nav-practice"], title: "2. Practice", text: "Practice sessions at your level with different kinds of questions, plus flashcards, a quiz, a match game and boss battles. You get feedback on every answer." },
+  { target: ["#mode-assess", "#nav-assess"], title: "3. Assess", text: "Sit a mock exam, timed or not. You get marks, a breakdown by topic and question type, and what to work on next." },
   { target: "#nav-progress", title: "Tests and progress", text: "Add your tests and Cram Arcade counts down and plans study sessions. Afterwards, type in your mark and watch each subject over time." },
   { target: "#ticket-count", title: "Tickets, levels and prizes", text: "Studying earns tickets and levels. Tap here for the prize counter. Your crew and your class are in the menu under your name (or at the side on a wide screen)." },
   { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess, Progress and your Library of saved sets." },
@@ -6028,6 +6029,11 @@ const TOUR_STEPS = [
   { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in to save your tickets and sets on every device. Sound and this tour are under the cog beside it." },
 ];
 const tour = { i: -1, layer: null, spot: null, card: null };
+// The first of a step's targets that is on screen, or null if none is.
+function tourTarget(step) {
+  for (const sel of [].concat(step.target)) { const t = document.querySelector(sel); if (t && t.getClientRects().length) return t; }
+  return null;
+}
 
 function startTour({ welcome = true } = {}) {
   if (tour.layer) return;
@@ -6065,7 +6071,7 @@ function tourKeys(e) {
   if (!tour.layer) return;
   if (e.key === "Escape") { e.preventDefault(); endTour(); }
   if (tour.i < 0) return; // the welcome card has its own buttons
-  if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); showTourStep(tour.i + 1); }
+  if (e.key === "ArrowRight" || e.key === "Enter") { e.preventDefault(); tour.card.querySelector(".btn-primary")?.click(); }
   if (e.key === "ArrowLeft") { e.preventDefault(); showTourStep(tour.i - 1); }
 }
 
@@ -6090,30 +6096,35 @@ function showWelcome() {
 }
 
 function showTourStep(i) {
-  if (i < 0) i = 0;
-  if (i >= TOUR_STEPS.length) { endTour(); return; }
+  // Only steps with something on screen to point at are shown, and they are numbered among themselves,
+  // so the count never jumps and Back never lands on a step that would skip forward again.
+  const shown = TOUR_STEPS.map((_, k) => k).filter((k) => tourTarget(TOUR_STEPS[k]));
+  if (!shown.length) { endTour(); return; }
+  const back = i < tour.i;
+  const pick = back ? [...shown].reverse().find((k) => k <= i) ?? shown[0] : shown.find((k) => k >= Math.max(i, 0));
+  if (pick === undefined) { endTour(); return; }
+  i = pick;
   tour.i = i;
-  const step = TOUR_STEPS[i];
-  const target = document.querySelector(step.target);
-  if (!target || !target.getClientRects().length) { showTourStep(i + 1); return; }
+  const step = TOUR_STEPS[i], at = shown.indexOf(i), last = at === shown.length - 1;
+  const target = tourTarget(step);
   target.scrollIntoView({ block: "center", behavior: "instant" });
   tour.spot.classList.remove("none");
   tour.card.className = "tour-card";
   tour.card.replaceChildren();
-  const count = el("p", "tour-count", `${i + 1} of ${TOUR_STEPS.length}`);
+  const count = el("p", "tour-count", `${at + 1} of ${shown.length}`);
   const h = el("h2", "tour-title", step.title);
   h.id = "tour-title";
   const p = el("p", "", step.text);
   const row = el("div", "tour-buttons");
   const skip = el("button", "link-btn tour-skip", "Skip tour");
-  const back = el("button", "btn btn-small", "Back");
-  const next = el("button", "btn btn-small btn-primary", i === TOUR_STEPS.length - 1 ? "Let's go!" : "Next");
-  skip.type = back.type = next.type = "button";
-  back.disabled = i === 0;
+  const prev = el("button", "btn btn-small", "Back");
+  const next = el("button", "btn btn-small btn-primary", last ? "Let's go!" : "Next");
+  skip.type = prev.type = next.type = "button";
+  prev.disabled = at === 0;
   skip.addEventListener("click", endTour);
-  back.addEventListener("click", () => showTourStep(i - 1));
-  next.addEventListener("click", () => { fx.play("click"); showTourStep(i + 1); });
-  row.append(skip, back, next);
+  prev.addEventListener("click", () => showTourStep(i - 1));
+  next.addEventListener("click", () => { fx.play("click"); if (last) endTour(); else showTourStep(i + 1); });
+  row.append(skip, prev, next);
   tour.card.append(count, h, p, row);
   placeTour();
   next.focus({ preventScroll: true });
@@ -6202,7 +6213,7 @@ $("set-erase").addEventListener("click", () => {
 // no room), kept on screen.
 function placeTour() {
   if (!tour.layer || tour.i < 0) return;
-  const target = document.querySelector(TOUR_STEPS[tour.i].target);
+  const target = tourTarget(TOUR_STEPS[tour.i]);
   if (!target) return;
   const r = target.getBoundingClientRect();
   const pad = 8;

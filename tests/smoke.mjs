@@ -57,8 +57,21 @@ await step("first visit: a welcome card, then the tour walks through every featu
     steps++;
     if (steps > 15) throw new Error("tour never ended");
   }
+  check(steps === 9, `a new visitor should see all 9 steps, saw ${steps}`);
   await t.reload(); await t.waitForTimeout(1200);
   check(!(await t.$(".tour-layer")), "tour came back on the second visit");
+  // Someone with a few sets no longer has the Learn/Practice/Assess cards on Home: the count must still
+  // run 1, 2, 3 … with no gap, those steps point at the menu instead, and Back must go back.
+  await t.evaluate(() => { document.getElementById("home-modes").hidden = true; startTour({ welcome: false }); });
+  const seen = [];
+  while (await t.$(".tour-layer")) {
+    seen.push(await t.$eval(".tour-card", (c) => [c.querySelector(".tour-count").textContent, c.querySelector(".tour-title").textContent]));
+    if (seen.length === 3) { await t.click(".tour-buttons .btn:not(.btn-primary)"); seen.push(await t.$eval(".tour-count", (c) => `back to ${c.textContent}`)); }
+    await t.click(".tour-buttons .btn-primary");
+    if (seen.length > 20) throw new Error("tour never ended");
+  }
+  const counts = seen.filter(([c]) => !c.startsWith("back")).map(([c]) => c);
+  check(counts.slice(0, 2).join() === "1 of 9,2 of 9" && seen[1][1] === "1. Learn" && seen[3] === "back to 2 of 9", `with the cards hidden: ${JSON.stringify(seen)}`);
   await t.close();
   return `${steps} steps`;
 });
