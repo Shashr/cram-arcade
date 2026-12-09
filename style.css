@@ -3837,9 +3837,14 @@ html[data-motion="reduce"] :is(.boss-sprite.idle svg, .boss-sprite.idle .b-arm, 
   font: inherit; font-size: 0.85rem; font-weight: 700; color: var(--carpet-text);
   background: color-mix(in srgb, var(--pink) 14%, var(--panel-2)); border: 1.5px solid color-mix(in srgb, var(--pink) 45%, var(--edge)); border-radius: 99px; cursor: pointer;
 }
+.tutor-quick { justify-self: start; display: flex; flex-wrap: wrap; gap: 8px; }
+.tutor-quick:not(:has(button:not([hidden]))) { display: none; }
+.tutor-gotit { background: color-mix(in srgb, var(--green, #3ecf8e) 12%, var(--panel-2)); border-color: color-mix(in srgb, var(--green, #3ecf8e) 45%, var(--edge)); }
 .tutor-lost:hover { border-color: var(--pink); }
+.tutor-gotit:hover { border-color: var(--green, #3ecf8e); }
 .tutor-lost[hidden] { display: none; }
 .tutor-lost svg { width: 16px; height: 16px; fill: none; stroke: var(--pink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tutor-gotit svg { stroke: var(--green, #3ecf8e); }
 .t-pick-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .t-pick-chip { font-weight: 400; text-align: left; }
 .t-pick-chip[aria-pressed="false"] { border-style: solid; }
@@ -4174,6 +4179,13 @@ body.tutor-full { overflow: hidden; }
 .demo-check { display: inline-flex; align-items: center; gap: 6px; font-size: 0.9rem; color: #4a4860; cursor: pointer; }
 .demo-check input { width: 18px; height: 18px; accent-color: #1f5fbf; color-scheme: light; }
 .demo-slider[hidden] { display: none; }
+/* The simulations in sims.js share the ripple tank's frame */
+.tutor-demo.sim { grid-template-rows: auto auto minmax(0, 1fr) auto auto auto; }
+.tutor-demo.sim:not(:has(.ripple-setups)) { grid-template-rows: auto minmax(0, 1fr) auto auto auto; }
+.sim-canvas { display: block; height: 100%; width: auto; max-width: 100%; min-height: 200px; max-height: 52vh; border-radius: 12px; touch-action: none; }
+.sim-legend { font-size: 1rem; font-weight: 400; color: #4a4860; }
+.sim-legend span { margin-right: 10px; font-weight: 700; }
+.sim-val { min-width: 3.6em; font-variant-numeric: tabular-nums; color: #2b2a3a; font-weight: 700; }
 .demo-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-family: var(--font-body, system-ui, sans-serif); }
 .demo-controls[hidden] { display: none; }
 .demo-slider { display: flex; align-items: center; gap: 8px; flex: 1 1 14rem; font-size: 0.9rem; color: #4a4860; }
@@ -4184,6 +4196,8 @@ body.tutor-full { overflow: hidden; }
   .tutor-demo { position: fixed; inset: 0; z-index: 80; border-radius: 0; padding: calc(14px + env(safe-area-inset-top, 0px)) 16px calc(16px + env(safe-area-inset-bottom, 0px)); grid-template-rows: none; grid-auto-rows: auto; align-content: start; gap: 10px; overscroll-behavior: contain; }
   .demo-plot { height: auto; min-height: 0; max-height: none; aspect-ratio: 720 / 300; }
   .tutor-demo.ripple { grid-template-rows: none; }
+  .tutor-demo.sim, .tutor-demo.sim:not(:has(.ripple-setups)) { grid-template-rows: none; }
+  .sim-canvas { height: auto; min-height: 0; max-height: none; width: 100%; }
   .ripple-canvas { height: auto; min-height: 0; max-height: none; aspect-ratio: 198 / 150; width: 100%; }
   .demo-controls .btn { min-height: 44px; }
   .tutor { height: max(620px, calc(100dvh - 170px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
@@ -4224,3 +4238,10 @@ body.tutor-full { overflow: hidden; }
   /* Under the greeting, on the left, clear of the seasonal decoration. */
   #home-head .page-head-action { justify-content: flex-start; grid-column: 1 / -1; }
 }
+
+/* Moving dots on board diagrams: current round a circuit, light along a ray, the direction of a field line */
+.board-flow { stroke: #f2a81d; stroke-width: 5.5; stroke-dasharray: 0.01 26; animation: board-flow 1.6s linear infinite; opacity: 0.95; pointer-events: none; }
+.board-flow.is-back { animation-direction: reverse; }
+@keyframes board-flow { to { stroke-dashoffset: -26.01; } }
+@media (prefers-reduced-motion: reduce) { .board-flow { animation: none; } }
+body.reduce-motion .board-flow { animation: none; }

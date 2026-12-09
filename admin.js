@@ -352,7 +352,7 @@ function delta(now, before, { invert = false } = {}) {
 }
 
 function status(u) {
-  if (!u.last) return ["none", "No activity yet"];
+  if (!u.last) return ["none", "Signed in, nothing saved"];
   const since = daysSince(u.last), age = daysSince(u.first);
   if (age <= 7) return ["new", "New"];
   if (since <= 7) return ["active", "Active"];
@@ -373,7 +373,7 @@ function renderUsers() {
   table($("ad-users"), [
     { key: "email", label: "Student", text: true, cell: (u) => { const w = el("div", "ad-who"); const a = el("a", "", u.email || "(no email)"); if (u.email) a.href = `mailto:${u.email}`; w.append(a, el("span", "", [u.name, PROVIDER[u.provider] || u.provider].filter(Boolean).join(" · "))); return w; } },
     { key: "status", label: "Status", text: true, sortValue: (u) => ({ new: 0, active: 1, quiet: 2, gone: 3, none: 4 })[status(u)[0]], cell: (u) => { const [k, w] = status(u); return el("span", `ad-status is-${k}`, w); } },
-    { key: "last", label: "Last active", text: true, cell: (u) => (u.last ? shortDay(u.last) : "–") },
+    { key: "last", label: "Last active", text: true, cell: (u) => { if (!u.last) return "–"; if (!u.fromSaved) return shortDay(u.last); const w = el("span", "ad-saved", shortDay(u.last)); w.title = "From their saved study data: they haven't been back since per-student tracking began on December 8."; return w; } },
     { key: "first", label: "Joined", text: true, cell: (u) => (u.first ? shortDay(u.first) : "–") },
     num("days", "Days active"),
     { key: "source", label: "Source", text: true, cell: (u) => [u.source, u.campaign].filter(Boolean).join(" · ") || "–" },

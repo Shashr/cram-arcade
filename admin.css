@@ -309,3 +309,5 @@
 .ad-bar b { white-space: nowrap; }
 .ad-insight { grid-template-columns: 6.2em minmax(0, 1fr); }
 @media (max-width: 560px) { .ad-insight { grid-template-columns: minmax(0, 1fr); } }
+
+.ad-saved { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }

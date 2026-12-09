@@ -738,6 +738,8 @@ class Board {
     const D = (pts, close) => `M${pts.map(([x, y]) => `${x.toFixed(1)} ${y.toFixed(1)}`).join("L")}${close ? "Z" : ""}`;
     const head = (x1, y1, x2, y2, size) => { const t = Math.atan2(y2 - y1, x2 - x1), h = size || 13; return `M${(x2 - h * Math.cos(t - 0.42)).toFixed(1)} ${(y2 - h * Math.sin(t - 0.42)).toFixed(1)}L${x2.toFixed(1)} ${y2.toFixed(1)}L${(x2 - h * Math.cos(t + 0.42)).toFixed(1)} ${(y2 - h * Math.sin(t + 0.42)).toFixed(1)}`; };
     const hide = (n) => { n.style.visibility = "hidden"; return n; };
+    // Motion where it is true: dots that travel along a wire (charge flowing), a light ray or a field line.
+    const flow = (dd, dir) => { const n = hide(svgEl("path", { d: dd, fill: "none", class: `board-flow${dir < 0 ? " is-back" : ""}`, "stroke-linecap": "round" }, gg)); return n; };
     const path = (dd, o) => { const n = svgEl("path", { d: dd, fill: "none", stroke: col(o.c), "stroke-width": o.w || 3, "stroke-linecap": "round", "stroke-linejoin": "round" }, gg); if (o.dash) n.setAttribute("stroke-dasharray", o.dash); return hide(n); };
     // 1. Stage: every item becomes its finished nodes, invisible. Items group into steps: a new step at each main arrow or curve.
     const steps = [[]];
@@ -764,6 +766,7 @@ class Board {
       } else if (it.t === "line") {
         if (it.fill) { const f = hide(svgEl("path", { d: D(it.pts, true), fill: col(it.fill) }, gg)); f.style.opacity = it.op ?? 0.2; cur.push({ node: f }); }
         if (w > 0) cur.push({ node: path(D(it.pts, it.close), { c: it.c, w, dash: it.dash }), stroke: !it.dash, main: bold(it) });
+        if (it.flow) cur.push({ node: flow(D(it.pts, it.close), it.flow) });
         if (it.arrowEnd) { const [a1, a2] = it.pts.slice(-2); cur.push({ node: path(head(a1[0], a1[1], a2[0], a2[1], 15), { c: it.c, w }) }); }
       } else if (it.t === "arrow") {
         cur.push({ node: path(D([[it.x1, it.y1], [it.x2, it.y2]]), { c: it.c, w, dash: it.dash }), stroke: !it.dash, main: bold(it) });
@@ -1010,6 +1013,9 @@ const blankLearner = () => ({
   skills: {},          // name -> { level 0..1, evidence, updated }
   observations: [],    // [{ text, date }]
   preferences: { prefers_visuals: null, pace: "normal" },
+  misconceptions: [],  // [{ concept, belief, date }] still to fix
+  mastered: [],        // [{ concept, date }]
+  worked: [],          // [{ text, date }] explanations that clicked
   history: [],         // [{ date, topics, checks: { asked, correct } }]
   stats: { checksAsked: 0, checksCorrect: 0, typed: 0, spoken: 0, interruptions: 0, sessions: 0 },
 });
@@ -1027,6 +1033,24 @@ function applyProfileUpdate(u) {
   learner.observations = learner.observations.slice(-30);
   const names = Object.keys(learner.skills);
   if (names.length > 60) for (const k of names.sort((a, b) => learner.skills[a].updated.localeCompare(learner.skills[b].updated)).slice(0, names.length - 60)) delete learner.skills[k];
+  learner.misconceptions ||= []; learner.mastered ||= []; learner.worked ||= [];
+  const same = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
+  for (const m of (Array.isArray(u.misconceptions) ? u.misconceptions : []).slice(0, 5)) {
+    const concept = String(m?.concept || "").trim().slice(0, 60), belief = String(m?.belief || "").trim().slice(0, 160);
+    if (!concept || !belief) continue;
+    learner.misconceptions = learner.misconceptions.filter((x) => !(same(x.concept, concept) && same(x.belief, belief)));
+    learner.misconceptions.push({ concept, belief, date: today() });
+  }
+  for (const c of [...(Array.isArray(u.resolved) ? u.resolved : []), ...(Array.isArray(u.mastered) ? u.mastered : [])].slice(0, 10)) learner.misconceptions = learner.misconceptions.filter((x) => !same(x.concept, c));
+  for (const c of (Array.isArray(u.mastered) ? u.mastered : []).slice(0, 5)) {
+    const concept = String(c || "").trim().slice(0, 60);
+    if (concept && !learner.mastered.some((x) => same(x.concept, concept))) learner.mastered.push({ concept, date: today() });
+  }
+  for (const w of (Array.isArray(u.worked) ? u.worked : []).slice(0, 5)) {
+    const text = String(w || "").trim().slice(0, 160);
+    if (text && !learner.worked.some((x) => same(x.text, text))) learner.worked.push({ text, date: today() });
+  }
+  learner.misconceptions = learner.misconceptions.slice(-20); learner.mastered = learner.mastered.slice(-40); learner.worked = learner.worked.slice(-20);
   if (typeof u.prefers_visuals === "boolean") learner.preferences.prefers_visuals = u.prefers_visuals;
   if (["slower", "normal", "faster"].includes(u.pace)) learner.preferences.pace = u.pace;
   saveLearner();
@@ -1051,6 +1075,7 @@ function schoolLine() {
   const parts = [];
   const grade = typeof gradeLabel === "function" ? gradeLabel(p.grade) : "";
   if (grade) parts.push(grade);
+  if (p.ossd === true) parts.push("at an Ontario high school (OSSD), so marked on the four KTAC categories");
   if (courses.length) parts.push(`subjects: ${courses.map((c) => c.name).join(", ")}`);
   const hard = (p.hard || []).map((id) => courses.find((c) => c.id === id)?.name).filter(Boolean);
   if (hard.length) parts.push(`finds hardest: ${hard.join(", ")}`);
@@ -1068,6 +1093,9 @@ function learnerSummary() {
   const skills = Object.entries(learner.skills).sort((a, b) => a[1].level - b[1].level).slice(0, 15);
   if (skills.length) lines.push("Skills (weakest first): " + skills.map(([k, v]) => `${k} = ${v.level.toFixed(2)}${v.evidence ? ` (${v.evidence})` : ""}`).join("; "));
   if (learner.observations.length) lines.push("What you have noticed about how they learn: " + learner.observations.slice(-10).map((o) => o.text).join(" | "));
+  if (learner.misconceptions?.length) lines.push("Misconceptions still to fix (check these when the topic comes up): " + learner.misconceptions.slice(-8).map((m) => `${m.concept}: ${m.belief}`).join(" | "));
+  if (learner.worked?.length) lines.push("Explanations that worked for them before: " + learner.worked.slice(-6).map((w) => w.text).join(" | "));
+  if (learner.mastered?.length) lines.push("Already mastered (don't re-teach; build on them): " + learner.mastered.slice(-12).map((m) => m.concept).join(", "));
   const last = learner.history.slice(-3);
   if (last.length) lines.push("Recent sessions: " + last.map((h) => `${h.date}: ${h.topics.join(", ") || "general chat"} (${h.checks.correct}/${h.checks.asked} checks)`).join("; "));
   return lines.join("\n").slice(0, 3000);
@@ -1192,6 +1220,7 @@ function addMsg(role, text = "", via) {
   ui.chat.append(row);
   scrollChat();
   $("tutor-lost").hidden = false;
+  $("tutor-gotit").hidden = !state.connected;
   return { el: row, body: role === "tutor" ? body : body.firstChild };
 }
 function addNote(text, err) {
@@ -1377,6 +1406,19 @@ async function showVideos(args) {
     tellTutor(`[app: No video could be shown (${safe(err.message)}). Don't offer videos again this session; keep explaining.]`);
   }
 }
+// "Got it": the student says they're following. The tutor doesn't just take their word for it: it steps up a
+// little and checks with a question that makes them use the idea.
+$("tutor-gotit").addEventListener("click", () => {
+  if (!state.connected || state.connecting) return;
+  showTab("chat");
+  endTutorMsg();
+  endStudentMsg();
+  addMsg("student", "Got it.", "tapped");
+  voice.stop();
+  live.sendText(`[app: The student pressed "Got it": they feel they're following. Don't re-explain. Confirm it with one question that makes them use the idea (apply it to a new case, or predict and justify), a step harder than before. If they answer well, move on faster.] Got it.`);
+  state.awaiting = true;
+  showThinking();
+});
 $("tutor-lost").addEventListener("click", () => {
   if (state.connecting) return;
   if (!state.connected) {
@@ -1707,7 +1749,8 @@ const DEMOS = {
 function showDemo(args) {
   const key = String(args.demo || ""), D = DEMOS[key];
   if (key === "ripple_tank") return showRipple(args);
-  if (!D) return { ok: false, shown: false, note: 'demo must be "phase_shift", "superposition" or "ripple_tank".' };
+  if (window.SIMS?.[key]) return showSim(key, args);
+  if (!D) return { ok: false, shown: false, note: 'demo must be "phase_shift", "superposition", "ripple_tank", "electric_field", "projectile" or "gas_particles".' };
   const paper = document.querySelector(".tutor-paper");
   let host = $("tutor-demo");
   if (host && host.dataset.demo !== key) { host._stop?.(); host.remove(); host = null; }
@@ -1918,6 +1961,19 @@ function showRipple(args) {
   host._set({});
   addChip("Opened the ripple tank", () => $("tutor-demo")?.scrollIntoView({ block: "nearest" }));
   return rippleResult(cfg, "It is running. Explain what the student is seeing as the waves arrive, then ask them to predict what will change before you (or they) change the gap, the wavelength or the set-up. Call show_demo again with demo ripple_tank to change it while you talk.");
+}
+// The simulations in sims.js: opened once, then changed in place while the tutor talks.
+function showSim(key, args) {
+  const paper = document.querySelector(".tutor-paper");
+  let host = $("tutor-demo");
+  if (host && host.dataset.demo !== key) { host._stop?.(); host.remove(); host = null; }
+  if (host?._sim) return host._sim.set(args);
+  host = make("section", "tutor-demo"); host.id = "tutor-demo"; host.dataset.demo = key; host.setAttribute("aria-label", SIMS[key].title);
+  paper.append(host);
+  const sim = SIMS[key].open(host, args);
+  host._sim = sim; host._stop = () => sim.stop();
+  addChip(`Opened the simulation: ${SIMS[key].title}`, () => $("tutor-demo")?.scrollIntoView({ block: "nearest" }));
+  return sim.set(args);
 }
 function rippleResult(cfg, note) {
   return { ok: true, shown: true, demo: "ripple_tank", setup: cfg.setup, gap_in_wavelengths: cfg.setup === "single_gap" ? Number(cfg.gapWl.toFixed(1)) : undefined, wavelets_shown: cfg.wavelets, on_screen: rippleRead(cfg), controls: "play, pause, start again, the set-up buttons, a gap width slider, a wavelength slider and a wavelets switch the student can use", note };
@@ -2474,6 +2530,7 @@ function render() {
   $("tutor-mic-label").textContent = mic.active ? "Listening" : "Mic off";
   ui.root.classList.toggle("is-live", state.connected);
   $("tutor-lost").hidden = !(state.connected || ui.chat.querySelector(".t-msg"));
+  $("tutor-gotit").hidden = !(state.connected && ui.chat.querySelector(".t-msg.tutor"));
 }
 function statusText() {
   if (state.connecting) return ["Connecting…", "thinking"];
@@ -3171,6 +3228,17 @@ function renderProfile() {
     });
     s2.append(list);
   }
+  const removable = (title, items, text, remove, empty) => {
+    const sec = section(title);
+    if (!items.length) { sec.append(make("p", "muted small", empty)); return; }
+    const list = make("ul", "t-pf-list");
+    items.forEach((it, i) => { const li = make("li"); li.append(make("span", "", text(it)), button("×", "t-pf-x", () => { remove(i); saveLearner(); renderProfile(); })); li.lastChild.setAttribute("aria-label", `Remove: ${text(it)}`); list.append(li); });
+    sec.append(list);
+  };
+  learner.misconceptions ||= []; learner.mastered ||= []; learner.worked ||= [];
+  removable("Mix-ups to fix", learner.misconceptions, (m) => `${m.concept}: ${m.belief}`, (i) => learner.misconceptions.splice(i, 1), `When ${settings.name} spots a mix-up, it's noted here until you've fixed it.`);
+  removable("What clicked", learner.worked, (w) => w.text, (i) => learner.worked.splice(i, 1), "Explanations that worked for you will appear here.");
+  if (learner.mastered.length) removable("Mastered", learner.mastered, (m) => m.concept, (i) => learner.mastered.splice(i, 1), "");
   const p = learner.preferences;
   const s3 = section("What works for you");
   s3.append(make("p", "muted small", `${p.prefers_visuals === true ? "Diagrams help you." : p.prefers_visuals === false ? "You prefer words and equations." : "Not sure yet whether diagrams or words work better for you."} Pace: ${p.pace}.`));

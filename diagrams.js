@@ -613,6 +613,8 @@ function circuit(spec) {
   p.line([[left - 22, by - 14], [left + 22, by - 14]], { w: 3.5 }); p.line([[left - 11, by + 14], [left + 11, by + 14]], { w: 6 }); // long line is +
   p.text(left - 30, by - 8, "+", { anchor: "end", size: 22, bold: true }); p.text(left - 30, by + 22, "−", { anchor: "end", size: 22, bold: true });
   if (V > 0) { p.text(left - 30, by + 52, `${fmt(V)} V`, { anchor: "end", size: 19 }); p.arrow(left + 14, top - 16, left + 58, top - 16, { c: "red", w: 3 }); p.text(left + 12, top - 28, practising() ? "I = ?" : `I = ${fmt(V / Req, 2)} A`, { c: "red", size: 18, given: true }); }
+  // conventional current flowing out of + and round to −, shown as moving dots along the main loop
+  if (V > 0) p.line([[left, by - 14], [left, top], [right, top], [right, bottom], [left, bottom], [left, by + 14]], { w: 0, bg: true, flow: 1 });
   const facts = { total_resistance_ohm: Number(fmt(Req, 3)) };
   if (V > 0) Object.assign(facts, { total_current_A: Number(fmt(V / Req, 4)), components: parts });
   return finish(p, { scale: "schematic", facts, note: V > 0 ? "The red arrow is conventional current (from + round to −). Electrons move the other way." : "" });
@@ -676,6 +678,7 @@ function ray(spec) {
     const L = 230, inc = p.P(0, 0, L, 90 + i);
     p.line([[-270, 0], [270, 0]], { w: 3.5 }); p.line([[0, -250], [0, optic === "refraction" ? 250 : 40]], { dash: "8 7", w: 2, c: "#6b6880" }); p.text(8, -238, "normal", { size: 17, c: "#6b6880" });
     p.arrow(inc[0], inc[1], inc[0] / 2, inc[1] / 2, { c: "red", w: 3.5 }); p.line([[inc[0] / 2, inc[1] / 2], [0, 0]], { c: "red", w: 3.5 });
+    p.line([inc, [0, 0]], { w: 0, bg: true, flow: 1 }); // the light travelling in
     const wedge = (base, sign, ang, s, c) => {
       const half = (s.length * 19 * 0.52) / 2 + 18, r = half / Math.sin(rad(ang / 2));
       const of = p.P(0, 0, 60, base + (sign * ang) / 2); // the middle of this angle's arc
@@ -687,7 +690,7 @@ function ray(spec) {
     const unknown = (from, to, s, col, at) => { p.arc(0, 0, 60, from, to, { c: col, w: 2, dash: "5 6" }); const [x, y] = p.P(0, 0, 118, at); p.text(x, y + 6, s, { anchor: "middle", c: col, size: 21, bold: true, given: true }); };
     const reflect = (col, dash) => {
       if (hidden("angle_of_reflection_deg")) { unknown(0, 90, "r = ?", col, 45); return; }
-      const e = p.P(0, 0, L, 90 - i); p.arrow(0, 0, e[0], e[1], { c: col, w: 3.5, dash }); p.arc(0, 0, 60, 90 - i, 90, { c: col, w: 2 }); wedge(90, -1, i, `r = ${fmt(i, 1)}°`, col);
+      const e = p.P(0, 0, L, 90 - i); p.arrow(0, 0, e[0], e[1], { c: col, w: 3.5, dash }); if (!dash) p.line([[0, 0], e], { w: 0, bg: true, flow: 1 }); p.arc(0, 0, 60, 90 - i, 90, { c: col, w: 2 }); wedge(90, -1, i, `r = ${fmt(i, 1)}°`, col);
     };
     if (optic === "reflection") {
       for (let x = -260; x <= 260; x += 26) p.line([[x, 0], [x - 12, 14]], { w: 1.5, c: "#9a98ab" });
@@ -704,7 +707,7 @@ function ray(spec) {
     else if (sinR > 1) { reflect("blue"); p.text(18, 64, "Total internal reflection", { c: "blue", bold: true }); facts.result = `total internal reflection (the angle is past the critical angle of ${fmt(crit, 1)}°)`; }
     else {
       const r = deg(Math.asin(sinR)), e = p.P(0, 0, L, 270 + r);
-      p.arrow(0, 0, e[0], e[1], { c: "blue", w: 3.5 }); p.arc(0, 0, 60, 270, 270 + r, { c: "blue", w: 2 }); wedge(270, 1, r, `R = ${fmt(r, 1)}°`, "blue");
+      p.arrow(0, 0, e[0], e[1], { c: "blue", w: 3.5 }); p.line([[0, 0], e], { w: 0, bg: true, flow: 1 }); p.arc(0, 0, 60, 270, 270 + r, { c: "blue", w: 2 }); wedge(270, 1, r, `R = ${fmt(r, 1)}°`, "blue");
       Object.assign(facts, { angle_of_refraction_deg: Number(fmt(r, 2)), bends: near(n1, n2, 1e-6) ? "not at all" : n2 > n1 ? "towards the normal (it slows down)" : "away from the normal (it speeds up)" });
     }
     return finish(p, { scale: "angles", facts, note: "Snell's law: n₁ sin i = n₂ sin R." });
@@ -1479,7 +1482,7 @@ function electricField(spec) {
   const kind = word(spec.arrangement), p = pen();
   if (kind === "parallel_plates") {
     p.line([[-200, -120], [200, -120]], { w: 7, c: "red" }); p.line([[-200, 120], [200, 120]], { w: 7, c: "blue" });
-    for (let x = -160; x <= 160; x += 64) { p.arrow(x, -112, x, 0, { c: "#3b62b8", w: 2.2, head: 10 }); p.line([[x, 0], [x, 112]], { c: "#3b62b8", w: 2.2 }); p.text(x - 32, -134, "+", { anchor: "middle", c: "red", bold: true, free: true }); p.text(x - 32, 148, "−", { anchor: "middle", c: "blue", bold: true, free: true }); }
+    for (let x = -160; x <= 160; x += 64) { p.arrow(x, -112, x, 0, { c: "#3b62b8", w: 2.2, head: 10 }); p.line([[x, 0], [x, 112]], { c: "#3b62b8", w: 2.2 }); p.line([[x, -112], [x, 112]], { w: 0, bg: true, flow: 1 }); p.text(x - 32, -134, "+", { anchor: "middle", c: "red", bold: true, free: true }); p.text(x - 32, 148, "−", { anchor: "middle", c: "blue", bold: true, free: true }); }
     return finish(p, { scale: "schematic", note: "Between the plates the field is uniform: evenly spaced, parallel lines from + to −.", facts: { direction: "from the positive plate to the negative plate", field: "uniform between the plates (same strength and direction everywhere)", strength: "E = V/d" } });
   }
   const SETS = { positive: [[0, 0, 1]], negative: [[0, 0, -1]], dipole: [[-95, 0, 1], [95, 0, -1]], two_positive: [[-95, 0, 1], [95, 0, 1]], two_negative: [[-95, 0, -1], [95, 0, -1]] };
@@ -1494,6 +1497,7 @@ function electricField(spec) {
       for (let s = 0; s < 500; s++) { const [ex, ey] = E(x, y); x += dir * ex * 3; y += dir * ey * 3; if (Math.abs(x) > 250 || Math.abs(y) > 180) break; path.push([x, y]); if (qs.some(([ox, oy]) => (ox !== qx || oy !== qy) && Math.hypot(x - ox, y - oy) < 20)) break; }
       if (path.length < 8) continue;
       p.line(path, { c: "#3b62b8", w: 2 });
+      p.line(path, { w: 0, bg: true, flow: dir }); // dots move the way the field points
       const m = Math.min(path.length - 2, Math.max(4, Math.floor(path.length * 0.4))), [a1, a2] = dir > 0 ? [path[m - 3], path[m]] : [path[m], path[m - 3]];
       p.arrow(a1[0], a1[1], a2[0], a2[1], { c: "#3b62b8", w: 2, head: 10 });
     }

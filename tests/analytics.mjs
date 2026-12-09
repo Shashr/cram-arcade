@@ -90,5 +90,13 @@ await setHidden("s1", false);
 check("opting back in puts them back with their streak", (await ranking())[0]?.sub === "s1" && (await ranking())[0]?.streak === 5);
 await forgetStreak("s2");
 check("deleting an account removes its streak and its row", !(await ranking()).some((r) => r.sub === "s2") && (await streakOf("s2")).cur === 0);
+// Accounts from before per-student tracking: the students table falls back on their synced study data.
+const { fromSaved } = await import("../api/admin.js");
+const at = (iso) => new Date(`${iso}T15:00:00Z`).getTime();
+const back = fromSaved(JSON.stringify({ savedAt: at("2026-11-20"), sets: [{ title: "Waves", savedAt: at("2026-10-02") }, { title: "Cells", savedAt: at("2026-11-01") }], player: { profile: { grade: "11", ossd: true } }, study: { results: [{ id: "r1", mode: "practice", when: at("2026-11-03") }, { id: "r2", mode: "exam", when: at("2026-11-19") }], activity: { "2026-11-03": { practice: 1, game: 2 }, "2026-11-19": { exam: 1 } } } }));
+check("old accounts are filled in from their saved data", back.first === "2026-10-02" && back.last === "2026-11-20" && back.days === 2 && back.sets === 2 && back.practice === 1 && back.exams === 1 && back.games === 2 && back.grade === "11" && back.ossd === true, JSON.stringify(back));
+const bare = fromSaved(null, at("2026-09-14"));
+check("an email account with nothing saved still shows when it was made", bare.first === "2026-09-14" && bare.last === "2026-09-14", JSON.stringify(bare));
+check("an account with no saved data stays empty", JSON.stringify(fromSaved(null)) === "{}");
 console.log(`\n${n - failed} of ${n} analytics checks passed.`);
 process.exit(failed ? 1 : 0);

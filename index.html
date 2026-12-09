@@ -700,10 +700,16 @@
               <span>Using your set <strong id="tutor-pending-title"></strong></span>
               <button class="tutor-pending-x" id="tutor-pending-x" type="button" aria-label="Don't use the set">×</button>
             </div>
-            <button class="tutor-lost" id="tutor-lost" type="button" hidden>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>
-              I'm lost
-            </button>
+            <div class="tutor-quick">
+              <button class="tutor-lost tutor-gotit" id="tutor-gotit" type="button" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.2 4.2L19 7"/></svg>
+                Got it
+              </button>
+              <button class="tutor-lost" id="tutor-lost" type="button" hidden>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg>
+                I'm lost
+              </button>
+            </div>
             <form class="tutor-composer" id="tutor-composer">
               <label class="visually-hidden" for="tutor-input">Message your tutor</label>
               <textarea id="tutor-input" rows="1" maxlength="500" placeholder="Ask anything, or just talk…" enterkeyhint="send"></textarea>
@@ -1267,6 +1273,7 @@
   <script src="seasons.js"></script>
   <script src="diagrams.js"></script>
   <script src="tutor-art.js"></script>
+<script src="sims.js"></script>
 <script src="tutor.js"></script>
 <script src="curriculum.js"></script>
 </body>

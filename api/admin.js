@@ -38,6 +38,43 @@ export const mailKey = (email) => `acctmail:${crypto.createHash("sha256").update
 // record (when it joined and was last active, where it came from, how much it used each
 // feature). Never a password (none is stored), picture or study data. Deleted accounts have
 // no profile, so they drop out on their own.
+// What an account's synced study data says about it. Per-account tracking only began on December 8, 2026, so
+// for accounts that haven't been back since, this is the only record: the days it studied (the last 35 days),
+// its saved sets, practice and exam results, its grade, and when it last saved. Totals only, never the content.
+const isoDay = (ms) => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Toronto" }).format(new Date(ms));
+export function fromSaved(raw, madeAt = 0) {
+  let d;
+  try { d = JSON.parse(raw || "null"); } catch { d = null; }
+  if (!d || typeof d !== "object") return madeAt ? { first: isoDay(madeAt), last: isoDay(madeAt) } : {};
+  const study = d.study || {}, results = Array.isArray(study.results) ? study.results : [], sets = Array.isArray(d.sets) ? d.sets : [];
+  const days = new Set(Object.keys(study.activity || {}).filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k)));
+  for (const r of results) if (r?.when) days.add(isoDay(r.when));
+  const dates = [...days];
+  const stamps = [d.savedAt, madeAt, ...sets.map((x) => x?.savedAt), ...results.map((r) => r?.when)].filter((t) => Number.isFinite(t) && t > 0);
+  const all = [...dates, ...stamps.map(isoDay)].sort();
+  const sum = (kind) => Object.values(study.activity || {}).reduce((n, day) => n + (Number(day?.[kind]) || 0), 0);
+  const profile = d.player?.profile || {};
+  return {
+    first: all[0] || "", last: all.at(-1) || "", days: dates.length,
+    sets: sets.length,
+    practice: Math.max(sum("practice"), results.filter((r) => r?.mode === "practice").length),
+    exams: Math.max(sum("exam"), results.filter((r) => r?.mode === "exam").length),
+    games: sum("game"),
+    grade: String(profile.grade || ""), ossd: profile.ossd === true,
+  };
+}
+// Fill what tracking hasn't seen from what the synced data shows; a newer or bigger value always wins.
+function combine(tracked, saved) {
+  const out = { ...tracked };
+  if (saved.first && (!out.first || saved.first < out.first)) out.first = saved.first;
+  if (saved.last && (!out.last || saved.last > out.last)) out.last = saved.last;
+  for (const k of ["days", "sets", "practice", "exams", "games"]) out[k] = Math.max(Number(out[k]) || 0, Number(saved[k]) || 0);
+  if (!out.grade && saved.grade) { out.grade = saved.grade; out.ossd = saved.ossd; }
+  out.fromSaved = !tracked.last && Boolean(saved.last);
+  return out;
+}
+const emailAcctKey = (email) => `emailacct:${crypto.createHash("sha256").update(email).digest("hex")}`;
+
 export async function listAccounts() {
   const keys = await db.keys("user:*:profile");
   const out = [];
@@ -46,12 +83,17 @@ export async function listAccounts() {
     const subs = chunk.map((k) => k.slice(5, -8));
     const [profiles, plans] = await Promise.all([db.mget(...chunk), db.mget(...subs.map((s) => `user:${s}:plan`))]);
     const acts = await Promise.all(subs.map((s) => activity(s).catch(() => ({}))));
-    profiles.forEach((raw, j) => {
-      let p, plan = "free";
-      try { p = JSON.parse(raw || "null"); } catch { p = null; }
+    const datas = await db.mget(...subs.map((s) => `user:${s}:data`));
+    const parsed = profiles.map((raw) => { try { return JSON.parse(raw || "null"); } catch { return null; } });
+    // Email accounts also record when they were made.
+    const emailRaw = await Promise.all(parsed.map((p) => (p?.provider === "email" && p.email ? db.get(emailAcctKey(String(p.email).toLowerCase())).catch(() => null) : null)));
+    parsed.forEach((p, j) => {
+      let plan = "free";
       if (!p) return;
       try { const saved = JSON.parse(plans[j] || "null"); if (saved && PLANS[saved.plan] && (!saved.until || saved.until > Date.now())) plan = saved.plan; } catch { /* free */ }
-      out.push({ name: String(p.name || "").slice(0, 60), email: String(p.email || "").toLowerCase(), provider: p.provider || "google", plan, ...acts[j] });
+      let made = 0;
+      try { made = Number(JSON.parse(emailRaw[j] || "null")?.made) || 0; } catch { /* unknown */ }
+      out.push({ name: String(p.name || "").slice(0, 60), email: String(p.email || "").toLowerCase(), provider: p.provider || "google", plan, ...combine(acts[j] || {}, fromSaved(datas[j], made)) });
     });
   }
   return out.sort((a, b) => a.email.localeCompare(b.email));

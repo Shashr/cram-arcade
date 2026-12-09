@@ -125,6 +125,56 @@ await test("2b. the ripple tank simulates real waves: they spread behind a narro
   ok(await p.evaluate(() => !document.getElementById("tutor-demo")), "Back to the board closes it");
 });
 
+await test("2c. simulations: field lines for charges, a projectile on the real equations, and gas pressure measured from wall hits", async () => {
+  const shot = async (name) => { if (process.env.SHOT) await (await p.$("#tutor-demo")).screenshot({ path: process.env.SHOT.replace(".png", `-${name}.png`) }); };
+  // Electric field: lines are traced, the test charge feels a force, and between plates the field is the same everywhere.
+  const f = await call(p, "show_demo", { demo: "electric_field", setup: "dipole" });
+  ok(f.ok && f.setup === "dipole" && (await p.evaluate(() => Number(document.getElementById("tutor-demo").dataset.lines))) >= 10, `a dipole should have field lines: ${JSON.stringify(f).slice(0, 200)}`);
+  await p.waitForTimeout(600); await shot("field");
+  await call(p, "show_demo", { demo: "electric_field", setup: "plates" });
+  const force = () => p.evaluate(() => Number(document.getElementById("tutor-demo").dataset.force));
+  const f1 = await force();
+  const box = await (await p.$("#tutor-demo .sim-canvas")).boundingBox(), px = (x, y) => [box.x + (x / 720) * box.width, box.y + (y / 440) * box.height];
+  await p.mouse.move(...px(360, 230)); await p.mouse.down(); await p.mouse.move(...px(300, 255), { steps: 5 }); await p.mouse.up();
+  const f2 = await force();
+  ok(f1 > 0 && Math.abs(f2 - f1) / f1 < 0.12 && (await p.evaluate(() => /down/.test(document.querySelector("#tutor-demo .demo-read").textContent))), `between the plates the force should be the same and point from + to −: ${f1} vs ${f2}`);
+  await shot("plates");
+  // Projectile: 20 m/s at 45° on level ground lands v² sin 2θ / g = 40.8 m away.
+  const pr = await call(p, "show_demo", { demo: "projectile", speed_ms: 20, angle_deg: 45, height_m: 0 });
+  ok(pr.ok && Math.abs(pr.computed.range_m - 400 / 9.8) < 0.02 && Math.abs(pr.computed.flight_time_s - (2 * 20 * Math.SQRT1_2) / 9.8) < 0.01 && Math.abs(pr.computed.max_height_m - 200 / (2 * 9.8)) < 0.02, JSON.stringify(pr.computed));
+  await call(p, "show_demo", { demo: "projectile", launch: true });
+  await p.waitForFunction(() => document.getElementById("tutor-demo").dataset.state === "landed", null, { timeout: 10000 });
+  ok(await p.evaluate(() => /range 40\.8 m/.test(document.querySelector("#tutor-demo .demo-read").textContent)), "after landing it should say how far it went");
+  await shot("projectile");
+  const moon = await call(p, "show_demo", { demo: "projectile", planet: "moon" });
+  ok(Math.abs(moon.computed.range_m - 400 / 1.62) < 0.05, "on the Moon the same launch goes 6 times as far");
+  // Gas: the pressure measured from wall hits agrees with the gas law, and halving the volume doubles it.
+  await call(p, "show_demo", { demo: "gas_particles", particles: 100, temperature_k: 300, volume_l: 20 });
+  await p.waitForTimeout(4500);
+  const g1 = await p.evaluate(() => ({ P: Number(document.getElementById("tutor-demo").dataset.pressure), theory: Number(document.getElementById("tutor-demo").dataset.theory) }));
+  ok(g1.theory === 101 && Math.abs(g1.P - 101) / 101 < 0.25, `the measured pressure should be near 101 kPa: ${JSON.stringify(g1)}`);
+  await shot("gas");
+  await call(p, "show_demo", { demo: "gas_particles", volume_l: 10 });
+  await p.waitForTimeout(4500);
+  const g2 = await p.evaluate(() => Number(document.getElementById("tutor-demo").dataset.pressure));
+  ok(Math.abs(g2 - 202) / 202 < 0.25 && g2 > g1.P * 1.5, `halving the volume should about double the pressure: ${g1.P} then ${g2}`);
+  await p.click("#tutor-demo .demo-top button");
+  ok(await p.evaluate(() => !document.getElementById("tutor-demo")), "Back to the board closes it");
+});
+
+await test("2d. board diagrams move where it is true: current round a circuit, light along a ray, along field lines", async () => {
+  await call(p, "new_page", { title: "Moving diagrams" });
+  const c = await call(p, "draw_diagram", { kind: "circuit", voltage: 12, layout: "R1=4 + R2=2" });
+  ok(c.ok, JSON.stringify(c).slice(0, 200));
+  await p.waitForFunction(() => [...document.querySelectorAll('.board-checked[data-kind="circuit"] .board-flow')].some((n) => n.style.visibility !== "hidden"), null, { timeout: 40000 }); // the board reveals it at speaking pace
+  const anim = await p.evaluate(() => getComputedStyle(document.querySelector('.board-checked[data-kind="circuit"] .board-flow')).animationName);
+  ok(anim === "board-flow", `the current should flow: ${anim}`);
+  if (process.env.SHOT) { await p.waitForTimeout(400); await (await p.$('.board-checked[data-kind="circuit"]')).screenshot({ path: process.env.SHOT.replace(".png", "-circuit.png") }); }
+  const r = await call(p, "draw_diagram", { kind: "ray", optic: "refraction", incident_deg: 40, n1: 1, n2: 1.5 });
+  ok(r.ok, JSON.stringify(r).slice(0, 200));
+  await p.waitForFunction(() => document.querySelectorAll('.board-checked[data-kind="ray"] .board-flow').length === 2, null, { timeout: 40000 });
+});
+
 await test("10. drawing instructions read aloud never reach the chat, and the tutor is told to use the tool", async () => {
   await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "Can you draw me a vector diagram?"); T.emit("tutor-text", 'Sure, here is the diagram. x=5. y=15. shape="arrow" color="blue" x2=40 y2=30. '); T.emit("tutor-text", 'draw_sketch(title="Vectors") {"shape": "box", "x": 10, "y": 20} <svg><path d="M0 0"/></svg> It shows the two vectors.'); });
   const shown = await p.evaluate(() => [...document.querySelectorAll(".t-msg.tutor .t-body")].at(-1).textContent);

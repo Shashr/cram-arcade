@@ -1277,7 +1277,9 @@ await step("stage 4: a teacher assigns practice and a mock exam, a student does 
   });
   await student.click("#test-list .plan summary");
   const plan = await student.$$eval("#test-list .plan-pick", (n) => n.map((x) => x.value));
-  check(plan.length === 4 && plan.join() === "learn,quick,exam,review", `a 4-session plan should build from learning to review: ${plan.join()}`);
+  // In the last 15 minutes of the day there is no time left for a session today, so the plan starts tomorrow.
+  const lateNight = await student.evaluate(() => isoOf(new Date(Date.now() + 15 * 60000)) !== isoOf(new Date()));
+  check(lateNight ? plan.join() === "quick,exam,review" : plan.length === 4 && plan.join() === "learn,quick,exam,review", `a 4-session plan should build from learning to review: ${plan.join()}`);
   await student.selectOption("#test-list .plan-row:nth-child(1) .plan-pick", "cards");
   check(await student.evaluate(() => sessionsFor(player.tests.at(-1).id)[0].activity === "cards"), "changing a session's activity wasn't kept");
   await student.click("#test-list .plan-row:nth-child(3) .btn");
