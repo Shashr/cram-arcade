@@ -527,6 +527,7 @@ function renderCourses() {
   const focused = bars.contains(document.activeElement) ? document.activeElement.dataset.course : "";
   const panel = coursePanel();
   panel.hidden = !course;
+  panel.dataset.course = course ? course.id : ""; // the open panel wears its course's colour
   bars.replaceChildren();
   for (const c of COURSES) {
     const b = el("button", "course-bar");

@@ -4033,6 +4033,15 @@ body.tutor-full { overflow: hidden; }
 @media (max-width: 820px) { .courses-bars { grid-template-columns: minmax(0, 1fr); } .course-bar { min-height: 56px; } }
 @media (prefers-reduced-motion: reduce) { .course-bar, .course-bar::after { transition: none; } }
 .courses-note { margin: 0; padding: 0 18px 12px; color: var(--carpet-muted); font-size: 0.86rem; }
+/* Each course has its own colour, worn by its bar and by its open panel (chapter numbers, section numbers, borders). */
+[data-course="mhf4u"] { --learn: #4cc2ff; }
+[data-course="mcv4u"] { --learn: #b594ff; }
+[data-course="sph4u"] { --learn: #ff9a3c; }
+[data-course="sbi4u"] { --learn: #4ade80; }
+[data-course="ibecon"] { --learn: #ffd23f; }
+.course-bar[data-course] { border-color: color-mix(in srgb, var(--learn) 55%, var(--edge)); background: color-mix(in srgb, var(--learn) 7%, var(--panel)); box-shadow: inset 4px 0 0 var(--learn); }
+.course-bar[data-course] strong { color: color-mix(in srgb, var(--learn) 55%, var(--text)); }
+.course-bar[data-course]::after { border-color: var(--learn); }
 /* A course that follows a named book says which one, under its code. */
 .course-bar-t .course-bar-book { font-size: 0.74rem; opacity: 0.85; }
 /* Courses shown by unit (Biology 12): a row per unit; the open one shows its chapters underneath. */
