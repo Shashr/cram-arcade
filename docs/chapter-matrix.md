@@ -49,7 +49,9 @@ A visual being listed means the app draws it from numbers and refuses values tha
 
 ## Biology 12 (SBI4U) — McGraw-Hill Ryerson Biology 12 (2011) order
 
-Added December 2026. Units, chapters, sections and the printed page each section starts on come from the book's table of contents. **No text, figure or question from the book is stored or sent to the tutor**: the tutor teaches each section from its own knowledge, inside the scope of the section's title and our own outline, and may only point to a section's starting page. The page numbers were supplied by the project owner and have not been checked against a copy of the book in this repository.
+Added December 2026. Units, chapters, sections and the printed page each section starts on come from the book's table of contents. **No text, figure or question from the book is stored or sent to the tutor**: the tutor teaches each section from its own knowledge, inside the scope of the section's title and our own outline, and may only point to a section's starting page. The 34 section titles and starting pages were checked in December 2026 against a copy of the book the project owner supplied: all match its table of contents, and each section's heading sits at the top of the page listed. The outline was also checked against the topics each section covers (two corrections: 6.1 does not introduce tRNA and rRNA, and 12.1 does not use the demographic transition), and the action potential drawing uses the book's threshold of about −50 mV for this course. That copy is not in the repository and nothing was copied from it.
+
+In that PDF, printed page p is PDF page p + 14 up to page 95 and p + 54 from page 96 on, because printed pages 56 to 95 appear twice (PDF pages 70 to 109 and again 110 to 149). Needed only if an authorised page viewer is ever built.
 
 | Ch. | Title | What the app can draw exactly | Checked by hand in tests/chapters.mjs | Not built |
 |---|---|---|---|---|
