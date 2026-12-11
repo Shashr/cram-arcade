@@ -162,6 +162,53 @@ await test("2c. simulations: field lines for charges, a projectile on the real e
   ok(await p.evaluate(() => !document.getElementById("tutor-demo")), "Back to the board closes it");
 });
 
+await test("2d. light through slits: one engine, driven by settings, gives the fringe spacing, dark bands and grating orders the equations give", async () => {
+  const shot = async (name) => { if (process.env.SHOT) await (await p.$("#tutor-demo")).screenshot({ path: process.env.SHOT.replace(".png", `-${name}.png`) }); };
+  const near = (a, b, tol) => Math.abs(a - b) <= tol, data = () => p.evaluate(() => ({ ...document.getElementById("tutor-demo").dataset }));
+  // Young's double slit: 650 nm, slits 0.25 mm apart, screen 2 m away: Δy = λL/d = 5.2 mm
+  const d1 = await call(p, "show_demo", { demo: "light_interference", setup: "double_slit", wavelength_nm: 650, slit_spacing_mm: 0.25, slit_width_um: 40, screen_distance_m: 2 });
+  ok(d1.ok && d1.demo === "light_interference" && near(d1.computed.fringe_spacing_mm, (650e-9 * 2) / 0.25e-3 * 1000, 0.01) && near(d1.computed.first_dark_fringe_mm, 2.6, 0.01), JSON.stringify(d1.computed));
+  ok(/5\.2 mm apart/.test(d1.on_screen) && /Δy = λL\/d/.test(d1.on_screen), d1.on_screen);
+  // the drawing itself: bright at the centre, dark half a fringe out, bright again one fringe out
+  const bright = (mm) => p.evaluate((mm) => { const c = document.querySelector("#tutor-demo .sim-canvas"), k = c.width / 720, x = Math.round((56 + ((mm / 1000 + 0.04) / 0.08) * 644) * k), px = c.getContext("2d").getImageData(x, Math.round(296 * k), 1, 1).data; return px[0] + px[1] + px[2]; }, mm);
+  const [b0, bHalf, b1] = [await bright(0), await bright(2.6), await bright(5.2)];
+  ok(b0 > 200 && bHalf < 40 && b1 > 150, `centre ${b0}, first dark ${bHalf}, first bright ${b1}`);
+  ok((await data()).colour === "rgb(255, 0, 0)", "650 nm light should be drawn red");
+  await shot("double");
+  // it changes in place: halving the spacing doubles the fringe spacing; shorter wavelength shrinks it and changes the colour
+  const d2 = await call(p, "show_demo", { demo: "light_interference", slit_spacing_mm: 0.5 });
+  ok(near(d2.computed.fringe_spacing_mm, 2.6, 0.01) && d2.computed.slit_spacing_mm === 0.5 && (await p.$$("#tutor-demo")).length === 1, JSON.stringify(d2.computed));
+  const d3 = await call(p, "show_demo", { demo: "light_interference", wavelength_nm: 450 });
+  ok(near(d3.computed.fringe_spacing_mm, 1.8, 0.01) && /blue/.test(d3.on_screen), d3.on_screen);
+  // a fringe that lands on a dark band of one slit's own pattern is reported missing: d = 4a loses order 4
+  const miss = await call(p, "show_demo", { demo: "light_interference", slit_spacing_mm: 0.2, slit_width_um: 50 });
+  ok(miss.computed.missing_orders[0] === 4 && miss.computed.bright_fringes_inside_central_envelope === 7, JSON.stringify(miss.computed));
+  // Single slit: a = 100 µm, 600 nm, 1.5 m: first dark band at λL/a = 9 mm
+  const s1 = await call(p, "show_demo", { demo: "light_interference", setup: "single_slit", wavelength_nm: 600, slit_width_um: 100, screen_distance_m: 1.5 });
+  ok(near(s1.computed.first_minimum_mm, 9, 0.01) && near(s1.computed.central_maximum_width_mm, 18, 0.02) && /a sin θ = λ/.test(s1.on_screen), JSON.stringify(s1.computed));
+  ok((await bright(9)) < 25 && (await bright(0)) > 200, "the first dark band should be dark and the centre bright");
+  const vis = await p.evaluate(() => Object.fromEntries([...document.querySelectorAll("#tutor-demo .demo-slider")].map((l) => [l.querySelector("input").getAttribute("aria-label"), !l.hidden])));
+  ok(vis["Slit width"] && !vis["Slit spacing"] && !vis["Lines per mm"] && vis.Wavelength && vis["Screen distance"], JSON.stringify(vis));
+  await shot("single");
+  // the student's own slider drives the same engine: a narrower slit spreads the pattern
+  await p.evaluate(() => { const i = document.querySelector('#tutor-demo input[aria-label="Slit width"]'); i.value = "50"; i.dispatchEvent(new Event("input", { bubbles: true })); });
+  ok(near(Number((await data()).firstMin), 18, 0.02), `halving the slit width should double the spread: ${(await data()).firstMin}`);
+  // pointing at the screen reads that spot
+  const box = await (await p.$("#tutor-demo .sim-canvas")).boundingBox();
+  await p.mouse.move(box.x + ((56 + 644 * 0.75) / 720) * box.width, box.y + box.height * 0.5);
+  ok(await p.evaluate(() => /At 20 mm .*brightness \d+% of the centre.*path differs by 1\.11 λ/.test(document.querySelector("#tutor-demo .demo-read").textContent)), await p.evaluate(() => document.querySelector("#tutor-demo .demo-read").textContent));
+  await p.mouse.move(5, 5);
+  // Grating: 600 lines/mm and 500 nm: sin θ = mλ/d = 0.3m, so 17.46° and 36.87°, and no fourth order
+  const g = await call(p, "show_demo", { demo: "light_interference", setup: "grating", wavelength_nm: 500, lines_per_mm: 600, slits: 12, screen_distance_m: 1 });
+  ok(g.computed.highest_order === 3 && near(g.computed.orders[0].angle_deg, 17.46, 0.01) && near(g.computed.orders[1].angle_deg, 36.87, 0.01) && near(g.computed.orders[0].position_m, Math.tan(Math.asin(0.3)), 0.002) && g.computed.orders.length === 3, JSON.stringify(g.computed));
+  ok(/d sin θ = mλ/.test(g.on_screen), g.on_screen);
+  await shot("grating");
+  // settings outside the engine's range are clamped and the true values reported, never drawn wrong
+  const odd = await call(p, "show_demo", { demo: "light_interference", setup: "double_slit", wavelength_nm: 5000, slit_spacing_mm: 0, screen_distance_m: 99 });
+  ok(odd.computed.wavelength_nm === 700 && odd.computed.slit_spacing_mm === 0.05 && odd.computed.screen_distance_m === 3 && /use the numbers in computed/.test(odd.note), JSON.stringify(odd.computed));
+  ok(!errors.length, `errors in the page: ${errors.join(" | ")}`);
+});
+
 await test("2d. board diagrams move where it is true: current round a circuit, light along a ray, along field lines", async () => {
   await call(p, "new_page", { title: "Moving diagrams" });
   const c = await call(p, "draw_diagram", { kind: "circuit", voltage: 12, layout: "R1=4 + R2=2" });

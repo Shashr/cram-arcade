@@ -2,7 +2,8 @@
 /* ---------- Live simulations the tutor opens on the board ----------
    Each one computes its picture from the physics on every frame, so what the student sees is what the
    equations say: field lines are traced through the real field, the projectile follows the real
-   equations of motion, and the gas pressure is measured from particles really hitting the walls.
+   equations of motion, the gas pressure is measured from particles really hitting the walls, and the
+   light pattern behind one slit, two slits or a grating is worked out from the diffraction equations.
    The tutor opens one with show_demo and can change it while it talks; the student can drag, slide
    and replay everything. tutor.js calls SIMS[key].open(host, args) and keeps the returned handle.  */
 (() => {
@@ -357,7 +358,168 @@ function gas(host, args) {
   return { set, stop: () => anim.pause(), result };
 }
 
+/* ===== Light through slits: one engine for single-slit diffraction, Young's double slit and a grating =====
+   The brightness at every point on the screen comes from the Fraunhofer equations, with the exact angle
+   to that point (no small-angle shortcut):
+     single slit   I = (sin β / β)²                      β = π a sin θ / λ
+     double slit   I = cos²(δ/2) · (sin β / β)²          δ = 2π d sin θ / λ
+     N slits       I = (sin(Nδ/2) / (N sin(δ/2)))² · (sin β / β)²
+   The tutor sends settings (which set-up, the wavelength, the slit width and spacing, the distance to
+   the screen); it never draws anything itself. */
+const LIGHT_SETUPS = { single_slit: "Single slit", double_slit: "Double slit", grating: "Grating" };
+// Roughly the colour the eye sees for a wavelength in nanometres.
+function lightColour(nm) {
+  let r = 0, g = 0, b = 0;
+  if (nm < 440) { r = (440 - nm) / 60; b = 1; } else if (nm < 490) { g = (nm - 440) / 50; b = 1; } else if (nm < 510) { g = 1; b = (510 - nm) / 20; }
+  else if (nm < 580) { r = (nm - 510) / 70; g = 1; } else if (nm < 645) { r = 1; g = (645 - nm) / 65; } else r = 1;
+  const edge = nm < 420 ? 0.45 + (0.55 * (nm - 380)) / 40 : nm > 680 ? 0.45 + (0.55 * (750 - nm)) / 70 : 1;
+  return [r, g, b].map((v) => Math.round(255 * Math.pow(clamp(v * edge, 0, 1), 0.8)));
+}
+const colourName = (nm) => (nm < 450 ? "violet" : nm < 495 ? "blue" : nm < 570 ? "green" : nm < 590 ? "yellow" : nm < 620 ? "orange" : "red");
+function lightSlits(host, args) {
+  const W = 720, H = 420, L0 = 56, R0 = 20, PW = W - L0 - R0, GT = 34, GB = 236, ST = 262, SB = 330;
+  const cfg = { setup: "double_slit", nm: 650, a: 40, d: 0.25, lines: 300, N: 8, L: 2, envelope: true };
+  const ui = shell(host, { title: "Light through slits", W, H, chips: Object.entries(LIGHT_SETUPS), onChip: (k) => set({ setup: k }), label: "What the light passes through" });
+  let probe = null; // where the student is pointing, as a position on the screen in metres
+  // everything in metres from here on
+  const lam = () => cfg.nm * 1e-9;
+  const spacing = () => (cfg.setup === "grating" ? 1e-3 / cfg.lines : cfg.d * 1e-3);
+  const width = () => (cfg.setup === "grating" ? spacing() * 0.3 : cfg.setup === "double_slit" ? Math.min(cfg.a * 1e-6, spacing() * 0.9) : cfg.a * 1e-6);
+  const half = () => (cfg.setup === "grating" ? 2 : 0.04); // half the width of screen shown: 2 m for a grating, 40 mm otherwise
+  const sinc2 = (b) => (Math.abs(b) < 1e-9 ? 1 : (Math.sin(b) / b) ** 2);
+  const envelopeAt = (s) => sinc2((Math.PI * width() * s) / lam());
+  function intensity(y) {
+    const s = y / Math.hypot(y, cfg.L), env = envelopeAt(s);
+    if (cfg.setup === "single_slit") return env;
+    const hd = (Math.PI * spacing() * s) / lam(); // δ/2
+    if (cfg.setup === "double_slit") return Math.cos(hd) ** 2 * env;
+    const den = Math.sin(hd);
+    return (Math.abs(den) < 1e-9 ? 1 : (Math.sin(cfg.N * hd) / (cfg.N * den)) ** 2) * env;
+  }
+  const X = (y) => L0 + ((y + half()) / (2 * half())) * PW, Yof = (px) => ((px - L0) / PW) * 2 * half() - half();
+  const yAt = (sinT) => (Math.abs(sinT) >= 1 ? null : (cfg.L * sinT) / Math.sqrt(1 - sinT * sinT)); // where the ray at that angle lands
+  const mm = (y, dp = 1) => `${fmt(y * 1000, dp)} mm`, len = (y) => (cfg.setup === "grating" ? `${fmt(y, 2)} m` : mm(y, Math.abs(y) < 0.01 ? 2 : 1));
+  // the numbers a student would calculate, from the exact angles
+  function numbers() {
+    const a = width(), d = spacing(), l = lam(), out = { setup: cfg.setup, wavelength_nm: cfg.nm, screen_distance_m: cfg.L };
+    if (cfg.setup === "single_slit") {
+      const y1 = yAt(l / a);
+      return { ...out, slit_width_um: Number((a * 1e6).toFixed(1)), first_minimum_mm: y1 == null ? null : Number((y1 * 1000).toFixed(2)), central_maximum_width_mm: y1 == null ? null : Number((2 * y1 * 1000).toFixed(2)), first_minimum_angle_deg: Number(((Math.asin(Math.min(1, l / a)) * 180) / Math.PI).toFixed(3)) };
+    }
+    const maxOrder = Math.floor(d / l - 1e-9), ratio = d / a, missing = [];
+    for (let m = 1; m <= maxOrder; m++) if (Math.abs((m * a) / d - Math.round((m * a) / d)) < 1e-6 && Math.round((m * a) / d) >= 1) missing.push(m);
+    if (cfg.setup === "double_slit") {
+      const y1 = yAt(l / d), dark1 = yAt(l / (2 * d));
+      return { ...out, slit_spacing_mm: Number((d * 1e3).toFixed(3)), slit_width_um: Number((a * 1e6).toFixed(1)), fringe_spacing_mm: Number((y1 * 1000).toFixed(3)), first_bright_fringe_mm: Number((y1 * 1000).toFixed(3)), first_dark_fringe_mm: Number((dark1 * 1000).toFixed(3)), bright_fringes_inside_central_envelope: 2 * Math.ceil(ratio - 1e-9) - 1, missing_orders: missing.slice(0, 4) };
+    }
+    const orders = [];
+    for (let m = 1; m <= Math.min(maxOrder, 4); m++) orders.push({ order: m, angle_deg: Number(((Math.asin((m * l) / d) * 180) / Math.PI).toFixed(2)), position_m: Number(yAt((m * l) / d).toFixed(3)) });
+    return { ...out, lines_per_mm: cfg.lines, slit_spacing_um: Number((d * 1e6).toFixed(3)), slits_lit: cfg.N, highest_order: maxOrder, orders, missing_orders: missing.slice(0, 4) };
+  }
+  function readText() {
+    const n = numbers(), who = `${cfg.nm} nm (${colourName(cfg.nm)}) light, screen ${fmt(cfg.L, 1)} m away.`;
+    if (cfg.setup === "single_slit") return `${who} Slit ${fmt(n.slit_width_um, 0)} µm wide: the first dark band is ${n.first_minimum_mm == null ? "off the screen" : `${fmt(n.first_minimum_mm, 1)} mm`} from the centre (a sin θ = λ), so the central bright band is ${n.central_maximum_width_mm == null ? "wider than the screen" : `${fmt(n.central_maximum_width_mm, 1)} mm wide`}.`;
+    if (cfg.setup === "double_slit") return `${who} Slits ${fmt(n.slit_spacing_mm, 2)} mm apart: bright fringes are ${fmt(n.fringe_spacing_mm, 2)} mm apart (Δy = λL/d).${n.missing_orders.length && n.missing_orders[0] * n.fringe_spacing_mm < 39 ? ` Fringe ${n.missing_orders[0]} is missing: it falls on a dark band of each slit's own pattern.` : ""}`;
+    return `${who} ${cfg.lines} lines per mm, so d = ${fmt(n.slit_spacing_um, 2)} µm; ${cfg.N} slits lit. ${n.orders.length ? `First order at ${fmt(n.orders[0].angle_deg, 1)}° (d sin θ = mλ); highest order ${n.highest_order}.` : "No orders besides the centre: d is smaller than λ."}`;
+  }
+  function probeText() {
+    if (probe == null) return "";
+    const s = probe / Math.hypot(probe, cfg.L), I = intensity(probe), ang = (Math.asin(s) * 180) / Math.PI;
+    const where = `At ${len(probe)} (${fmt(ang, cfg.setup === "grating" ? 1 : 3)}°): brightness ${Math.round(I * 100)}% of the centre.`;
+    if (cfg.setup === "single_slit") return `${where} From edge to edge of the slit, the path differs by ${fmt(Math.abs((width() * s) / lam()), 2)} λ.`;
+    const pd = Math.abs((spacing() * s) / lam()), frac = pd - Math.floor(pd);
+    return `${where} Neighbouring slits differ in path by ${fmt(pd, 2)} λ: ${frac < 0.08 || frac > 0.92 ? "a whole number of wavelengths, so the waves arrive in step (bright)" : Math.abs(frac - 0.5) < 0.08 && cfg.setup === "double_slit" ? "half a wavelength out, so they cancel (dark)" : "partly out of step"}.`;
+  }
+  function draw() {
+    const ctx = ui.ctx, [cr, cg, cb] = lightColour(cfg.nm), Yh = half(), col = `rgb(${cr}, ${cg}, ${cb})`;
+    ctx.fillStyle = "#0f1729"; ctx.fillRect(0, 0, W, H);
+    // axes: brightness up, position on the screen across
+    ctx.strokeStyle = "rgba(255,255,255,0.12)"; ctx.lineWidth = 1; ctx.font = "12px system-ui, sans-serif"; ctx.fillStyle = "#aab3c7"; ctx.textBaseline = "middle";
+    for (const f of [0, 0.5, 1]) { const y = GB - f * (GB - GT); ctx.beginPath(); ctx.moveTo(L0, y); ctx.lineTo(L0 + PW, y); ctx.stroke(); ctx.textAlign = "right"; ctx.fillText(`${f * 100}%`, L0 - 8, y); }
+    ctx.save(); ctx.translate(14, (GT + GB) / 2); ctx.rotate(-Math.PI / 2); ctx.textAlign = "center"; ctx.fillText("Brightness", 0, 0); ctx.restore();
+    const ticks = cfg.setup === "grating" ? [-2, -1, 0, 1, 2] : [-0.04, -0.02, 0, 0.02, 0.04];
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (const t of ticks) { ctx.beginPath(); ctx.moveTo(X(t), SB + 2); ctx.lineTo(X(t), SB + 8); ctx.strokeStyle = "#aab3c7"; ctx.stroke(); ctx.fillText(cfg.setup === "grating" ? `${t} m` : `${t * 1000} mm`, clamp(X(t), L0 + 16, L0 + PW - 18), SB + 11); }
+    ctx.fillText("Position on the screen, measured from the centre", L0 + PW / 2, SB + 30);
+    // brightness at each pixel across the screen, averaged over the pixel so fine fringes don't shimmer
+    const SUB = 6, vals = new Float32Array(PW + 1);
+    for (let i = 0; i <= PW; i++) { let sum = 0; for (let k = 0; k < SUB; k++) sum += intensity(Yof(L0 + i + (k + 0.5) / SUB - 0.5)); vals[i] = sum / SUB; }
+    // the screen as the eye sees it (the eye responds to dim light more than a straight scale would show)
+    ctx.fillStyle = "#000"; ctx.fillRect(L0, ST, PW, SB - ST);
+    for (let i = 0; i <= PW; i++) { const v = Math.pow(vals[i], 0.6); ctx.fillStyle = `rgb(${Math.round(cr * v)}, ${Math.round(cg * v)}, ${Math.round(cb * v)})`; ctx.fillRect(L0 + i, ST, 1, SB - ST); }
+    ctx.strokeStyle = "rgba(255,255,255,0.25)"; ctx.strokeRect(L0 + 0.5, ST + 0.5, PW - 1, SB - ST - 1);
+    ctx.fillStyle = "#aab3c7"; ctx.textAlign = "left"; ctx.textBaseline = "bottom"; ctx.fillText("What you see on the screen", L0, ST - 4);
+    // each slit's own diffraction pattern, which sets how bright the fringes can be
+    if (cfg.setup !== "single_slit" && cfg.envelope) {
+      ctx.strokeStyle = "rgba(255,255,255,0.55)"; ctx.setLineDash([5, 5]); ctx.lineWidth = 1.5; ctx.beginPath();
+      for (let i = 0; i <= PW; i++) { const y = Yof(L0 + i), e = envelopeAt(y / Math.hypot(y, cfg.L)), py = GB - e * (GB - GT); i ? ctx.lineTo(L0 + i, py) : ctx.moveTo(L0 + i, py); }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
+    for (let i = 0; i <= PW; i++) { const py = GB - vals[i] * (GB - GT); i ? ctx.lineTo(L0 + i, py) : ctx.moveTo(L0 + i, py); }
+    ctx.stroke();
+    // labels on the features the equations predict
+    ctx.font = "bold 12px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "bottom"; ctx.fillStyle = "#fff";
+    const tag = (y, text, top = GT - 4) => { if (y == null || Math.abs(y) > Yh * 0.985) return false; ctx.fillText(text, X(y), top); return true; };
+    const marks = [];
+    if (cfg.setup === "single_slit") {
+      for (let m = 1; m <= 3; m++) for (const sg of [-1, 1]) { const y = yAt((sg * m * lam()) / width()); if (y != null && Math.abs(y) < Yh * 0.985) { marks.push({ m: sg * m, y, kind: "dark" }); ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.setLineDash([2, 4]); ctx.beginPath(); ctx.moveTo(X(y), GT); ctx.lineTo(X(y), SB); ctx.stroke(); ctx.setLineDash([]); tag(y, `dark ${m}`); } }
+    } else {
+      const d = spacing(), top = Math.min(Math.floor(d / lam() - 1e-9), cfg.setup === "grating" ? 6 : 40), gapPx = X(yAt(lam() / d) ?? Yh) - X(0), every = gapPx >= 26 ? 1 : gapPx >= 13 ? 2 : gapPx >= 6 ? 5 : 10;
+      for (let m = -top; m <= top; m++) { const y = yAt((m * lam()) / d); if (y == null || Math.abs(y) > Yh * 0.985) continue; marks.push({ m, y, kind: "bright" }); if (m % every === 0) tag(y, cfg.setup === "grating" ? (m === 0 ? "centre" : `order ${Math.abs(m)}`) : `m = ${Math.abs(m)}`); }
+    }
+    host._marks = marks;
+    // where the student is pointing
+    if (probe != null) { ctx.strokeStyle = "#ffd866"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(X(probe), GT); ctx.lineTo(X(probe), SB); ctx.stroke(); ctx.fillStyle = "#ffd866"; ctx.beginPath(); ctx.arc(X(probe), GB - intensity(probe) * (GB - GT), 4.5, 0, 2 * Math.PI); ctx.fill(); }
+    const text = readText(), pt = probeText();
+    ui.read.textContent = pt ? `${text} ${pt}` : text;
+    ui.canvas.setAttribute("aria-label", `${LIGHT_SETUPS[cfg.setup]} pattern. ${ui.read.textContent}`);
+    const n = numbers();
+    Object.assign(host.dataset, { setup: cfg.setup, wavelength: String(cfg.nm), colour: col, centre: vals[Math.round(PW / 2)].toFixed(3), fringe: n.fringe_spacing_mm != null ? String(n.fringe_spacing_mm) : "", firstMin: n.first_minimum_mm != null ? String(n.first_minimum_mm) : "", firstOrder: n.orders?.[0] ? String(n.orders[0].angle_deg) : "" });
+  }
+  const sl = {
+    nm: slider("Wavelength", 400, 700, 10, cfg.nm, " nm", (v) => { cfg.nm = v; draw(); }),
+    a: slider("Slit width", 10, 200, 5, cfg.a, " µm", (v) => { cfg.a = v; draw(); }),
+    d: slider("Slit spacing", 0.05, 1, 0.05, cfg.d, " mm", (v) => { cfg.d = v; draw(); }),
+    lines: slider("Lines per mm", 200, 1000, 50, cfg.lines, "", (v) => { cfg.lines = v; draw(); }),
+    N: slider("Slits lit", 2, 30, 1, cfg.N, "", (v) => { cfg.N = v; draw(); }),
+    L: slider("Screen distance", 0.5, 3, 0.1, cfg.L, " m", (v) => { cfg.L = v; draw(); }),
+  };
+  const env = check("Show one slit's pattern", (v) => { cfg.envelope = v; draw(); }, true);
+  ui.controls.append(sl.nm.label, sl.a.label, sl.d.label, sl.lines.label, sl.N.label, sl.L.label, env.label);
+  const point = (e) => { const r = ui.canvas.getBoundingClientRect(), px = ((e.clientX - r.left) / r.width) * W; probe = clamp(Yof(clamp(px, L0, L0 + PW)), -half(), half()); draw(); };
+  ui.canvas.addEventListener("pointerdown", (e) => { ui.canvas.setPointerCapture?.(e.pointerId); point(e); });
+  ui.canvas.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse" || e.buttons) point(e); });
+  ui.canvas.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") { probe = null; draw(); } });
+  function layout() {
+    sl.a.label.hidden = cfg.setup === "grating"; sl.d.label.hidden = cfg.setup !== "double_slit"; sl.lines.label.hidden = sl.N.label.hidden = cfg.setup !== "grating"; env.label.hidden = cfg.setup === "single_slit";
+    ui.mark(cfg.setup);
+    ui.legend.textContent = cfg.setup === "single_slit" ? "The curve is the brightness across the screen; the strip below is what you would see. Point at the screen to read any spot."
+      : cfg.setup === "double_slit" ? "Solid curve: the fringes. Dashed curve: the pattern one slit makes alone, which limits how bright each fringe can be. Point at the screen to read any spot."
+      : "More slits make each order sharper without moving it. The dashed curve is one slit's own pattern. Point at the screen to read any spot.";
+  }
+  function set(a) {
+    const key = { single: "single_slit", double: "double_slit", single_gap: "single_slit", double_gap: "double_slit", diffraction_grating: "grating" }[a.setup] || a.setup;
+    if (LIGHT_SETUPS[key] && key !== cfg.setup) { cfg.setup = key; probe = null; }
+    const num = (v, lo, hi, was, step) => { const n = Number(v); return v == null || !Number.isFinite(n) ? was : clamp(step ? Math.round(n / step) * step : n, lo, hi); };
+    cfg.nm = num(a.wavelength_nm, 400, 700, cfg.nm, 10); cfg.a = num(a.slit_width_um, 10, 200, cfg.a, 5); cfg.d = Number(num(a.slit_spacing_mm, 0.05, 1, cfg.d, 0.05).toFixed(2));
+    cfg.lines = num(a.lines_per_mm, 200, 1000, cfg.lines, 50); cfg.N = num(a.slits, 2, 30, cfg.N, 1); cfg.L = Number(num(a.screen_distance_m, 0.5, 3, cfg.L, 0.1).toFixed(1));
+    if (typeof a.envelope === "boolean") { cfg.envelope = a.envelope; env.input.checked = a.envelope; }
+    sl.nm.set(cfg.nm); sl.a.set(cfg.a); sl.d.set(cfg.d); sl.lines.set(cfg.lines); sl.N.set(cfg.N); sl.L.set(cfg.L);
+    layout(); draw();
+    return result();
+  }
+  const result = () => ({ ok: true, shown: true, demo: "light_interference", on_screen: readText(), computed: numbers(),
+    facts: cfg.setup === "single_slit" ? { dark_bands: "where a sin θ = mλ (m = 1, 2, 3…)", narrower_slit: "spreads the pattern wider", longer_wavelength: "spreads the pattern wider" }
+      : cfg.setup === "double_slit" ? { bright_fringes: "where d sin θ = mλ, so on a distant screen they are Δy = λL/d apart", dark_fringes: "where d sin θ = (m + ½)λ", slits_closer_together: "fringes further apart", longer_wavelength: "fringes further apart", dashed_curve: "one slit's own diffraction pattern; a fringe that lands on its dark band is missing" }
+      : { orders: "where d sin θ = mλ", more_slits: "sharper, brighter orders in the same places", more_lines_per_mm: "smaller d, so orders at larger angles", longer_wavelength: "larger angle, which is how a grating separates colours" },
+    controls: "set-up buttons; sliders for wavelength, slit width, slit spacing (or lines per mm and slits lit) and screen distance; pointing at the screen reads the position, brightness and path difference there",
+    note: "The settings may have been rounded to the nearest slider step: use the numbers in computed, not the ones you sent. Ask the student to predict what a change will do before you make it, then call show_demo again with demo light_interference and only the setting that changes." });
+  return { set, stop() {}, result };
+}
+
 window.SIMS = {
+  light_interference: { title: "Light through slits", open: lightSlits },
   electric_field: { title: "Electric field", open: electricField },
   projectile: { title: "Projectile motion", open: projectile },
   gas_particles: { title: "Gas particles", open: gas },
