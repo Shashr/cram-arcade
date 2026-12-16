@@ -76,22 +76,35 @@ await step("first visit: a welcome card, then the tour walks through every featu
   return `${steps} steps`;
 });
 
-await step("screens: Home leads to Learn, Practice and Assess; the nav has six places", async () => {
+await step("screens: Home leads to Learn, Practice, Games and Assess; the nav has seven places", async () => {
   // The first thing on Home is creating a study set, and it's above the fold.
   const hero = await p.evaluate(() => { const r = document.getElementById("home-create").getBoundingClientRect(); return { bottom: r.bottom, first: [...document.querySelectorAll(".home section")].filter((x) => x.offsetParent).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top)[0].id }; });
   check(hero.first === "create-hero" && hero.bottom < 700, `Create should lead the home page (first: ${hero.first}, button at ${Math.round(hero.bottom)})`);
   check(!(await p.isVisible("#continue")), "a new student shouldn't see an empty Continue studying section");
-  for (const [card, page] of [["#mode-learn", "learn"], ["#mode-practice", "practice"], ["#mode-assess", "assess"], ["#nav-create", "create"], ["#home-create", "create"], ["#mode-own", "create"]]) {
+  for (const [card, page] of [["#mode-learn", "learn"], ["#mode-practice", "practice"], ["#mode-play", "games"], ["#mode-assess", "assess"], ["#nav-create", "create"], ["#home-create", "create"], ["#mode-own", "create"]]) {
     await p.evaluate(() => goPage("home"));
     await p.click(card);
     check(await p.isVisible(`#page-${page}`), `${card} didn't open ${page}`);
   }
   const tabs = await p.$$eval(".tabbar .tab-btn span", (n) => n.map((x) => x.textContent));
-  check(tabs.join(",") === "Home,Learn,Practice,Assess,Progress,Library", `nav is ${tabs.join(",")}`);
+  check(tabs.join(",") === "Home,Learn,Practice,Games,Assess,Progress,Library", `nav is ${tabs.join(",")}`);
+  // The four experiences are on Home for everyone, each in its own colour, with the journey under them.
+  await p.evaluate(() => goPage("home"));
+  const ways = await p.evaluate(() => ({ names: [...document.querySelectorAll("#home-modes .way-card .way-name")].map((n) => n.textContent), colours: new Set([...document.querySelectorAll("#home-modes .way-icon svg")].map((n) => getComputedStyle(n).stroke)).size, journey: [...document.querySelectorAll("#home-modes .journey li")].map((n) => n.textContent).join(" > "), shown: document.getElementById("home-modes").offsetParent !== null }));
+  check(ways.shown && ways.names.join() === "Learn,Practice,Play,Assess" && ways.colours === 4 && ways.journey === "Create a study set > Learn > Practice > Play > Assess > Improve", `Home's four ways: ${JSON.stringify(ways)}`);
   await p.click("#nav-practice");
   await p.click('.game-row[data-game="quiz"]');
   check(await p.isVisible("#page-study") && await p.isVisible("#view-quiz"), "a game on Practice didn't open");
-  check(await p.getAttribute("#nav-practice", "aria-current") === "page", "a set's games should sit under Practice in the nav");
+  // Games is a place of its own, with all five games, and the same set picker as Practice
+  await p.click("#nav-games");
+  const gp = await p.evaluate(() => ({ shown: !document.getElementById("page-games").hidden, games: [...document.querySelectorAll("#page-games .game-card")].map((b) => b.dataset.game).sort().join(), set: document.getElementById("games-set").value === document.getElementById("practice-set").value, current: document.querySelector('.tabbar [aria-current="page"]').id }));
+  check(gp.shown && gp.games === "boss,cards,match,quiz,tower" && gp.set && gp.current === "nav-games", `Games page: ${JSON.stringify(gp)}`);
+  await p.click('#page-games .game-card[data-game="match"]');
+  check(await p.isVisible("#page-study") && await p.isVisible("#view-match") && await p.evaluate(() => document.querySelector('.tabbar [aria-current="page"]').id === "nav-games"), "a game on the Games page didn't open, or the nav lost its place");
+  await p.click("#page-study .back-btn");
+  check(await p.isVisible("#page-games"), "Back from a game should return to Games");
+  await p.evaluate(() => goStudy("quiz"));
+  check(await p.getAttribute("#nav-games", "aria-current") === "page", "a set's games should sit under Games in the nav");
   await p.click("#nav-library");
   check(await p.isVisible("#page-library"), "library tab didn't open");
   await p.goBack();
@@ -145,12 +158,12 @@ await step("wide screens: navigation rail on the side; the AI set limit is visib
   const rail = await wide.evaluate(() => ({
     shown: getComputedStyle(document.getElementById("sidenav")).display !== "none",
     tabs: [...document.querySelectorAll("#sidenav .tab-btn span")].map((x) => x.textContent).join(","),
-    more: [...document.querySelectorAll("#sidenav .more-link, #sidenav .side-link")].map((x) => x.textContent.trim()).join(","),
+    more: [...document.querySelectorAll("#sidenav .more-link, #sidenav .side-link")].filter((x) => x.offsetParent).map((x) => x.textContent.trim()).join(","),
     inHeader: document.querySelectorAll(".appbar .tab-btn").length,
     limit: document.querySelector("#sidenav .ai-meter").textContent.replace(/\s+/g, " ").trim(),
     overlap: document.getElementById("main").getBoundingClientRect().left < document.getElementById("sidenav").getBoundingClientRect().right,
   }));
-  check(rail.shown && rail.tabs === "Home,Learn,Practice,Assess,Progress,Library" && rail.inHeader === 0, `the side rail should hold the five places (and the top bar none): ${JSON.stringify(rail)}`);
+  check(rail.shown && rail.tabs === "Home,Learn,Practice,Games,Assess,Progress,Library" && rail.inHeader === 0, `the side rail should hold the seven places (and the top bar none): ${JSON.stringify(rail)}`);
   check(rail.more === "Prize counter,Crew,Class,Calendar", `the side rail's extras are ${rail.more}`);
   check(rail.limit.startsWith("3 of 3 AI sets left today") && !rail.overlap, `the rail should show the limit and not cover the page: ${JSON.stringify(rail)}`);
   await wide.click("#sidenav #nav-practice");
@@ -161,7 +174,7 @@ await step("wide screens: navigation rail on the side; the AI set limit is visib
   // Narrower: the same buttons go back to the top bar and Home's last row.
   await wide.setViewportSize({ width: 900, height: 800 });
   await wide.waitForTimeout(200);
-  check(await wide.evaluate(() => document.querySelectorAll(".appbar .tab-btn").length === 6 && document.querySelectorAll("#account-links .more-link").length === 3 && document.getElementById("sidenav").hidden), "the navigation didn't move back to the top bar on a narrower screen");
+  check(await wide.evaluate(() => [...document.querySelectorAll(".appbar .tab-btn")].filter((b) => b.offsetParent).map((b) => b.id).join() === "go-home,nav-learn,nav-practice,nav-games,nav-assess,nav-library" && [...document.querySelectorAll("#account-links .more-link")].map((b) => b.id).join() === "more-progress,open-shop,open-crew,open-class" && document.getElementById("sidenav").hidden), "the navigation didn't move back to the top bar on a narrower screen");
   await wide.close();
 });
 
@@ -331,8 +344,38 @@ await step("quiz: answer every question and earn tickets", async () => {
   return `+${won} tickets`;
 });
 
+await step("boss battle is locked for a set until a practice session on that set is finished", async () => {
+  const kept = await p.evaluate(() => { const k = { results: localStorage.getItem("cram-results"), exams: localStorage.getItem("cram-exams") }; localStorage.removeItem("cram-practised"); localStorage.removeItem("cram-results"); goPage("practice"); return k; });
+  const title = await p.evaluate(() => state.set.title);
+  const lock = () => p.evaluate(() => ({ mini: document.querySelector('#page-practice [data-game="boss"]').classList.contains("is-locked"), card: document.querySelector('#page-games [data-game="boss"]').classList.contains("is-locked"), badge: Boolean(document.querySelector('#page-games [data-game="boss"] .lock-badge')), text: document.querySelector('#page-games [data-game="boss"] .game-card-text span').textContent, others: document.querySelectorAll('button[data-game].is-locked:not([data-game="boss"])').length }));
+  let l = await lock();
+  check(l.mini && l.card && l.badge && l.text.includes(`Finish a practice session on ${title}`) && l.others === 0, `only Boss battle should be locked, and say how to open it: ${JSON.stringify(l)}`);
+  await p.click('.game-row[data-game="boss"]');
+  check(await p.isVisible("#view-boss .boss-locked") && !(await p.$("#boss-start")) && (await p.textContent(".boss-locked-text")).includes(title), "a locked boss should show how to unlock it, not a fight");
+  check(await p.evaluate(() => { renderBossRoster(); startBoss("exam"); renderBossIntro("exam"); return !boss.active && Boolean(document.querySelector("#boss-body .boss-locked")) && !document.querySelector(".roster-grid"); }), "no other route should start a locked boss");
+  // a short session (under 5 questions) doesn't open it; a mock exam doesn't either
+  await p.evaluate(() => { saveResult({ id: "x1", when: Date.now(), mode: "practice", title: state.set.title, sets: [state.set.title], right: 2, partly: 0, wrong: 1, blank: 0, unmarked: 0, pct: 67 }); saveResult({ id: "x2", when: Date.now(), mode: "exam", title: state.set.title, sets: [state.set.title], right: 9, partly: 0, wrong: 3, blank: 0, unmarked: 0, pct: 75, items: [] }); paintBossLock(); });
+  check((await lock()).card, "three practice questions or a mock exam should not unlock the bosses");
+  await p.evaluate((k) => { localStorage.removeItem("cram-results"); for (const [name, v] of [["cram-exams", k.exams]]) v == null ? localStorage.removeItem(name) : localStorage.setItem(name, v); }, kept);
+  // the real way: Start quick practice from the locked screen, and finish it
+  check((await p.textContent("#boss-unlock-go")) === "Start quick practice", "the locked screen should offer quick practice");
+  await p.evaluate(() => { const pool = localQuestions(state.set).filter((q) => q.format === "mc" || q.format === "tf"); const qs = Array.from({ length: 5 }, (_, i) => ({ ...pool[i % pool.length], id: `${pool[i % pool.length].id}-u${i}` })); openSession({ mode: "practice", title: state.set.title, sets: [state.set], level: "easy", focus: "all", questions: qs }); qs.forEach((q, i) => { sess.answers[i] = q.answer; sess.checked.add(i); }); finishSession(); });
+  await p.waitForSelector('#session[data-stage="results"]', { timeout: 8000 });
+  check(await p.evaluate((t) => bossUnlocked() && Boolean(JSON.parse(localStorage.getItem("cram-practised"))[t]) && studyData().practised[t] > 0, title), "finishing a practice session should open that set's bosses and save it with the account data");
+  await p.evaluate(() => document.getElementById("session").close());
+  await p.waitForTimeout(200);
+  l = await lock();
+  check(!l.mini && !l.card && !l.badge && !l.text.includes("Finish a practice") && await p.isVisible("#view-boss") && !(await p.$("#boss-body .boss-locked")), `after practising, the bosses should be open and the locked screen gone: ${JSON.stringify(l)}`);
+  // it is per set: another set is still locked
+  const other = await p.evaluate(() => { const o = EXAMPLE_SETS.find((x) => x.title !== state.set.title); const was = state.set; const r = { locked: !bossUnlocked(o), mine: bossUnlocked(was) }; return r; });
+  check(other.locked && other.mine, `practising one set must not open another's bosses: ${JSON.stringify(other)}`);
+  check(await p.evaluate(() => { const m = mergeStudy({ practised: { A: 5 } }, { practised: { A: 9, B: 7 } }).practised; return m.A === 5 && m.B === 7; }), "sets practised on either device should both count");
+  // the rest of these tests are about the fights themselves; put the earlier results back
+  await p.evaluate((k) => { if (k.results != null) localStorage.setItem("cram-results", k.results); else localStorage.removeItem("cram-results"); bossUnlocked = () => true; paintBossLock(); }, kept);
+});
+
 await step("boss battle: Play button opens it and the boss can be beaten", async () => {
-  await p.evaluate(() => goPage("practice"));
+  await p.evaluate(() => { bossUnlocked = () => true; goPage("practice"); });
   await p.click('.game-row[data-game="boss"]');
   await p.waitForTimeout(300);
   await p.evaluate(() => { boss.next = "exam"; renderBossIntro("exam"); });
@@ -558,7 +601,7 @@ await step("stage 1: set size is sent, the set can be edited, renamed and found 
   await s1.setViewportSize({ width: 800, height: 900 });
   await s1.waitForTimeout(200);
   const labels = await s1.$$eval(".appbar .tab-btn", (tabs) => tabs.map((t) => { const sp = t.querySelector("span"); return sp.offsetWidth > 0 ? sp.textContent : ""; }));
-  check(labels.join() === "Home,Learn,Practice,Assess,Progress,Library", `tablet navigation lost its labels: ${labels.join()}`);
+  check(labels.join() === "Home,Learn,Practice,Games,Assess,,Library", `tablet navigation lost its labels (Progress moves to the menu below the wide layout): ${labels.join()}`);
   check(await s1.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "the tablet header overflows");
   await s1.close();
 });
@@ -666,8 +709,7 @@ await step("practice: every question format, instant feedback, AI marking, resul
   check(await p.inputValue("#practice-set") === "Cell Biology", "Practice should start on the current set");
   // Easy + Knowledge needs no AI at all: the questions come from the set.
   const calls = stack.aiCalls.length;
-  check(!(await p.isVisible("#pb-level")), "the practice options should be tucked away until asked for");
-  await p.click("#mode-custom");
+  check(await p.isVisible("#pb-level") && await p.isVisible("#pb-start"), "custom practice should be on the page, ready to use");
   await p.click('#pb-level [data-value="easy"]');
   await p.click('#pb-focus [data-value="knowledge"]');
   await p.click('#pb-length [data-value="5"]');
@@ -873,14 +915,15 @@ await step("feedback after games: quiz, match and flashcards show what to review
   check(m.includes("1 wrong pick") && m.includes("to review"), "match feedback should name the wrong pick");
 });
 
-await step("practice page: games first, each in its own colour, and a difficulty that sticks", async () => {
-  await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); goPage("practice"); });
+await step("practice page: quick practice leads, the games are in reach, and a difficulty that sticks", async () => {
+  await p.evaluate(() => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); goPage("practice"); scrollTo(0, 0); });
   const page = await p.evaluate(() => {
-    const top = (q) => document.querySelector(q).getBoundingClientRect().top;
-    const tones = [...document.querySelectorAll("#page-practice .game-row")].map((r) => getComputedStyle(r.querySelector(".game-ico")).backgroundColor);
-    return { gamesFirst: top(".games-panel") <= top("#pm-sessions"), aboveWorkon: document.getElementById("workon").hidden || top(".practice-modes") < top("#workon"), games: [...document.querySelectorAll(".games-panel .game-row")].map((r) => r.dataset.game), distinct: new Set(tones).size, rows: tones.length };
+    const top = (q) => document.querySelector(q).getBoundingClientRect().top, bottom = (q) => document.querySelector(q).getBoundingClientRect().bottom;
+    const tones = [...document.querySelectorAll("#page-practice .game-mini")].map((r) => getComputedStyle(r.querySelector(".game-ico")).backgroundColor);
+    return { quickFirst: top(".quick-card") < top(".play-strip") && top(".play-strip") < top("#custom-practice"), gamesInView: bottom(".play-strip") <= innerHeight, aboveWorkon: document.getElementById("workon").hidden || top("#custom-practice") < top("#workon"), games: [...document.querySelectorAll("#page-practice .game-mini")].map((r) => r.dataset.game), distinct: new Set(tones).size, start: document.getElementById("quick-start").textContent, custom: document.getElementById("pb-start").textContent, kinds: [...document.querySelectorAll("#pb-focus .seg-btn")].map((b) => b.textContent).join("|"), wide: document.documentElement.scrollWidth > innerWidth + 1 };
   });
-  check(page.gamesFirst && page.aboveWorkon && page.games.join() === "cards,quiz,match,boss,tower" && page.distinct === page.rows && page.rows === 8, `Practice layout: ${JSON.stringify(page)}`);
+  check(page.quickFirst && page.gamesInView && page.aboveWorkon && page.games.join() === "cards,quiz,match,boss,tower" && page.distinct === 5 && page.start === "Start practice" && page.custom === "Start custom practice" && page.kinds === "Mixed|Remember the facts|Work out why|Apply it|Explain it" && !page.wide, `Practice layout: ${JSON.stringify(page)}`);
+  await p.evaluate(() => goPage("games"));
   await p.click('#game-level [data-value="hard"]');
   check(await p.evaluate(() => gameLevelPick() === "hard" && document.querySelector('#game-level [data-value="hard"]').getAttribute("aria-checked") === "true" && document.getElementById("game-level-desc").textContent.includes("typed")), "picking Hard should stick and say what it means");
 });
@@ -916,7 +959,7 @@ await step("hard quiz: typed answers, small typos forgiven, and the level adapts
 });
 
 await step("boss levels: the first four are open, the rest open as your level rises, and a beaten boss stays open", async () => {
-  await p.evaluate(() => { goStudy("boss"); });
+  await p.evaluate(() => { bossUnlocked = () => true; goStudy("boss"); });
   const keep = await p.evaluate(() => ({ earned: player.earned, wins: localStorage.getItem("cram-boss-wins") }));
   await p.evaluate(() => { player.earned = 0; localStorage.removeItem("cram-boss-wins"); renderBossRoster(); });
   const l1 = await p.evaluate(() => ({ open: Object.keys(BOSS_TYPES).filter(bossOpen), locked: document.querySelectorAll(".roster-card.is-locked").length, note: document.querySelector(".roster-level").textContent, picks: new Set(Array.from({ length: 60 }, () => pickBoss())).size }));
@@ -1060,7 +1103,7 @@ await step("the Tower's world follows the game: you climb, blocks are added, lav
 });
 
 await step("boss battle: Back to Bosses from the briefing, and from a fight only after asking", async () => {
-  await p.evaluate(() => { goStudy("boss"); renderBossIntro("yeti"); });
+  await p.evaluate(() => { bossUnlocked = () => true; goStudy("boss"); renderBossIntro("yeti"); });
   await p.click("#boss-back");
   check(await p.isVisible(".roster-grid"), "Back to Bosses should open the roster from a briefing");
   const wins = await p.evaluate(() => JSON.stringify(bossWins()));

@@ -261,14 +261,9 @@ function showMistakes(open = true) {
   if (open && !$("mistakes").hidden) requestAnimationFrame(() => $("mistakes").scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }));
 }
 $("mode-mistakes").addEventListener("click", (e) => { if (e.currentTarget.getAttribute("aria-disabled") === "true") return; fx.play("click"); showMistakes(!mistakesOpen); });
-$("mode-custom").addEventListener("click", () => {
-  fx.play("click");
-  const box = $("custom-practice");
-  box.open = !box.open;
-  if (box.open) requestAnimationFrame(() => box.scrollIntoView({ block: "nearest", behavior: reducedMotion() ? "auto" : "smooth" }));
-});
-$("custom-practice").addEventListener("toggle", () => $("mode-custom").setAttribute("aria-expanded", String($("custom-practice").open)));
 sessionEl.addEventListener("close", renderProgress);
+// Coming back from a session that has just opened this set's bosses: show them.
+sessionEl.addEventListener("close", () => { paintBossLock(); if (!$("view-boss").hidden && !boss.active && bossUnlocked() && $("boss-body").querySelector(".boss-locked")) renderBossIntro(); });
 
 /* ---------- Quick practice ---------- */
 const QUICK_COUNT = 8;
@@ -373,6 +368,7 @@ function paintQuick() {
 $("quick-start").addEventListener("click", () => { fx.play("click"); quickPractice(state.set, { statusEl: $("quick-status"), button: $("quick-start") }); });
 $("set-quick").addEventListener("click", () => { fx.play("click"); quickPractice(state.set, { statusEl: $("set-quick-status"), button: $("set-quick") }); });
 $("practice-set").addEventListener("change", paintQuick);
+$("practice-set").addEventListener("change", () => paintBossLock());
 
 /* ---------- The set editor ---------- */
 const editorEl = $("editor");

@@ -327,7 +327,7 @@ function cardQuestions(cards) {
    Library (everything you've saved). The address bar shows which one (#learn, #library …),
    so the browser's back button works. The notes box is shared: it moves between Learn
    and Create, so anything typed or attached stays when you switch. */
-const PAGES = ["home", "learn", "practice", "assess", "progress", "create", "study", "library"];
+const PAGES = ["home", "learn", "practice", "games", "assess", "progress", "create", "study", "library"];
 let currentPage = "home";
 const makeForm = $("make-form");
 function goPage(name, { fromHash = false } = {}) {
@@ -347,7 +347,7 @@ function goPage(name, { fromHash = false } = {}) {
   if (name === "learn" && typeof window.tutor?.opened === "function") window.tutor.opened();
   if (name === "library") renderSaved();
   // Practice and Assess live in practice.js (loaded after this file).
-  if (name === "practice" && typeof renderPractice === "function") renderPractice();
+  if ((name === "practice" || name === "games") && typeof renderPractice === "function") renderPractice(); // Games shares Practice's set picker
   if (name === "assess" && typeof renderAssess === "function") renderAssess();
   if (!fromHash && location.hash.slice(1) !== name) history.pushState(null, "", `#${name}`);
   markTab(null);
@@ -436,8 +436,7 @@ function renderHome() {
   const hero = $("create-hero");
   hero.classList.toggle("is-bar", recent.length > 0);
   $("create-hero-title").textContent = recent.length ? "New study set" : "What are you studying today?";
-  // The "three ways" introduction has done its job once there's a small library.
-  $("home-modes").hidden = all.length >= 3;
+  // The four ways to use a set stay on Home for everyone: it is how the games and mock exams get found.
   if (typeof renderDash === "function") renderDash();
 }
 // The most recent result on a set (practice, exam or game), read straight from this device.
@@ -1508,10 +1507,10 @@ function localData() {
   return { player: { ...player }, sets: savedSets().map(({ bank, ...s }) => s), bests: bestTimes(), study: studyData(), games: typeof gameData === "function" ? gameData() : undefined };
 }
 // Learning progress: recent results, the last few exams in full, and remembered mistakes.
-const STUDY_KEYS = { results: "cram-results", exams: "cram-exams", memory: "cram-memory", activity: "cram-activity", courses: "cram-course-progress" };
+const STUDY_KEYS = { results: "cram-results", exams: "cram-exams", memory: "cram-memory", activity: "cram-activity", courses: "cram-course-progress", practised: "cram-practised" };
 function readJson(key, fallback) { try { return JSON.parse(safeGet(key) || "null") ?? fallback; } catch { return fallback; } }
 function studyData({ exams = true } = {}) {
-  return { results: readJson(STUDY_KEYS.results, []), exams: exams ? readJson(STUDY_KEYS.exams, []).slice(0, 3) : [], memory: readJson(STUDY_KEYS.memory, {}), activity: readJson(STUDY_KEYS.activity, {}), courses: readJson(STUDY_KEYS.courses, {}) };
+  return { results: readJson(STUDY_KEYS.results, []), exams: exams ? readJson(STUDY_KEYS.exams, []).slice(0, 3) : [], memory: readJson(STUDY_KEYS.memory, {}), activity: readJson(STUDY_KEYS.activity, {}), courses: readJson(STUDY_KEYS.courses, {}), practised: readJson(STUDY_KEYS.practised, {}) };
 }
 // Results and exams from both sides are combined by id (so nothing is counted twice); for a
 // remembered question, whichever side saw it most recently wins.
@@ -1545,7 +1544,10 @@ function mergeStudy(local = {}, cloud = {}) {
       }
     }
   }
-  return { results: byId(local.results, cloud.results, 30), exams: byId(local.exams, cloud.exams, 5), memory, activity, courses };
+  // Sets practised (which opens their boss battles): on either device counts, keeping the earlier time.
+  const practised = { ...(cloud.practised || {}) };
+  for (const [t, when] of Object.entries(local.practised || {})) practised[t] = Math.min(practised[t] || Infinity, Number(when) || Date.now());
+  return { results: byId(local.results, cloud.results, 30), exams: byId(local.exams, cloud.exams, 5), memory, activity, courses, practised };
 }
 
 // Combine this device's progress with the account's. The side that has earned more
@@ -1617,6 +1619,8 @@ function applyData(data) {
     safeSet(STUDY_KEYS.memory, JSON.stringify(data.study.memory || {}));
     safeSet(STUDY_KEYS.activity, JSON.stringify(data.study.activity || {}));
     safeSet(STUDY_KEYS.courses, JSON.stringify(data.study.courses || {}));
+    safeSet(STUDY_KEYS.practised, JSON.stringify(data.study.practised || {}));
+    if (typeof paintBossLock === "function") paintBossLock();
     if (typeof renderProgress === "function") renderProgress();
     if (typeof renderCourses === "function") renderCourses();
   }
@@ -1733,7 +1737,7 @@ async function signIn(payload, status = $("account-status")) {
 // fresh guest (so the next person on this phone or computer doesn't see your tickets).
 // Signing in again brings it all back. If the session expired we can't save, so we keep
 // the progress here and merge it when you sign in again.
-const LOCAL_KEYS = [PLAYER_KEY, SAVED_KEY, "cram-plays", "cram-asked-notify", "cram-hide-promo", "cram-results", "cram-exams", "cram-memory", "cram-seen-questions", "cram-activity", "cram-course-progress"];
+const LOCAL_KEYS = [PLAYER_KEY, SAVED_KEY, "cram-plays", "cram-asked-notify", "cram-hide-promo", "cram-results", "cram-exams", "cram-memory", "cram-seen-questions", "cram-activity", "cram-course-progress", "cram-practised"];
 async function signOut(expired = false) {
   if (!expired && safeGet(SESSION_KEY)) {
     const status = $("account-status");
@@ -3801,7 +3805,7 @@ function markTab(sheetId) {
   if (sheetId && !tabs.some((b) => b.dataset.sheet === sheetId)) sheetId = null;
   tabs.forEach((b) => {
     // A set's games belong to Practice; making a set belongs to the Library.
-    const page = { study: "practice" }[currentPage] || currentPage;
+    const page = { study: "games" }[currentPage] || currentPage;
     const on = sheetId ? b.dataset.sheet === sheetId : b.dataset.go === page;
     if (on) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
@@ -4667,7 +4671,58 @@ const ATTACK_ICONS = {
   blast: '<svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 6 C10 4 6 8 7 13 C4 15 5 21 9 22 C11 26 15 26 16 24 C17 26 21 26 23 22 C27 21 28 15 25 13 C26 8 22 4 16 6 Z"/><path d="M16 6 V24 M11 12 h5 M16 17 h5" class="ic-line"/><path d="M16 1 v3 M3 5 l2 2 M29 5 l-2 2" class="ic-line"/></svg>',
 };
 
+/* ----- Boss battles are earned -----
+   A set's bosses open once the student has finished one practice session on that set
+   (quick or custom, five questions or more). Until then Boss battle is on show but locked.
+   It is per set: practising Cell Biology does not open the bosses for Kinematics. */
+const PRACTISED_KEY = "cram-practised", BOSS_NEEDS = 5;
+const practisedSets = () => { try { const v = JSON.parse(safeGet(PRACTISED_KEY) || "{}"); return v && typeof v === "object" ? v : {}; } catch { return {}; } };
+function notePractised(titles) {
+  const all = practisedSets();
+  for (const t of titles || []) if (t && !all[t]) all[t] = Date.now();
+  safeSet(PRACTISED_KEY, JSON.stringify(all));
+  paintBossLock();
+}
+function bossUnlocked(set = state.set) {
+  const title = set?.title;
+  if (!title) return false;
+  if (practisedSets()[title]) return true;
+  // A session finished before this rule existed counts too.
+  try { return JSON.parse(safeGet(STUDY_KEYS.results) || "[]").some((r) => r.mode === "practice" && (r.sets || [r.title]).includes(title) && (r.right || 0) + (r.partly || 0) + (r.wrong || 0) + (r.blank || 0) + (r.unmarked || 0) >= BOSS_NEEDS); } catch { return false; }
+}
+const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+// Every Boss battle button says whether it is open for the set in hand.
+function paintBossLock() {
+  const locked = !bossUnlocked(), title = state.set?.title || "this set";
+  document.querySelectorAll('button[data-game="boss"], #tab-boss').forEach((b) => {
+    b.classList.toggle("is-locked", locked);
+    let badge = b.querySelector(".lock-badge");
+    if (locked && !badge) { badge = el("span", "lock-badge"); badge.innerHTML = LOCK_SVG; badge.append(el("span", "", "Locked")); b.append(badge); }
+    if (!locked && badge) badge.remove();
+    const desc = b.querySelector(".game-card-text span"), play = b.querySelector(".game-play");
+    if (desc) { desc.dataset.open ||= desc.textContent; desc.textContent = locked ? `Finish a practice session on ${title} to unlock its bosses.` : desc.dataset.open; }
+    if (play) play.textContent = locked ? "How to unlock" : "Play";
+    if (locked) b.setAttribute("aria-label", `Boss battle, locked. Finish a practice session on ${title} to unlock it.`); else b.removeAttribute("aria-label");
+  });
+}
+function renderBossLocked() {
+  stopBoss();
+  const title = state.set?.title || "this set";
+  const box = el("div", "boss-locked"), icon = el("span", "boss-locked-icon"), name = el("strong", "", title), text = el("p", "boss-locked-text");
+  icon.innerHTML = LOCK_SVG;
+  text.append("Bosses test what you've practised. Finish one practice session on ", name, ` first (${BOSS_NEEDS} questions or more). Quick practice and custom practice both count.`);
+  const go = el("button", "btn btn-primary", "Start quick practice"), status = el("p", "status");
+  go.type = "button"; go.id = "boss-unlock-go"; status.id = "boss-unlock-status"; status.setAttribute("role", "status");
+  go.addEventListener("click", () => { fx.play("click"); quickPractice(state.set, { statusEl: status, button: go }); });
+  const more = el("button", "link-btn", "Or build a custom practice");
+  more.type = "button"; more.addEventListener("click", () => { goPage("practice"); $("custom-practice").scrollIntoView({ block: "start", behavior: reducedMotion() ? "auto" : "smooth" }); });
+  box.append(icon, el("h3", "boss-locked-title", "Boss battle is locked"), text, go, status, more);
+  $("boss-body").replaceChildren(box);
+  paintBossLock();
+}
 function renderBossIntro(type) {
+  if (!bossUnlocked()) return renderBossLocked();
+  paintBossLock();
   stopBoss();
   boss.next = type || boss.next || pickBoss(safeGet("cram-last-boss"));
   // A boss above your level can't be opened: show the roster, which says what it needs.
@@ -4728,6 +4783,7 @@ function renderBossIntro(type) {
 }
 
 function startBoss(type = boss.next || "exam") {
+  if (!bossUnlocked()) return renderBossLocked();
   if (typeof bossOpen === "function" && !bossOpen(type)) return renderBossRoster();
   const pool = bossQuestions(type);
   const body = $("boss-body");
@@ -6040,7 +6096,7 @@ const TOUR_STEPS = [
   { target: ["#mode-assess", "#nav-assess"], title: "3. Assess", text: "Sit a mock exam, timed or not. You get marks, a breakdown by topic and question type, and what to work on next." },
   { target: "#nav-progress", title: "Tests and progress", text: "Add your tests and Cram Arcade counts down and plans study sessions. Afterwards, type in your mark and watch each subject over time." },
   { target: "#ticket-count", title: "Tickets, levels and prizes", text: "Studying earns tickets and levels. Tap here for the prize counter. Your crew and your class are in the menu under your name (or at the side on a wide screen)." },
-  { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Assess, Progress and your Library of saved sets." },
+  { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Games, Assess, Progress and your Library of saved sets." },
   { target: "#nav-create", title: "Create is always here", text: "Wherever you are, this starts a new study set." },
   { target: "#open-account", title: "Sign in to keep your progress", text: "Sign in to save your tickets and sets on every device. Sound and this tour are under the cog beside it." },
 ];

@@ -328,6 +328,7 @@ function noteBossWin(type, rank) {
 }
 // Every boss, with which ones you've beaten. Picking one opens its briefing.
 function renderBossRoster() {
+  if (typeof bossUnlocked === "function" && !bossUnlocked()) return renderBossLocked();
   stopBoss();
   const wins = bossWins();
   const types = Object.keys(BOSS_TYPES);

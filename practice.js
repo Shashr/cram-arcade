@@ -618,6 +618,7 @@ async function finishSession(message = "") {
   const record = buildRecord(items, secs, [message, markNote].filter(Boolean).join(" "));
   sess.record = record;
   saveResult(record);
+  if (record.mode === "practice" && items.length >= BOSS_NEEDS) notePractised(record.sets); // a finished practice session opens that set's boss battles
   remember(items, sess.title); // wrong answers come back in later sessions (sets.js)
   reportSessionToClass(record); // for a set a teacher assigned: the marks, never the answers
   scheduleSync();
@@ -983,9 +984,14 @@ function renderPractice() {
   if (groups.length < 2 && groups[0]?.[0] === NO_SUBJECT) select.replaceChildren(...sets.map(option));
   else select.replaceChildren(...groups.map(([name, list]) => group(name, list)));
   if (examples.length) select.append(group("Example sets", examples));
+  // The Games page has the same picker: a copy of the options, kept on the same set.
+  const twin = $("games-set");
+  twin.replaceChildren(...[...select.children].map((n) => n.cloneNode(true)));
+  twin.value = select.value;
   paintBuilder();
   $("pb-status").textContent = "";
   if (typeof paintQuick === "function") paintQuick();
+  if (typeof paintBossLock === "function") paintBossLock();
   if (typeof renderProgress === "function") renderProgress();
   const recent = pastResults().filter((r) => r.mode === "practice").slice(0, 5);
   $("practice-history").hidden = !recent.length;
@@ -996,6 +1002,7 @@ $("practice-set").addEventListener("change", (e) => {
   if (s && s.title !== state.set.title) loadSet(s, s.kind || (isExampleSet(s) ? "example" : "ai"));
   paintBuilder();
 });
+$("games-set").addEventListener("change", (e) => { const s = $("practice-set"); s.value = e.target.value; s.dispatchEvent(new Event("change", { bubbles: true })); });
 segment("pb-level", "level", paintBuilder);
 segment("pb-focus", "focus", paintBuilder);
 segment("pb-length", "length");
@@ -1016,6 +1023,18 @@ function paintExam() {
   const mins = Math.ceil((marks * 90) / 60);
   const what = focus === "all" ? `${n} questions across ${ossd ? "all four KTAC categories" : "knowledge, thinking, application and communication"}` : `${n} ${KTAC[focus].name} (${KTAC[focus].code}) questions`;
   $("eb-summary").textContent = `${what}, at ${LEVEL_INFO[picks.examLevel].name} level. ${picks.timed === "timed" ? `About ${mins} minutes on the clock (90 seconds a mark).` : "No time limit."}`;
+  // The same plan, laid out as a list beside the Start button.
+  const chosen = [...examPick];
+  const rows = [
+    ["Study sets", chosen.length ? chosen.join(", ") : "None chosen yet"],
+    ["Questions", `${n} (${marks} marks)`],
+    ["Difficulty", LEVEL_INFO[picks.examLevel].name],
+    [ossd ? "KTAC categories" : "Question types", focus === "all" ? (ossd ? "All four: K/U, T/I, C and A" : "Knowledge, thinking, application and communication") : `${KTAC[focus].name} (${KTAC[focus].code})`],
+    ["Timing", picks.timed === "timed" ? `Timed: about ${mins} minutes` : "Untimed"],
+  ];
+  $("eb-plan").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", v)]));
+  $("exam-count").textContent = `${examPick.size} of 3 selected`;
+  $("exam-count").classList.toggle("is-full", examPick.size >= 3);
   $("eb-start").disabled = !examPick.size;
 }
 let examSearch = "";

@@ -92,7 +92,7 @@ await step("a visitor who tries to create, learn, build practice, sit an exam, a
   check((await gateText()).includes("AI tutor"), `An idea to start with: "${await gateText()}"`);
   await closeGate();
   await p.evaluate(() => goPage("practice"));
-  await p.click("#mode-custom");
+  await p.click("#pb-start");
   check((await gateText()).includes("build your own practice"), `Custom practice: "${await gateText()}"`);
   await closeGate();
   await p.evaluate(() => goPage("assess"));
@@ -333,7 +333,7 @@ await step("subjects: a new set goes under the subject you pick, and Practice an
   });
   const groups = await p.$$eval("#practice-set optgroup", (n) => n.map((g) => `${g.label}:${g.children.length}`));
   check(groups.join() === "Biology:2,Math:2,AP World History:1,No subject:1,Example sets:4", `Practice menu groups: ${groups}`);
-  check(await p.evaluate(() => { const w = document.getElementById("workon"), m = document.querySelector("#page-practice .practice-modes"); return Boolean(w.compareDocumentPosition(m) & Node.DOCUMENT_POSITION_PRECEDING); }), "the games and sessions should come first, with what to work on under them");
+  check(await p.evaluate(() => { const w = document.getElementById("workon"); return ["#page-practice .practice-top", "#page-practice .play-strip", "#custom-practice"].every((q) => Boolean(w.compareDocumentPosition(document.querySelector(q)) & Node.DOCUMENT_POSITION_PRECEDING)); }), "quick practice, the games and custom practice should come first, with what to work on under them");
 
   // Assess: what's chosen, a search box, and subjects that fold. No box that scrolls inside the page.
   await p.evaluate(() => goPage("assess"));
@@ -356,7 +356,7 @@ await step("subjects: a new set goes under the subject you pick, and Practice an
 
   // Home: greeting, focus next, the new-set bar, then recent sets last; the bar has shrunk now there's a library.
   const home = await p.evaluate(() => ({ order: [...document.querySelectorAll("#home-head, #my-top, #continue, #create-hero")].filter((x) => x.offsetParent).sort((x, y) => x.getBoundingClientRect().top - y.getBoundingClientRect().top).map((x) => x.id), bar: document.getElementById("create-hero").classList.contains("is-bar"), modes: document.getElementById("home-modes").hidden, title: document.querySelector("#create-hero h2, #create-hero .create-title")?.textContent || "" }));
-  check(home.order.join() === "home-head,my-top,create-hero,continue" && home.bar && home.modes, `Home order: ${JSON.stringify(home)}`);
+  check(home.order.join() === "home-head,my-top,create-hero,continue" && home.bar && !home.modes, `Home order (the four ways stay on Home): ${JSON.stringify(home)}`);
   // Home has no calendar of its own any more; the full one opens from the menu.
   const hc = await p.evaluate(() => ({ cal: Boolean(document.getElementById("home-cal")), focus: document.querySelectorAll("#focus-list .focus-item").length, wide: document.documentElement.scrollWidth > innerWidth + 1 }));
   check(!hc.cal && !hc.wide, `Home should have no calendar and still fit: ${JSON.stringify(hc)}`);
