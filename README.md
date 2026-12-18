@@ -77,7 +77,8 @@ Browser / Android app (index.html, app.js, style.css)
         ▼
 Vercel serverless functions (api/)  ──▶  Claude API (tool-use output, validated)
         │
-        └──▶  Upstash Redis: accounts, crews, classes, AI usage counters
+        ├──▶  Supabase Postgres (Canada): accounts, synced data, crews, classes
+        └──▶  Upstash Redis: AI usage counters, rate limits, usage stats
 ```
 
 - **Front end:** plain HTML, CSS and JavaScript, no framework. Works offline as an installable

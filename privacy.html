@@ -81,7 +81,9 @@
       <p>So we can see which parts of Cram Arcade are used and which aren't, the app also keeps daily totals for everyone together: for example tutoring sessions started, practice sessions, mock exams, game rounds, study sets made, pages opened, main buttons pressed, sign-ups, and first visits by people who aren't signed in (counted only by day and by the site they came from). It also counts how many different accounts were active, stored as scrambled codes that can't be turned back into an account and are deleted after 61 days. These totals never include your name, email, study sets, answers or marks. (What the developers can see for each account is described under "Who can see your account" above.) Your grade and the subjects you picked from the built-in list are added to a tally when you finish setting up (a subject you typed in yourself is counted only as "Other"). To measure whether Cram Arcade helps, when you type in a mark and already have an earlier mark in the same subject, only the difference in points is added to a running total (for example "+5"); the marks themselves, the test and the subject are not sent. The scrambled code also records the first day you used the app and the first day you studied, so we can see what share of students come back and get going; those two dates are all it's stored with.</p>
 
       <h3>Where it's stored</h3>
-      <p>Server data is kept with Vercel (which hosts the app) and Upstash (our Redis database), on Amazon Web Services in Virginia, United States. It travels over encrypted HTTPS/TLS connections, and only the app's owners can open the database. Sign-ins are signed tokens that last 60 days.</p>
+      <p>Your account, your synced study sets and progress, your streak, and your classes and crews are kept in a Supabase database on Amazon Web Services in Montreal, Canada. The usage counts described above, the daily AI limits and the record of ended sign-ins are kept with Upstash (a Redis database) on Amazon Web Services in Virginia, United States. Vercel hosts the app, and its servers, also in the United States, handle each request on its way to those databases.</p>
+      <p>Accounts, classes and crews were moved from Upstash to the Canadian database in December 2026. A backup copy from that move is still held in the Upstash database as a safeguard, and will be deleted once the move has proved stable.</p>
+      <p>Everything travels over encrypted HTTPS/TLS connections, and only the app's owners can open the databases. Sign-ins are signed tokens that last 60 days.</p>
 
       <h2>How we use it and who else sees it</h2>
       <p>We use your information only to run the features you choose: syncing your progress, showing leaderboards and teacher dashboards, making AI study material, and keeping the app safe from abuse. We don't sell or rent it, show ads, or use it to build profiles. We share it only with the services below, and only for that feature.</p>
@@ -116,7 +118,7 @@
             <td data-label="What it receives">Microsoft confirms who you are; the app reads your calendar read-only, in your browser</td>
           </tr>
           <tr>
-            <th scope="row">Vercel, Upstash, Amazon Web Services</th>
+            <th scope="row">Vercel, Supabase, Upstash, Amazon Web Services</th>
             <td data-label="When it's used">Always, to host the app and store server data</td>
             <td data-label="What it receives">The data described above</td>
           </tr>
