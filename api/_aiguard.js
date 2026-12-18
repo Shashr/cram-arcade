@@ -48,11 +48,19 @@ export const LIMITS = {
   practicePerNetworkDay: num("AI_DAILY_PRACTICE_PER_NETWORK", 150),
   practicePerNetworkMinute: num("AI_PRACTICE_PER_MINUTE_PER_NETWORK", 20),
   practicePerDay: num("AI_DAILY_PRACTICE_TOTAL", 600),
+  // Quick questions to the helper in the corner: short answers, so many more a day than practice.
+  // (Still inside the same dollar budget.)
+  askPerAccount: num("AI_DAILY_ASK_PER_ACCOUNT", 40),
+  askPerGuest: num("AI_DAILY_ASK_PER_GUEST", 10),
+  askPerNetworkDay: num("AI_DAILY_ASK_PER_NETWORK", 400),
+  askPerNetworkMinute: num("AI_ASK_PER_MINUTE_PER_NETWORK", 20),
+  askPerDay: num("AI_DAILY_ASK_TOTAL", 2000),
 };
 // Which set of counters a request uses: AI sets, live tutor time, or practice.
 const SETS = { prefix: "", minute: () => LIMITS.perNetworkMinute, ipDay: () => LIMITS.perNetworkDay, all: () => LIMITS.perDay };
 export const TUTOR = { prefix: "t:", minute: () => LIMITS.tutorPerNetworkMinute, ipDay: () => LIMITS.tutorPerNetworkDay, all: () => LIMITS.tutorPerDay };
 export const PRACTICE = { prefix: "p:", minute: () => LIMITS.practicePerNetworkMinute, ipDay: () => LIMITS.practicePerNetworkDay, all: () => LIMITS.practicePerDay };
+export const ASK = { prefix: "q:", minute: () => LIMITS.askPerNetworkMinute, ipDay: () => LIMITS.askPerNetworkDay, all: () => LIMITS.askPerDay };
 export const AI_ENABLED = process.env.AI_ENABLED !== "false"; // emergency off switch
 
 const MICRO = 1_000_000; // budgets are stored in millionths of a dollar (whole numbers)
@@ -108,6 +116,11 @@ export function whoIs(session, deviceId, plan = "free") {
 export function practiceWho(who) {
   const limit = who.signedIn ? (PLANS[who.plan] || PLANS.free).practice : LIMITS.practicePerGuest;
   return { ...who, limit, counters: who.counters.map(([key]) => [`p:${key}`, limit]) };
+}
+// The same person, counted in quick questions to the helper. Premium gets three times as many.
+export function askWho(who) {
+  const limit = who.signedIn ? LIMITS.askPerAccount * (who.plan === "premium" ? 3 : 1) : LIMITS.askPerGuest;
+  return { ...who, limit, counters: who.counters.map(([key]) => [`q:${key}`, limit]) };
 }
 // The same person, counted in 10-minute stretches of live tutoring.
 export function tutorWho(who) {

@@ -348,6 +348,7 @@ function goPage(name, { fromHash = false } = {}) {
   if (name === "library") renderSaved();
   // Practice and Assess live in practice.js (loaded after this file).
   if ((name === "practice" || name === "games") && typeof renderPractice === "function") renderPractice(); // Games shares Practice's set picker
+  if (typeof helperPage === "function") helperPage(name); // quick help steps aside on Learn and during games
   if (name === "assess" && typeof renderAssess === "function") renderAssess();
   if (!fromHash && location.hash.slice(1) !== name) history.pushState(null, "", `#${name}`);
   markTab(null);

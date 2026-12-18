@@ -190,6 +190,12 @@ export function startFakeGemini(port) {
           units: [{ title: "How light changes the rate", objectives: ["Say why more light speeds it up"], topics: ["Light"], question_numbers: [1] }, { title: "Working out rates", objectives: ["Multiply a rate by a time"], topics: ["Rates"], question_numbers: [2, 3] }],
           questions: [1, 2, 3].map((n) => ({ ...fakeQuestion(n === 1 ? "Light" : "Rates", n), source_number: n, answer_source: n === 1 ? "provided" : "worked_out" })),
         };
+      } else if (schema.suggest_lesson) {
+        // The helper in the corner: a short answer; it proposes a lesson when the student says they don't understand.
+        const q = (prompt.split("<question>")[1] || "").split("</question>")[0];
+        out = /don't (get|understand)|confus/i.test(q)
+          ? { answer: "Factoring means writing an expression as a product. For x² + 5x + 6, find two numbers that multiply to 6 and add to 5.", suggest_lesson: true, lesson_topic: "Factoring quadratics", lesson_reason: "This takes a few steps, and a lesson will walk you through them." }
+          : { answer: /photosynthesis/i.test(q) ? "Photosynthesis is how plants use light to turn carbon dioxide and water into glucose and oxygen." : "Here is a short answer.", suggest_lesson: false, lesson_topic: "", lesson_reason: "" };
       } else if (schema.action) {
         // The board assistant: draws a market when the tutor talks through supply and demand without drawing it.
         out = /tutor_is_saying>[^<]*supply[^<]*demand|tutor_is_saying>[^<]*demand[^<]*supply/i.test(prompt)

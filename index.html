@@ -689,7 +689,7 @@
           <div class="tutor-dock">
             <div class="tutor-course" id="tutor-course" hidden><span class="tutor-course-k">Following</span><span id="tutor-course-text"></span><button class="tutor-pending-x" id="tutor-course-x" type="button" aria-label="Stop following this course section">×</button></div>
             <div class="tutor-pending" id="tutor-pending" hidden>
-              <span>Using your set <strong id="tutor-pending-title"></strong></span>
+              <span><span id="tutor-pending-label">Using your set</span> <strong id="tutor-pending-title"></strong></span>
               <button class="tutor-pending-x" id="tutor-pending-x" type="button" aria-label="Don't use the set">×</button>
             </div>
             <div class="tutor-quick">
@@ -1290,6 +1290,28 @@
 
   </main>
 
+  <!-- Quick help: a chat in the corner for short questions. It offers a full lesson when one would help. -->
+  <div class="helper" id="helper">
+    <section class="helper-panel" id="helper-panel" hidden aria-label="Quick help">
+      <header class="helper-head">
+        <span class="helper-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M9.5 9.6a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.6"/><circle cx="12" cy="15" r=".5"/></svg></span>
+        <div class="helper-head-text"><strong>Quick help</strong><span>Short answers to study questions</span></div>
+        <button class="helper-x" id="helper-close" type="button" aria-label="Close quick help"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </header>
+      <div class="helper-log" id="helper-log" role="log" aria-live="polite" aria-label="Conversation"></div>
+      <form class="helper-form" id="helper-form">
+        <label class="visually-hidden" for="helper-input">Your question</label>
+        <textarea class="helper-input" id="helper-input" rows="1" maxlength="500" placeholder="Ask a quick question" enterkeyhint="send" autocomplete="off"></textarea>
+        <button class="helper-send" type="submit" aria-label="Send question"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M12.5 6l6 6-6 6"/></svg></button>
+      </form>
+      <p class="helper-note" id="helper-note"><strong id="helper-left"></strong>Answered by Google's Gemini. It can be wrong, so check anything important. <a href="privacy.html">Privacy</a></p>
+    </section>
+    <button class="helper-fab" id="helper-open" type="button" aria-expanded="false" aria-controls="helper-panel">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4.5 3.5V17H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/><path d="M9.5 9.6a2.5 2.5 0 1 1 3.6 2.2c-.7.4-1.1.9-1.1 1.6"/><circle cx="12" cy="15" r=".5"/></svg>
+      <span>Ask</span>
+    </button>
+  </div>
+
   <footer class="wrap foot">
     <p>AI-made study sets can contain mistakes, so double-check anything important.</p>
     <p>© 2026 Shashank J Reddy and Kush Gupta. All rights reserved. <a href="terms.html">Terms of Use</a> <a href="privacy.html">Privacy Policy</a> <a href="#" id="footer-app" hidden>Android app</a></p>
@@ -1339,5 +1361,6 @@
 <script src="sims.js"></script>
 <script src="tutor.js"></script>
 <script src="curriculum.js"></script>
+<script src="helper.js"></script>
 </body>
 </html>

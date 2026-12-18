@@ -3477,12 +3477,13 @@ function setCourse(c) {
   if (state.course) $("tutor-course-text").textContent = `${state.course.code} · ${state.course.section ? `${state.course.section} ${state.course.sectionTitle}` : `Chapter ${state.course.chapter}: ${state.course.chapterTitle}`}`;
 }
 $("tutor-course-x")?.addEventListener("click", () => { setCourse(null); tellTutor("[app: The student has stopped following a course section. Teach whatever they ask for next at their grade's level.]"); });
-function teach(request, { title = "", material = "", course = null } = {}) {
+function teach(request, { title = "", material = "", course = null, label = "Using your set" } = {}) {
   goPage("learn");
   if (material) setCourse(course);
   state.pending = material ? { title, material: String(material).slice(0, 6000), course: Boolean(course) } : null;
   $("tutor-pending").hidden = !material;
   $("tutor-pending-title").textContent = title;
+  $("tutor-pending-label").textContent = label; // "Using your set", or "Lesson from quick help:" when the helper set it up
   ui.input.value = String(request).slice(0, 500);
   autosize();
   showTab("chat");
