@@ -1,7 +1,7 @@
 /* Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 
    Quick help: the chat in the corner.
-   A student types a quick question and gets a short answer (POST /api/tutor, action "ask").
+   A student types a quick question and gets a short answer from Claude (POST /api/practice, action "ask").
    When the answer says a proper lesson would help, the chat offers one; saying yes opens Learn
    with that lesson already set up for the AI teacher (tutor.teach).
    It keeps out of the way where it would spoil the point: it is hidden on Learn (the teacher is
@@ -69,7 +69,7 @@ async function ask(text) {
   bubble("student", question);
   const wait = bubble("helper", "Thinking…"); wait.classList.add("is-waiting");
   try {
-    const res = await fetch(`${API}/api/tutor`, { method: "POST", headers: aiHeaders(true), body: JSON.stringify({ action: "ask", device: DEVICE_ID, question, history: turns.slice(-6), page: currentPage, studying: studying(), grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) || "" : "" }) });
+    const res = await fetch(`${API}/api/practice`, { method: "POST", headers: aiHeaders(true), body: JSON.stringify({ action: "ask", device: DEVICE_ID, question, history: turns.slice(-6), page: currentPage, studying: studying(), grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) || "" : "" }) });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.answer) {
       wait.classList.remove("is-waiting"); wait.classList.add("is-error");
