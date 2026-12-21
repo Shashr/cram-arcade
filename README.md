@@ -1,20 +1,20 @@
-# Cram Arcade
+# Study Saga
 
 **Turn your notes into games.** Paste class notes, attach a PDF, Word file or photo, or just
-say a topic out loud, and Cram Arcade uses AI to build flashcards, a quiz, a matching game and
+say a topic out loud, and Study Saga uses AI to build flashcards, a quiz, a matching game and
 a boss battle from it. Students earn arcade tickets for real studying, teachers see which
 questions their class keeps missing, and a calendar plans study sessions before each test.
 
 **Try it now:** https://cram-arcade.vercel.app (works in any browser, no install or account needed) &nbsp;·&nbsp; **Android app:** download it from the site on any Android phone
 
 <p>
-  <img src="docs/screenshots/home.png" alt="Cram Arcade home page with upcoming tests and the study set maker" width="62%">
+  <img src="docs/screenshots/home.png" alt="Study Saga home page with upcoming tests and the study set maker" width="62%">
   <img src="docs/screenshots/boss.png" alt="Boss battle against The Deadline, with energy attacks and a countdown" width="30%">
 </p>
 
 ## Why I built it
 
-Quizlet and Blooket are two of the most-used study tools at my school. However, they get repetitive and boring, and setting up flashcards by hand takes a lot of time. I built Cram Arcade as a faster and more fun way for students to study: you give it your notes, and it builds the cards, quiz and games for you. I made it as interactive as possible, because I’ve found that’s one of the best ways to learn a concept fast.
+Quizlet and Blooket are two of the most-used study tools at my school. However, they get repetitive and boring, and setting up flashcards by hand takes a lot of time. I built Study Saga as a faster and more fun way for students to study: you give it your notes, and it builds the cards, quiz and games for you. I made it as interactive as possible, because I’ve found that’s one of the best ways to learn a concept fast.
 
 ## Features
 
@@ -139,7 +139,7 @@ ones that apply to it:
 **Helping build it?** Start with [CONTRIBUTING.md](CONTRIBUTING.md): setup in VS Code, free test mode
 (`npm run dev`), the one-command test (`npm test`) and how changes go live.
 
-To just use Cram Arcade, open **https://cram-arcade.vercel.app**. Nothing to install.
+To just use Study Saga, open **https://cram-arcade.vercel.app**. Nothing to install.
 The steps below are only for someone who wants to run or change the code on their own computer.
 
 1. Install [Node.js](https://nodejs.org) (version 22 or newer).
@@ -177,10 +177,10 @@ determined friend could fake theirs; the server caps how many tickets one report
 Optional. Without it, everything still works on one device, and tests can be added by hand.
 
 1. Go to [console.cloud.google.com](https://console.cloud.google.com) and create a project
-   called "Cram Arcade".
+   called "Study Saga".
 2. **APIs & Services → Library**: search for **Google Calendar API** and click **Enable**.
 3. **Google Auth Platform → Branding** (called "OAuth consent screen" in some versions): app
-   name "Cram Arcade" and your email. **Audience**: External. While the app is in
+   name "Study Saga" and your email. **Audience**: External. While the app is in
    **Testing**, add each person who will sign in (you and your friends, up to 100) under
    **Test users**.
 4. **Data Access**: add the scope `.../auth/calendar.readonly`.
@@ -223,7 +223,7 @@ tests in their Outlook calendar. "Share to Teams" and join links work without an
 
 1. Go to the [Microsoft Entra admin center](https://entra.microsoft.com) (a free personal
    Microsoft account works) and open **App registrations → New registration**.
-2. Name: "Cram Arcade". **Supported account types**: "Accounts in any organizational
+2. Name: "Study Saga". **Supported account types**: "Accounts in any organizational
    directory and personal Microsoft accounts".
 3. **Redirect URI**: choose **Single-page application (SPA)** and enter
    `http://localhost:3000/`. Later add your Vercel link too (like `https://cram-arcade.vercel.app/`)
@@ -234,14 +234,14 @@ tests in their Outlook calendar. "Share to Teams" and join links work without an
    `MICROSOFT_CLIENT_ID`, and set `SESSION_SECRET` (any long random text).
 
 **School accounts:** many school boards only allow apps their IT team has approved. If a
-student sees "Your school needs to approve Cram Arcade", a teacher can ask IT to grant
+student sees "Your school needs to approve Study Saga", a teacher can ask IT to grant
 admin consent for the app (they'll need the client ID). Personal accounts work right away.
 
 </details>
 
 ## Install it as an app
 
-Cram Arcade is an installable web app: it has an app icon, opens full-screen, and works
+Study Saga is an installable web app: it has an app icon, opens full-screen, and works
 offline (study sets you've saved still play with no internet).
 
 - **On a phone:** open the site in Chrome and tap **Install app** at the top (or Chrome's

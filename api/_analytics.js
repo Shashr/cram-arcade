@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Usage counts for the developers: how many times each thing happened per day, how many
 // different accounts were active, and where new students came from. The daily totals use
 // scrambled ids. Separately, each account has a small activity record (how many times it used

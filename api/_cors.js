@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Lets the Android app (which runs its own copy of the page at https://localhost)
 // call these api/ functions. Other websites still can't.
 const APP_ORIGINS = new Set(["https://localhost", "capacitor://localhost", "http://localhost"]);

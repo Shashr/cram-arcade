@@ -1,10 +1,10 @@
 <!doctype html>
-<!-- Cram Arcade © 2026 Shashank J Reddy. All rights reserved. Not licensed for reuse; see LICENSE. -->
+<!-- Study Saga © 2026 Shashank J Reddy. All rights reserved. Not licensed for reuse; see LICENSE. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Cram Arcade</title>
+  <title>Study Saga</title>
   <meta name="description" content="Turn your notes into flashcards, a quiz, a matching game, and a boss battle.">
   <link rel="preload" href="fonts/bungee-400.woff" as="font" type="font/woff" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -17,9 +17,9 @@
   <a class="skip-link" href="#main">Skip to main content</a>
   <header class="appbar">
     <div class="appbar-inner">
-      <a class="brand" href="#home" aria-label="Cram Arcade home">
+      <a class="brand" href="#home" aria-label="Study Saga home">
         <span class="bulbs" aria-hidden="true"></span>
-        <span class="brand-word" aria-hidden="true"><span class="logo-cram">Cram</span><span class="logo-arcade">Arcade</span></span>
+        <span class="brand-word" aria-hidden="true"><span class="logo-cram">Study</span><span class="logo-arcade">Saga</span></span>
       </a>
       <nav class="tabbar" aria-label="Main">
         <button class="tab-btn" id="go-home" type="button" data-go="home" aria-current="page">
@@ -233,13 +233,13 @@
       <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
     </div>
     <p>The app sends real reminders before your tests, even when it's closed, and buzzes when you hit the boss.</p>
-    <a class="btn btn-primary getapp-download" href="/downloads/cram-arcade.apk" download>Download Cram Arcade</a>
+    <a class="btn btn-primary getapp-download" href="/downloads/cram-arcade.apk" download>Download Study Saga</a>
     <p class="muted small" id="getapp-version"></p>
     <h3 class="sheet-sub">Installing it</h3>
     <ol class="getapp-steps">
-      <li>Tap <strong>Download Cram Arcade</strong>, then open the file when it finishes.</li>
+      <li>Tap <strong>Download Study Saga</strong>, then open the file when it finishes.</li>
       <li>If your phone asks, allow your browser to install apps (Settings → <strong>Allow from this source</strong>), then go back.</li>
-      <li>Tap <strong>Install</strong>. Cram Arcade shows up with your other apps.</li>
+      <li>Tap <strong>Install</strong>. Study Saga shows up with your other apps.</li>
     </ol>
     <p class="muted small">Your phone may warn that the app isn't from Google Play yet. That's expected while it's in early access.</p>
   </dialog>
@@ -315,7 +315,7 @@
       <input id="tutor-import-file" class="visually-hidden" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/*" multiple>
       <p class="muted small" id="tutor-import-list"></p>
       <p class="status error" id="tutor-import-error" role="alert"></p>
-      <p class="muted small">Your questions and files are sent to Google's Gemini to be read, and Cram Arcade doesn't keep them.</p>
+      <p class="muted small">Your questions and files are sent to Google's Gemini to be read, and Study Saga doesn't keep them.</p>
       <div class="tutor-form-actions"><button class="btn btn-primary" type="submit">Build my lesson plan</button></div>
     </form>
   </dialog>
@@ -395,7 +395,7 @@
       <button class="sheet-close" type="button" data-close aria-label="Close">×</button>
     </div>
     <div class="set-row board-optout">
-      <div class="set-text"><span class="set-name" id="bn-show">Show me on the leaderboard</span><span class="set-hint">Only your first name and your streak are shown, to everyone using Cram Arcade.</span></div>
+      <div class="set-text"><span class="set-name" id="bn-show">Show me on the leaderboard</span><span class="set-hint">Only your first name and your streak are shown, to everyone using Study Saga.</span></div>
       <button id="board-show" class="switch-btn" type="button" aria-pressed="true" aria-labelledby="bn-show"><span class="switch-track" aria-hidden="true"></span><span class="switch-state">On</span></button>
     </div>
     <div id="board-body"></div>
@@ -435,7 +435,7 @@
       <!-- 1. Greeting -->
       <header class="page-head" id="home-head">
         <div class="page-head-text">
-          <h1 class="page-title" id="my-hello">Welcome to Cram Arcade.</h1>
+          <h1 class="page-title" id="my-hello">Welcome to Study Saga.</h1>
           <p class="page-sub" id="my-next">Make a study set, then learn it, practise it and test yourself.</p>
         </div>
         <div class="page-head-action">
@@ -460,7 +460,7 @@
           <!-- A new study set: a compact bar once there are sets, the big welcome for someone new -->
           <section class="create-hero" id="create-hero" aria-labelledby="create-hero-title">
             <h2 class="create-title" id="create-hero-title">What are you studying today?</h2>
-            <p class="create-sub">Type a topic or add your notes. Cram Arcade turns it into flashcards, a quiz, practice questions and a mock exam.</p>
+            <p class="create-sub">Type a topic or add your notes. Study Saga turns it into flashcards, a quiz, practice questions and a mock exam.</p>
             <form class="create-form" id="home-create-form">
               <label class="visually-hidden" for="home-topic">Topic or notes</label>
               <input id="home-topic" class="text-input create-input" maxlength="200" autocomplete="off" placeholder="A topic, like photosynthesis or the causes of World War I" enterkeyhint="go">
@@ -808,7 +808,7 @@
           </div>
         </div>
         <p id="status" class="status" role="status"></p>
-        <p class="muted small form-note" id="form-note">Your notes and files are sent to Anthropic's Claude to make the set, and Cram Arcade doesn't keep them. Don't include passwords or private details. <a href="privacy.html">Privacy Policy</a></p>
+        <p class="muted small form-note" id="form-note">Your notes and files are sent to Anthropic's Claude to make the set, and Study Saga doesn't keep them. Don't include passwords or private details. <a href="privacy.html">Privacy Policy</a></p>
       </form>
 
       <form id="own-form" class="maker" hidden>

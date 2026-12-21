@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // A stand-in for Supabase's REST API, backed by a real local PostgreSQL with supabase/schema.sql
 // loaded. It answers POST /rest/v1/rpc/<function> the way Supabase does for a function that
 // takes one jsonb argument named p, so the SQL that runs in tests is the SQL that runs online.

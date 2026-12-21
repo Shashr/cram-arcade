@@ -1,4 +1,4 @@
-// Cram Arcade © 2026. All rights reserved. See LICENSE.
+// Study Saga © 2026. All rights reserved. See LICENSE.
 /* ---------- The Tower's world ----------
    Loaded before arcade.js. A pixel-art scene on a canvas: a stone tower over a lava canyon.
    It only draws what the game tells it (arcade.js owns the rules):

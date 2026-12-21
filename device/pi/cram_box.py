@@ -2,7 +2,7 @@
 """
 Cram Box - Raspberry Pi side.
 
-The Pi is the "brain". It gets flashcards and quiz questions from the Cram Arcade
+The Pi is the "brain". It gets flashcards and quiz questions from the Study Saga
 website (the same /api/generate route the website uses), runs the study sessions,
 tracks what you know with spaced repetition, and tells the Arduino what to draw.
 
@@ -200,10 +200,10 @@ def choose(link, title, items):
             return None
 
 
-# ---------------------------------------------------------------- talking to Cram Arcade
+# ---------------------------------------------------------------- talking to Study Saga
 
 def generate(api, topic):
-    """Ask the Cram Arcade website to make a study set, exactly like the browser does."""
+    """Ask the Study Saga website to make a study set, exactly like the browser does."""
     req = urllib.request.Request(
         api.rstrip("/") + "/api/generate",
         data=json.dumps({"text": topic}).encode(),
@@ -220,7 +220,7 @@ def generate(api, topic):
             msg = None
         raise RuntimeError(msg or f"The website gave error {e.code}.")
     except (urllib.error.URLError, TimeoutError, OSError):
-        raise RuntimeError("Can't reach the Cram Arcade website. Check the Wi-Fi and the --api link.")
+        raise RuntimeError("Can't reach the Study Saga website. Check the Wi-Fi and the --api link.")
     if not data.get("cards"):
         raise RuntimeError("The website didn't send any flashcards back.")
     return data
@@ -235,7 +235,7 @@ def load_deck(api, topic, link, fresh=False):
     path = DECK_DIR / f"{slug(topic)}.json"
     if path.exists() and not fresh:
         return json.loads(path.read_text())
-    screen(link, "MAKING DECK", wrap(topic) + ["", "Asking Cram Arcade...", "(about 20 seconds)"])
+    screen(link, "MAKING DECK", wrap(topic) + ["", "Asking Study Saga...", "(about 20 seconds)"])
     deck = generate(api, topic)
     deck["topic"] = topic
     DECK_DIR.mkdir(exist_ok=True)
@@ -385,12 +385,12 @@ def quiz(link, deck):
 def main():
     parser = argparse.ArgumentParser(description="Cram Box study device (Raspberry Pi side)")
     parser.add_argument("--api", default=os.environ.get("CRAM_API"),
-                        help="your Cram Arcade website, e.g. https://cram-arcade.vercel.app")
+                        help="your Study Saga website, e.g. https://cram-arcade.vercel.app")
     parser.add_argument("--port", default="auto", help="Arduino port (auto, /dev/ttyACM0, COM3...)")
     parser.add_argument("--sim", action="store_true", help="no hardware: draw the screen in the terminal")
     args = parser.parse_args()
     if not args.api:
-        sys.exit("Tell me where Cram Arcade is, e.g.  --api https://cram-arcade.vercel.app")
+        sys.exit("Tell me where Study Saga is, e.g.  --api https://cram-arcade.vercel.app")
 
     link = SimLink() if args.sim else ArduinoLink(args.port)
     progress = load_progress()

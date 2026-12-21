@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Accounts and school life: the sign-in popup visitors see, email and password accounts,
 // setting up your grade and subjects, and the real results you type in after a test.
 // Loads after app.js, practice.js and sets.js and uses their helpers ($, el, player, ...).
@@ -147,7 +147,7 @@ async function renderPlans() {
   body.replaceChildren();
   if (!plans) { body.append(el("p", "", "Couldn't load the plans. Check your connection and open this again.")); return; }
   const mine = isSignedIn() ? (account.plan || "free") : "";
-  body.append(el("p", "plans-lead", pricing?.onSale ? "" : "Everything in Cram Arcade is free right now. Premium isn't on sale yet, so there's nothing to buy and no card to enter."));
+  body.append(el("p", "plans-lead", pricing?.onSale ? "" : "Everything in Study Saga is free right now. Premium isn't on sale yet, so there's nothing to buy and no card to enter."));
   const table = el("table", "plans-table");
   const head = el("tr", "");
   head.append(el("th", "", ""));
@@ -232,7 +232,7 @@ function emailBox() {
     box.append(seg);
   } else {
     box.append(el("h3", "auth-title", "Reset your password"));
-    box.append(el("p", "muted small", "Use the recovery code you were given when you created your account. Cram Arcade doesn't send emails, so there is no reset link."));
+    box.append(el("p", "muted small", "Use the recovery code you were given when you created your account. Study Saga doesn't send emails, so there is no reset link."));
   }
   const form = el("form", "auth-form");
   form.id = "email-form";
@@ -366,7 +366,7 @@ function recoveryPanel() {
   const box = el("div", "recovery");
   box.id = "recovery";
   box.append(el("h3", "auth-title", "Save your recovery code"));
-  box.append(el("p", "", "If you forget your password, this code is the only way back into your account. Cram Arcade doesn't send emails, so there is no reset link."));
+  box.append(el("p", "", "If you forget your password, this code is the only way back into your account. Study Saga doesn't send emails, so there is no reset link."));
   const code = el("p", "recovery-code", account.recoveryCode);
   code.id = "recovery-code";
   box.append(code);

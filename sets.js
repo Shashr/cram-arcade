@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 /* Editing study sets, remembering mistakes, and Quick practice.
    Loaded after app.js and practice.js, and shares their helpers ($, el, savedSets, sess …).
 

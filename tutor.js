@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 /* ---------- Learn: the live AI tutor ----------
    A tutor you talk to. It listens, answers out loud, writes and draws on the whiteboard as it
    explains, checks you understood, writes practice questions, and remembers how you learn.

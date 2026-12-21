@@ -3,14 +3,14 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Run Cram Arcade (free fake AI)",
+      "name": "Run Study Saga (free fake AI)",
       "type": "node",
       "request": "launch",
       "program": "${workspaceFolder}/tests/stack.mjs",
       "console": "integratedTerminal"
     },
     {
-      "name": "Run Cram Arcade (real AI, uses your .env key)",
+      "name": "Run Study Saga (real AI, uses your .env key)",
       "type": "node",
       "request": "launch",
       "program": "${workspaceFolder}/server.js",

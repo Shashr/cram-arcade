@@ -1,4 +1,4 @@
-# Cram Arcade roadmap and status
+# Study Saga roadmap and status
 
 Tracks the master improvement brief (Dec 1, 2026). "Done" means built, covered by `npm test`
 and checked on screen. Anything only checked with the fake AI says so.

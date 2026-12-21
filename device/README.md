@@ -1,11 +1,11 @@
-# Cram Box: the hardware side of Cram Arcade
+# Cram Box: the hardware side of Study Saga
 
 A small desk device that quizzes you away from your phone. It pulls AI-made flashcards
-and quiz questions from the Cram Arcade website, shows them on a little screen, and you
+and quiz questions from the Study Saga website, shows them on a little screen, and you
 answer with 4 buttons. Cards you miss come back sooner (spaced repetition).
 
 ```
-Cram Arcade website ──Wi-Fi──▶ Raspberry Pi ──USB serial──▶ Arduino Uno ──▶ OLED screen, buzzer
+Study Saga website ──Wi-Fi──▶ Raspberry Pi ──USB serial──▶ Arduino Uno ──▶ OLED screen, buzzer
   (/api/generate)               "the brain"                 "the controller" ◀── 4 buttons
                                 study logic, saved decks,
                                 spaced repetition
@@ -106,7 +106,7 @@ to `SH1106_128x64` near the top of the code. If still blank, change `0x3C` to `0
 
 ---
 
-## 4. Put Cram Arcade online (so the Pi can reach it)
+## 4. Put Study Saga online (so the Pi can reach it)
 
 The Pi gets cards from your website, so it has to be on the internet.
 
@@ -181,7 +181,7 @@ To see what it's doing: `journalctl -u cram-box -f`. After changing code: `sudo 
 ## 7. How to use it
 
 - **Menu:** A = up, B = down, C = select, D = back.
-- **Pick a topic** → Flashcards, Quiz, or New deck. The first time, it asks Cram Arcade to make
+- **Pick a topic** → Flashcards, Quiz, or New deck. The first time, it asks Study Saga to make
   the deck (about 20 seconds). After that it's saved on the Pi, so it works offline.
 - **Flashcards:** A flips. Then B = got it, C = missed it. D goes back to the menu.
   The `[1/5]` at the top is the card's box: missed cards drop to box 1 and come back in a few cards;
@@ -196,7 +196,7 @@ To see what it's doing: `journalctl -u cram-box -f`. After changing code: `sudo 
 |---|---|
 | "No Arduino found" | Check the USB cable. On the Pi, `ls /dev/ttyACM*` should show something. Try `--port /dev/ttyACM0` (Pi) or `--port COM3` (Windows). |
 | "The Arduino isn't answering" | Re-upload `cram_box.ino`. Close the Arduino IDE Serial Monitor (only one program can use the port). |
-| "Can't reach the Cram Arcade website" | Open your link in a browser. Check the Pi's Wi-Fi: `ping google.com`. |
+| "Can't reach the Study Saga website" | Open your link in a browser. Check the Pi's Wi-Fi: `ping google.com`. |
 | "You've made a lot of study sets" | The website allows 10 new decks per hour. Wait, or use decks you already made. |
 | Weird letters on the screen | The screen only has plain English characters. The Pi replaces most fancy ones automatically. |
 | A button does nothing | Check that its other leg goes to GND, diagonally across the button. Rotate the button 90°. |

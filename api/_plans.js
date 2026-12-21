@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // What each plan includes. This is the one place the two plans differ, and the server
 // reads it for every AI request, so a plan can't be changed from the browser.
 //

@@ -1,11 +1,11 @@
-/* Cram Arcade © 2026 Shashank J Reddy. All rights reserved. Not licensed for reuse; see LICENSE. */
+/* Study Saga © 2026 Shashank J Reddy. All rights reserved. Not licensed for reuse; see LICENSE. */
 /* Fonts are served from this site (not Google Fonts), so loading the app tells no one else
    who is visiting. Both are SIL Open Font License; the licences are in fonts/. */
 @font-face { font-family: "Atkinson Hyperlegible"; src: url("fonts/atkinson-400.woff") format("woff"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "Atkinson Hyperlegible"; src: url("fonts/atkinson-700.woff") format("woff"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Bungee"; src: url("fonts/bungee-400.woff") format("woff"); font-weight: 400; font-display: swap; }
 
-/* Cram Arcade
+/* Study Saga
    Concept: an arcade at night. One dark theme everywhere: the page is a deep ink-indigo
    room with a single soft light from above, and everything sits on raised dark surfaces
    with a ledge underneath, like cabinets and buttons. Light "paper" appears only where you
@@ -1187,7 +1187,7 @@ textarea:focus, .text-input:focus { border-color: var(--yellow); outline: none; 
 .file-remove { font: inherit; font-size: 1.1rem; line-height: 1; width: 28px; height: 28px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .file-remove:hover { color: var(--bad); background: var(--panel); }
 
-/* "Cram Arcade was updated" bar */
+/* "Study Saga was updated" bar */
 .update-bar {
   position: fixed; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); z-index: 70;
   transform: translateX(-50%); display: flex; align-items: center; gap: 12px;

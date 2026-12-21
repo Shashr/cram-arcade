@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // The developers' side: usage totals, and giving an account a plan for testing.
 //
 //   POST { action: "visit", src }                      (anyone)     -> { ok }   a browser's first visit, and where it came from
@@ -157,7 +157,7 @@ export default async function handler(req, res) {
       const cols = ["ai_set", "ai_lesson", "ai_question", "ai_practice", "learn", "practice", "exam", "game_cards", "game_quiz", "game_match", "game_boss", "visit", "signup", "signin", "open", "setup_done", "test_added", "result_added", "account_deleted", ...VIEWS.map((v) => `view_${v}`), ...CLICKS.map((c) => `click_${c}`)];
       const rows = [["date", "active_accounts", ...cols].join(","), ...data.days.map((d) => [d.date, d.active, ...cols.map((c) => d.events[c] || 0)].join(","))];
       res.setHeader("content-type", "text/csv; charset=utf-8");
-      res.setHeader("content-disposition", `attachment; filename="cram-arcade-usage-${data.days.at(-1).date}.csv"`);
+      res.setHeader("content-disposition", `attachment; filename="study-saga-usage-${data.days.at(-1).date}.csv"`);
       return res.status(200).end(rows.join("\n") + "\n");
     }
     const [dayCost, monthCost] = await Promise.all([db.hgetall(`ai:${toronto()}`), db.hgetall(`aim:${toronto().slice(0, 7)}`)]);

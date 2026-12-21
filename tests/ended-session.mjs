@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // A sign-in from a deleted account must not keep using the AI (study sets, practice, tutor).
 // Run with: node tests/ended-session.mjs
 import { startStack } from "./stack.mjs";

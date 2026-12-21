@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Study streaks: how many days in a row a student has finished something (a lesson, a
 // practice session, a mock exam or a game round). Counted here on the server from the same
 // reports the usage counts use, so a streak can't be typed into the browser. Days run

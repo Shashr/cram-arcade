@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Signed sign-in sessions, shared by account.js (which creates them) and generate.js
 // (which uses them to give signed-in players their own AI limit).
 import crypto from "node:crypto";

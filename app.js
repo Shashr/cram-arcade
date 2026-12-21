@@ -1,5 +1,5 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. Not licensed for reuse; see LICENSE.
-// Cram Arcade front end: flashcards, quiz, and a matching game.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. Not licensed for reuse; see LICENSE.
+// Study Saga front end: flashcards, quiz, and a matching game.
 
 // In the Android app (Capacitor) the page runs from the phone itself, so server calls
 // go to the live site. On the website they stay on the same site.
@@ -415,7 +415,7 @@ placeNav();
 // The note under the notes box says exactly where the notes go, for this screen.
 function renderFormNote() {
   const note = $("form-note");
-  const where = "Your notes and files are sent to Anthropic's Claude to make the set, and Cram Arcade doesn't keep them.";
+  const where = "Your notes and files are sent to Anthropic's Claude to make the set, and Study Saga doesn't keep them.";
   note.replaceChildren(document.createTextNode(`${where} Don't include passwords or private details. `));
   const a = document.createElement("a");
   a.href = "privacy.html";
@@ -1991,7 +1991,7 @@ async function microsoftLogin(intent) {
 // Turn Microsoft's error into something a student can act on.
 function msErrorMessage(code, description = "") {
   if (/AADSTS65001|AADSTS90094|admin|consent/i.test(`${code} ${description}`)) {
-    return "Your school needs to approve Cram Arcade before you can sign in with your school account. Ask your teacher to ask IT to approve it, or sign in with a personal account for now.";
+    return "Your school needs to approve Study Saga before you can sign in with your school account. Ask your teacher to ask IT to approve it, or sign in with a personal account for now.";
   }
   if (code === "access_denied") return "Sign-in was cancelled.";
   return "Microsoft sign-in didn't work. Try again.";
@@ -2115,7 +2115,7 @@ function studyPlanFile(test) {
   const pad = (n) => String(n).padStart(2, "0");
   const stamp = new Date().toISOString().replace(/[-:]/g, "").slice(0, 15) + "Z";
   const escape = (s) => String(s).replace(/[\\;,]/g, (c) => "\\" + c).replace(/\n/g, "\\n");
-  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Cram Arcade//Study plan//EN", "CALSCALE:GREGORIAN"];
+  const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Study Saga//Study plan//EN", "CALSCALE:GREGORIAN"];
   for (const session of sessionsFor(test.id)) {
     const start = sessionTime(session);
     const end = new Date(start.getTime() + 30 * 60000);
@@ -2150,7 +2150,7 @@ function renderTests() {
   if (typeof renderDash === "function") renderDash();
   const tests = upcomingTests();
   if (!tests.length) {
-    list.append(el("p", "tests-none", "Nothing added yet. Add a test and Cram Arcade counts down and reminds you to study."));
+    list.append(el("p", "tests-none", "Nothing added yet. Add a test and Study Saga counts down and reminds you to study."));
     return;
   }
   const sets = savedSets();
@@ -2324,7 +2324,7 @@ function showCalendarPicker(found) {
     box.append(ok);
     return;
   }
-  box.append(el("p", "label", `Found ${fresh.length} test${fresh.length === 1 ? "" : "s"} in your calendar. Which ones should Cram Arcade track?`));
+  box.append(el("p", "label", `Found ${fresh.length} test${fresh.length === 1 ? "" : "s"} in your calendar. Which ones should Study Saga track?`));
   const list = el("div", "cal-list");
   fresh.forEach((t, i) => {
     const row = el("label", "cal-row");
@@ -2605,7 +2605,7 @@ function showReminderPop(session) {
   $("reminder-pop").hidden = false;
   fx.play("enrage");
   if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-    try { new Notification("Cram Arcade: study time!", { body: sessionTitle(session) }); } catch { /* ignore */ }
+    try { new Notification("Study Saga: study time!", { body: sessionTitle(session) }); } catch { /* ignore */ }
   }
 }
 function checkReminders() {
@@ -3537,7 +3537,7 @@ function renderDashboard() {
   const teams = el("a", "btn teams-btn");
   teams.href = "https://teams.microsoft.com/share?" + new URLSearchParams({
     href: joinLink,
-    msgText: `Join our Cram Arcade class "${d.className}": open the link, or go to Classroom and type the code ${d.code}.`,
+    msgText: `Join our Study Saga class "${d.className}": open the link, or go to Classroom and type the code ${d.code}.`,
     preview: "true",
   });
   teams.target = "_blank";
@@ -5986,7 +5986,7 @@ if (!NATIVE && location.protocol === "https:") {
     const bar = el("div", "update-bar");
     bar.id = "update-bar";
     bar.setAttribute("role", "status");
-    bar.append(el("span", "", "Cram Arcade was updated."));
+    bar.append(el("span", "", "Study Saga was updated."));
     const go = el("button", "btn btn-primary btn-small", "Refresh");
     go.type = "button";
     go.addEventListener("click", () => location.reload());
@@ -6046,7 +6046,7 @@ if (!NATIVE) {
     // On Android phones, a card at the top of Home (the top bar has no room for it).
     const card = el("div", "reminder reminder-update app-promo");
     const text = el("p", "reminder-text");
-    text.append(el("strong", "", "Get the Cram Arcade app."), " Reminders before your tests, even when the app is closed.");
+    text.append(el("strong", "", "Get the Study Saga app."), " Reminders before your tests, even when the app is closed.");
     const go = el("button", "btn btn-primary", "Get the app");
     go.type = "button";
     go.addEventListener("click", () => openSheet("getapp"));
@@ -6066,7 +6066,7 @@ if (!NATIVE) {
     if (!mine?.build || !latest?.build || latest.build <= mine.build) return;
     const card = el("div", "reminder reminder-update");
     const text = el("p", "reminder-text");
-    text.append(el("strong", "", "A new version of Cram Arcade is ready."), " Your tickets and sets stay put.");
+    text.append(el("strong", "", "A new version of Study Saga is ready."), " Your tickets and sets stay put.");
     const go = el("button", "btn btn-primary", "Update");
     go.type = "button";
     go.addEventListener("click", () => { location.href = `${API}/downloads/cram-arcade.apk`; });
@@ -6085,7 +6085,7 @@ loadSet(EXAMPLE_SET, "example");
 renderSaved();
 
 /* ---------- First-visit tour ----------
-   The first time someone opens Cram Arcade, a welcome card offers a tour of the main
+   The first time someone opens Study Saga, a welcome card offers a tour of the main
    features: everything
    goes dark except the one being explained, with a card beside it. It can be skipped at any
    point and replayed from the account panel. */
@@ -6095,7 +6095,7 @@ const TOUR_STEPS = [
   { target: ["#mode-learn", "#nav-learn"], title: "1. Learn", text: "The AI teacher explains a topic on a whiteboard, checks you're following, and answers your questions." },
   { target: ["#mode-practice", "#nav-practice"], title: "2. Practice", text: "Practice sessions at your level with different kinds of questions, plus flashcards, a quiz, a match game and boss battles. You get feedback on every answer." },
   { target: ["#mode-assess", "#nav-assess"], title: "3. Assess", text: "Sit a mock exam, timed or not. You get marks, a breakdown by topic and question type, and what to work on next." },
-  { target: "#nav-progress", title: "Tests and progress", text: "Add your tests and Cram Arcade counts down and plans study sessions. Afterwards, type in your mark and watch each subject over time." },
+  { target: "#nav-progress", title: "Tests and progress", text: "Add your tests and Study Saga counts down and plans study sessions. Afterwards, type in your mark and watch each subject over time." },
   { target: "#ticket-count", title: "Tickets, levels and prizes", text: "Studying earns tickets and levels. Tap here for the prize counter. Your crew and your class are in the menu under your name (or at the side on a wide screen)." },
   { target: ".tabbar", title: "Getting around", text: "Home, Learn, Practice, Games, Assess, Progress and your Library of saved sets." },
   { target: "#nav-create", title: "Create is always here", text: "Wherever you are, this starts a new study set." },
@@ -6153,7 +6153,7 @@ function showWelcome() {
   tour.spot.classList.add("none");
   tour.card.className = "tour-card center";
   tour.card.replaceChildren();
-  const h = el("h2", "tour-title", "Welcome to Cram Arcade!");
+  const h = el("h2", "tour-title", "Welcome to Study Saga!");
   h.id = "tour-title";
   const p = el("p", "", "Turn your notes into games, lessons and quizzes. Want a quick look around?");
   const row = el("div", "tour-age");

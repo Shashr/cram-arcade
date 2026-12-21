@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // The developers' dashboard. This file is public like every other script, and it holds no
 // data: it asks the server for the report with the signed-in account, and the server
 // decides whether that account is a developer. For anyone else it shows one sentence.
@@ -512,7 +512,7 @@ async function loadAccounts() {
 }
 async function start() {
   const status = $("admin-status");
-  if (!session) { status.textContent = "This page is for the developers. Sign in to Cram Arcade first."; return; }
+  if (!session) { status.textContent = "This page is for the developers. Sign in to Study Saga first."; return; }
   if (!(await load())) return;
   $("admin-body").hidden = false;
   $("ad-period").hidden = false;
@@ -625,13 +625,13 @@ const save = (blob, name) => {
 $("ad-csv").addEventListener("click", async () => {
   const res = await fetch("/api/admin?format=csv", { headers: auth });
   if (!res.ok) return;
-  save(await res.blob(), (res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || "cram-arcade-usage.csv");
+  save(await res.blob(), (res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/)?.[1] || "study-saga-usage.csv");
 });
 // A cell starting with = + - @ would run as a formula in a spreadsheet, so it gets a ' in front.
 const csvCell = (v) => { let t = String(v ?? ""); if (/^[=+\-@\t\r]/.test(t)) t = `'${t}`; return `"${t.replace(/"/g, '""')}"`; };
 $("ad-acct-csv").addEventListener("click", () => {
   const cols = ["name", "email", "provider", "plan", "first", "last", "days", "source", "campaign", "platform", "device", "grade", "ossd", "sets", "tutor", "practice", "exams", "games", "opens"];
   const lines = [cols.join(","), ...users.all.map((u) => cols.map((c) => csvCell(c === "provider" ? PROVIDER[u.provider] || u.provider : c === "ossd" ? (u.ossd ? "yes" : "") : u[c])).join(","))];
-  save(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), `cram-arcade-students-${todayIso()}.csv`);
+  save(new Blob([lines.join("\n") + "\n"], { type: "text/csv" }), `study-saga-students-${todayIso()}.csv`);
 });
 start();

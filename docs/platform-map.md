@@ -1,4 +1,4 @@
-# Learn, Practice, Assess: how Cram Arcade is organised (Dec 1, 2026)
+# Learn, Practice, Assess: how Study Saga is organised (Dec 1, 2026)
 
 ## Before
 

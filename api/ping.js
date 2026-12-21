@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Asks the accounts database one tiny question. Vercel calls this once a day (see "crons" in
 // vercel.json), which keeps a free Supabase project from being paused for inactivity and
 // gives the developer page a "last checked" time. It returns nothing about anyone.

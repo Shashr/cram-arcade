@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Home's "focus next" and the Progress page, for someone signed in and set up: what to do
 // next, real marks over time, a chart and the numbers for every subject, and the week's mix
 // of studying. Everything here is counted from what the student actually did or typed in.
@@ -225,7 +225,7 @@ function renderDash() {
   // from whatever this person has actually done.
   const focus = focusNext();
   const next = upcomingTests()[0];
-  $("my-hello").textContent = isSignedIn() ? helloLine() : "Welcome to Cram Arcade.";
+  $("my-hello").textContent = isSignedIn() ? helloLine() : "Welcome to Study Saga.";
   $("my-next").textContent = next ? `${next.name} is ${inDaysText(daysUntil(next.date))}.`
     : focus.length ? "Here's what to do next." : savedSets().length ? "Pick up where you left off." : "Make a study set, then learn it, practise it and test yourself.";
   $("home-progress").hidden = !on;

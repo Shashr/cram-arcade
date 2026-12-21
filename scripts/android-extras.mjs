@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // One-time touches to the Android project after `npx cap add android`:
 // copies the small white notification icon into the app's resources.
 import { cp } from "node:fs/promises";

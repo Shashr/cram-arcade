@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Copies the app's page files into www/, which is what goes inside the Android app.
 // (The api/ folder stays on Vercel; the app calls it over the internet.)
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";

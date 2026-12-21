@@ -1,4 +1,4 @@
--- Cram Arcade: account storage on Supabase (Postgres).
+-- Study Saga: account storage on Supabase (Postgres).
 --
 -- Run this whole file once in the Supabase SQL editor (Dashboard → SQL Editor → New query →
 -- paste → Run). It is safe to run again: nothing is dropped and no data is changed.

@@ -1,10 +1,10 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved.
-// Service worker: lets Cram Arcade open and play without internet once it's been visited.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved.
+// Service worker: lets Study Saga open and play without internet once it's been visited.
 // - The app's own files are saved ("cached") each time they load, for use offline.
 // - /api/ requests (AI sets, crews, classes, sign-in) and app downloads always go to the internet.
 // - Fonts are this site's own files, so they're saved too.
 // Change VERSION whenever you want every phone to fetch fresh files right away.
-const VERSION = "cram-v64";
+const VERSION = "cram-v65";
 const APP_FILES = [
   "/", "/index.html", "/style.css", "/app.js", "/practice.js", "/sets.js", "/school.js", "/progress.js", "/bosses.js", "/tower.js", "/arcade.js", "/seasons.js", "/diagrams.js", "/tutor-art.js", "/sims.js", "/tutor.js", "/curriculum.js", "/helper.js", "/tutor-mic.js", "/manifest.webmanifest",
   "/icons/icon-192.png", "/icons/icon-512.png", "/icons/maskable-512.png", "/icons/favicon-32.png",

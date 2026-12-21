@@ -1,4 +1,4 @@
-// Cram Arcade (c) 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga (c) 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Creating sets, the AI tutor, practice building and marking, and the teacher's voice all need
 // an account. Visitors can still play the built-in example set, which uses no server features.
 // REQUIRE_SIGN_IN=0 turns this off (local development and most of the automated tests).

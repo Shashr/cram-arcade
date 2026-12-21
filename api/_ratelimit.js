@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Simple request limits for everything that isn't AI (accounts, classes, crews), so one
 // computer can't flood the database, fill a class with fake students, or guess codes at
 // speed. Counted per network address in the shared database, so it holds across servers.

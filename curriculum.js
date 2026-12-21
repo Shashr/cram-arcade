@@ -1,4 +1,4 @@
-// Cram Arcade © 2026. All rights reserved. See LICENSE.
+// Study Saga © 2026. All rights reserved. See LICENSE.
 /* ---------- Courses: learn by chapter ----------
    Loaded after tutor.js. A course is a list of chapters and sections that follows the order
    Ontario classes teach it in, so a student can say "teach me 3.2" and get exactly that.

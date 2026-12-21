@@ -1,4 +1,4 @@
-// Cram Arcade © 2026. All rights reserved. See LICENSE.
+// Study Saga © 2026. All rights reserved. See LICENSE.
 /* ---------- The tutor's drawing kit ----------
    Loaded before tutor.js. Two things the whiteboard uses:
 

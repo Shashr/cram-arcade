@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Practice sessions, mock exams, and the feedback shown after every game.
 // Loaded after app.js and uses its helpers ($, el, state, savedSets, award, goPage …).
 //

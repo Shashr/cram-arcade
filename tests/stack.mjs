@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Starts the whole app locally with the fake services from fake-services.mjs.
 //   npm run dev   -> open http://localhost:3000 and play, with free fake AI sets
 //   npm test      -> runs tests/smoke.mjs against it (see that file)
@@ -66,7 +66,7 @@ export async function startStack({ port = 3000, quiet = false, requireSignIn = f
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // "npm run dev" behaves like the real site (sign-in needed to create) unless REQUIRE_SIGN_IN=0.
   const stack = await startStack({ port: Number(process.env.PORT) || 3000, requireSignIn: process.env.REQUIRE_SIGN_IN !== "0" });
-  console.log(`\nCram Arcade (fake AI, test mode) is running at ${stack.url}`);
+  console.log(`\nStudy Saga (fake AI, test mode) is running at ${stack.url}`);
   console.log("AI study sets here are free stand-ins (always a small Cell Biology set), and the tutor on Learn is a scripted stand-in.");
   console.log("Google sign-in doesn't work in this mode; everything else does. Press Ctrl+C to stop.\n");
   process.on("SIGINT", () => { stack.stop(); process.exit(0); });

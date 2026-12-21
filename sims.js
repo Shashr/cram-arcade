@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 /* ---------- Live simulations the tutor opens on the board ----------
    Each one computes its picture from the physics on every frame, so what the student sees is what the
    equations say: field lines are traced through the real field, the projectile follows the real

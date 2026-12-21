@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Protects the AI credit balance. Every AI study set has to pass ALL of these:
 //
 // 1. Money budget (the real safety net). Before each set we reserve its worst-case cost

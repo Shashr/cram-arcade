@@ -1,6 +1,6 @@
-# Working on Cram Arcade
+# Working on Study Saga
 
-This guide is for anyone helping build Cram Arcade. Read it once before your first change.
+This guide is for anyone helping build Study Saga. Read it once before your first change.
 
 ## Set up your computer (once)
 
@@ -94,5 +94,5 @@ the link. The other person joins and edits the same files in their own VS Code a
 
 ## Permission
 
-Cram Arcade's code is copyrighted by Shashank J Reddy (see `LICENSE`). Being added as a
+Study Saga's code is copyrighted by Shashank J Reddy (see `LICENSE`). Being added as a
 collaborator on the GitHub repository is your permission to change it for this project.

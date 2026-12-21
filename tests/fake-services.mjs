@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Stand-ins for the outside services, so the app can run and be tested on your own
 // computer for free: no Anthropic key, no Google project, no money spent.
 //

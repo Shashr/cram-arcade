@@ -1,4 +1,4 @@
-# Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+# Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 # Builds the Android app in the cloud whenever the app changes, then puts the finished
 # file on the website at /downloads/cram-arcade.apk (Vercel publishes it from main).
 name: Build Android app
@@ -92,7 +92,7 @@ jobs:
 
       - name: Save the build
         run: |
-          git config user.name "Cram Arcade builds"
+          git config user.name "Study Saga builds"
           git config user.email "108434740+Shashr@users.noreply.github.com"
           git add downloads/cram-arcade.apk downloads/version.json
           git commit -m "Android app build ${BUILD_NUMBER}"

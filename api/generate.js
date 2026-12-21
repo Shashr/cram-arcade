@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Serverless function: turns notes or a topic into a study set using Claude.
 // Runs on the server, so the API key is never sent to the browser.
 import { cors } from "./_cors.js";
@@ -236,8 +236,8 @@ const LIMIT_MESSAGES = {
     : `You've used all ${who.limit} AI study sets for today. Sign in to get ${LIMITS.perAccount} a day, or use "Type my own" (no limit).`,
   minute: () => "Lots of AI study sets are being made from your network right now. Wait a minute and try again.",
   network: () => "Your network has made a lot of AI study sets today. Try again tomorrow, or use \"Type my own\" for now.",
-  site: () => "Cram Arcade has made a lot of AI study sets today. Try again tomorrow, or use \"Type my own\" for now.",
-  budget: () => "Cram Arcade has made a lot of AI study sets today. Try again tomorrow, or use \"Type my own\" for now.",
+  site: () => "Study Saga has made a lot of AI study sets today. Try again tomorrow, or use \"Type my own\" for now.",
+  budget: () => "Study Saga has made a lot of AI study sets today. Try again tomorrow, or use \"Type my own\" for now.",
 };
 
 export default async function handler(req, res) {
@@ -254,7 +254,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ ...u, perAccount: LIMITS.perAccount, sessionValid });
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
-  if (!originAllowed(req)) return res.status(403).json({ error: "AI study sets can only be made from Cram Arcade." });
+  if (!originAllowed(req)) return res.status(403).json({ error: "AI study sets can only be made from Study Saga." });
   if (needsAccount(req, res, session)) return;
   if (!AI_ENABLED) return res.status(503).json({ error: "AI study sets are paused right now. You can still use \"Type my own\"." });
 

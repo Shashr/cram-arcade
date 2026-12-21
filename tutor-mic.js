@@ -1,4 +1,4 @@
-// Cram Arcade: microphone audio for the live AI tutor (an AudioWorklet, loaded by tutor.js).
+// Study Saga: microphone audio for the live AI tutor (an AudioWorklet, loaded by tutor.js).
 // Runs on the audio thread. Turns microphone audio into 16 kHz, 16-bit PCM
 // chunks (what the Gemini Live API expects) and reports the input level.
 class PcmRecorder extends AudioWorkletProcessor {

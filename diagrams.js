@@ -1,4 +1,4 @@
-// Cram Arcade © 2026. All rights reserved. See LICENSE.
+// Study Saga © 2026. All rights reserved. See LICENSE.
 /* ---------- Diagrams a student can trust ----------
    Loaded before tutor.js (and by the tests, with no page at all: nothing here touches the DOM).
 

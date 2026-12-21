@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Retention and activation, worked out over several weeks of made-up activity. Runs the
 // analytics code directly with in-memory storage (no server). Run with: node tests/analytics.mjs
 process.env.SESSION_SECRET = "local-test-secret";

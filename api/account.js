@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Sign in with Microsoft or Google, and keep a player's progress in the cloud so it
 // follows them between devices.
 //
@@ -65,8 +65,8 @@ async function checkMicrosoftToken(accessToken) {
   if (!res.ok) throw new Error("Microsoft didn't accept that sign-in. Try again.");
   const me = await res.json();
   if (!me.id) throw new Error("Microsoft didn't say who signed in. Try again.");
-  // Microsoft Graph accepts tokens made for ANY app, so check this one was made for Cram
-  // Arcade. Otherwise another website a student signs in to could use their token to sign
+  // Microsoft Graph accepts tokens made for ANY app, so check this one was made for Study
+  // Saga. Otherwise another website a student signs in to could use their token to sign
   // in here as them. (Graph has already checked the token is real, so its contents can be read.)
   let madeFor = "";
   try { const claims = JSON.parse(Buffer.from(accessToken.split(".")[1] || "", "base64url").toString()); madeFor = String(claims.appid || claims.azp || ""); } catch { /* not a readable token */ }

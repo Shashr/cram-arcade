@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // The sign-in wall, email accounts, setting up and real results, in a real (headless) browser
 // with sign-in required, the way the live site runs. Run with: node tests/gate.mjs
 import { chromium } from "playwright";
@@ -553,7 +553,7 @@ await step("the developer dashboard shows totals to a developer and one sentence
   check((await d.textContent(".ad-kpis")).includes("No account is 7 days old yet"), "retention should say why there's no rate yet");
   const download = d.waitForEvent("download");
   await d.click("#ad-csv");
-  check((await download).suggestedFilename().startsWith("cram-arcade-usage-"), "the CSV should download");
+  check((await download).suggestedFilename().startsWith("study-saga-usage-"), "the CSV should download");
   check((await d.$$("#ad-active .ad-line")).length === 1 && (await d.$$("#ad-mix .ad-line")).length === 2 && (await d.$$("#ad-signups .ad-line")).length === 2, "the charts didn't draw");
   const used = await d.$$eval("#ad-feature-table tbody tr", (n) => Object.fromEntries(n.map((x) => [x.cells[0].textContent, Number(x.cells[3].textContent)])));
   check(used["Practice sessions"] >= 1 && used["Boss battles"] >= 1 && used["AI study sets"] >= 1, `feature counts: ${JSON.stringify(used)}`);
@@ -572,7 +572,7 @@ await step("the developer dashboard shows totals to a developer and one sentence
   await d.fill("#ad-acct-search", "");
   const usersCsv = d.waitForEvent("download");
   await d.click("#ad-acct-csv");
-  check((await usersCsv).suggestedFilename().startsWith("cram-arcade-students-"), "the students CSV should download");
+  check((await usersCsv).suggestedFilename().startsWith("study-saga-students-"), "the students CSV should download");
   await d.hover("#ad-mix .ad-hit");
   check(await d.isVisible("#ad-mix .ad-tip") && (await d.textContent("#ad-mix .ad-tip")).includes("Game rounds"), "hovering the chart should read out the day");
   // Give the student Premium, and their limits change.

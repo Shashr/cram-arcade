@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Serverless function: the live AI tutor on the Learn page (Google's Gemini Live API).
 //
 // The student talks (or types) to the tutor, which answers out loud and writes and draws on a
@@ -363,7 +363,7 @@ export const DECLARATIONS = [
 
 export function buildInstructions({ tutorName, accent, learner, practice, grade, videos, course = "" }) {
   return `
-You are ${tutorName}, the one-to-one tutor inside Cram Arcade, a study app for students. You teach out loud while writing and drawing on a whiteboard the student can see. You are speaking, not writing an essay.
+You are ${tutorName}, the one-to-one tutor inside Study Saga, a study app for students. You teach out loud while writing and drawing on a whiteboard the student can see. You are speaking, not writing an essay.
 
 ## Who you are
 - Calm, warm, composed and quietly witty, like a brilliant personal assistant who also happens to be a superb teacher. Never stiff, never gushing.
@@ -972,8 +972,8 @@ const LIMIT_MESSAGES = {
   person: (w, what) => `That's all your ${what} for today. ${w.signedIn ? "It refills at midnight." : "Sign in for more, or come back tomorrow."}`,
   minute: () => "Too many requests from your network just now. Wait a minute and try again.",
   network: () => "Your network has used today's AI allowance. Try again tomorrow.",
-  site: () => "Cram Arcade's AI is very busy today. Try again tomorrow.",
-  budget: () => "Cram Arcade has used today's AI budget. Try again tomorrow.",
+  site: () => "Study Saga's AI is very busy today. Try again tomorrow.",
+  budget: () => "Study Saga has used today's AI budget. Try again tomorrow.",
 };
 
 export default async function handler(req, res) {
@@ -992,7 +992,7 @@ export default async function handler(req, res) {
     return res.status(200).json({ tutor: await usage(), practice: p || {} });
   }
   if (req.method !== "POST") return res.status(405).json({ error: "Use GET or POST." });
-  if (!originAllowed(req)) return res.status(403).json({ error: "The tutor can only be used from Cram Arcade." });
+  if (!originAllowed(req)) return res.status(403).json({ error: "The tutor can only be used from Study Saga." });
   if (needsAccount(req, res, session)) return;
   const videoAction = ["videos", "find"].includes(req.body?.action); // YouTube only: no AI involved
   if (!AI_ENABLED && !videoAction) return res.status(503).json({ error: "The AI tutor is paused right now." });

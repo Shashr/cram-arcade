@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Local development server: run `npm start`, then open http://localhost:3000
 // (On Vercel this file isn't used; Vercel serves the files and runs the api/ functions itself.)
 import "./load-env.js"; // must come first: reads .env before the api/ files load
@@ -64,4 +64,4 @@ const server = http.createServer(async (req, res) => {
 });
 
 const port = process.env.PORT || 3000;
-server.listen(port, () => console.log(`Cram Arcade running at http://localhost:${port}`));
+server.listen(port, () => console.log(`Study Saga running at http://localhost:${port}`));

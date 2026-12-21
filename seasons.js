@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // The app changes its look with the time of year. A season is one row in the table below
 // plus its styles in style.css (under html[data-season="..."]): to add one, add both.
 // It can be turned off in Settings, and nothing moves when motion is reduced.

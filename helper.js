@@ -1,4 +1,4 @@
-/* Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+/* Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 
    Quick help: the chat in the corner.
    A student types a quick question and gets a short answer from Claude (POST /api/practice, action "ask").
@@ -24,7 +24,7 @@ function bubble(role, text) {
 function intro() {
   if (log.childElementCount) return;
   const hi = make("div", "helper-intro");
-  hi.append(make("strong", "", "Got a quick question?"), make("p", "", "Ask about anything you're studying, or how to do something in Cram Arcade. If it needs a proper lesson, I'll offer to set one up."));
+  hi.append(make("strong", "", "Got a quick question?"), make("p", "", "Ask about anything you're studying, or how to do something in Study Saga. If it needs a proper lesson, I'll offer to set one up."));
   const chips = make("div", "helper-chips");
   for (const s of STARTERS) { const c = make("button", "helper-chip", s); c.type = "button"; c.addEventListener("click", () => ask(s)); chips.append(c); }
   hi.append(chips);

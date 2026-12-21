@@ -1,4 +1,4 @@
-// Cram Arcade © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
+// Study Saga © 2026 Shashank J Reddy. All rights reserved. See LICENSE.
 // Smoke test: plays through the main features in a real (headless) browser.
 // Run it with `npm test` before every push. It uses the fake services, so it's free.
 //
