@@ -12,6 +12,12 @@
 //   POST { action: "run-step", id, case }          (developer)   -> { case, … }     makes and checks one case
 //   POST { action: "run-verdict", id, item, verdict } (developer) -> { score, cards }
 //   POST { action: "publish" | "unpublish", id }   (developer)   -> { accuracy }
+//   GET ?view=tutor-runs                           (developer)   -> { runs, now }
+//   GET ?view=tutor-run&id=…                       (developer)   -> { run, lessons, score }
+//   POST { action: "tutor-start", size }           (developer)   -> { run }
+//   GET ?view=tutor-todo&id=…                      (developer)   -> { lessons, student }   what tutor-test.js should teach
+//   POST { action: "tutor-lesson", id, lesson, recording } (developer) -> { ok }   saves and checks one recorded lesson
+//   POST { action: "tutor-verdict", id, problem, verdict } (developer) -> { score }
 import crypto from "node:crypto";
 import { db } from "./_db.js";
 import { cors } from "./_cors.js";
@@ -23,6 +29,9 @@ import { trace, readTrace, TRACE_ID } from "./_trace.js";
 import { isAdmin } from "./admin.js";
 import { SET_PROMPT, buildPrompt, requestSet, setSize } from "./generate.js";
 import { PRACTICE_PROMPT, requestQuestions } from "./practice.js";
+import { TUTOR_MODEL, TUTOR_PROMPT } from "./tutor.js";
+import { TUTOR_CASES, TUTOR_CASES_VERSION, TUTOR_QUICK, TUTOR_STUDENT } from "./_tutorcases.js";
+import { cleanLesson, counts, reviewLesson, transcript, tutorScore, TUTOR_TYPES } from "./_tutoreval.js";
 import { CASES, CASES_VERSION, QUICK } from "./_evalcases.js";
 import { CHECK_MODEL, EVAL, checkItems, chunksFor, itemsFrom, needsPerson, score, setMaterial, slimItems, worstCaseMicro } from "./_evals.js";
 
@@ -167,6 +176,50 @@ async function runStep(id, caseId) {
   }
 }
 
+/* ---------- The tutor test ----------
+   tevals          hash: run id -> its summary line
+   teval:{id}      hash: "run", "l:{lesson}" -> { recording, review, counts }, "v:{lesson}.{problem}" -> verdict, "cost" */
+async function loadTutorRun(id) {
+  if (!/^T-[2-9A-HJ-NP-Z]{8}$/.test(String(id || ""))) return null;
+  const all = await db.hgetall(`teval:${id}`), run = parse(all.run);
+  if (!run) return null;
+  const lessons = {}, verdicts = {};
+  for (const [k, v] of Object.entries(all)) { if (k.startsWith("l:")) lessons[k.slice(2)] = parse(v); else if (k.startsWith("v:")) verdicts[k.slice(2)] = v; }
+  const done = run.lessons.filter((x) => lessons[x]?.review).map((x) => ({ id: x, subject: TUTOR_CASES.find((c) => c.id === x)?.subject || "", ...lessons[x] }));
+  return { run, lessons, verdicts, done, cost: Number(all.cost || 0), score: tutorScore(done, verdicts) };
+}
+const tutorCurrent = (x) => x.model === TUTOR_MODEL && x.prompt === TUTOR_PROMPT;
+async function saveTutorSummary(id) {
+  const t = await loadTutorRun(id);
+  if (!t) return null;
+  const { run, score: s } = t, line = { id, at: run.at, size: run.size, lessons: run.lessons.length, done: t.done.length, model: run.model, prompt: run.prompt, build: run.build, good: s.good, n: s.n, share: s.share, low: s.low, high: s.high, waiting: s.waiting, costUsd: t.cost / 1e6 };
+  await db.hset("tevals", id, JSON.stringify(line));
+  return { t, line };
+}
+async function saveLesson(id, lessonId, recording) {
+  const t = await loadTutorRun(id), c = TUTOR_CASES.find((x) => x.id === lessonId);
+  if (!t || !c || !t.run.lessons.includes(lessonId)) return { status: 404, body: { error: "That run or lesson doesn't exist." } };
+  if (t.lessons[lessonId]?.review) return { status: 200, body: { ok: true } };
+  const key = `teval:${id}`, monthKey = `evm:${month()}`, lesson = cleanLesson(recording);
+  // Saved before it is checked, so a lesson never has to be taught twice.
+  await db.hset(key, `l:${lessonId}`, JSON.stringify({ recording: lesson }));
+  const worst = worstCaseMicro(1) + 60_000;
+  const [runNow, monthNow] = await Promise.all([db.hincrby(key, "cost", worst), db.hincrby(monthKey, "cost", worst)]);
+  await db.expire(monthKey, 70 * DAY);
+  let spent = 0;
+  try {
+    if (Number(runNow) > EVAL.runBudget * 1e6 || Number(monthNow) > EVAL.monthBudget * 1e6) return { status: 429, body: { error: "Stopped before going past the spending limit for tests. What's been recorded is saved.", budget: true } };
+    const out = await reviewLesson(c, lesson);
+    spent = out.spent || 0;
+    if (!out.review) return { status: 502, body: { error: out.error } };
+    await db.hset(key, `l:${lessonId}`, JSON.stringify({ recording: lesson, review: out.review, counts: counts(lesson) }));
+    return { status: 200, body: { ok: true } };
+  } finally {
+    await Promise.all([db.hincrby(key, "cost", spent - worst), db.hincrby(monthKey, "cost", spent - worst)]).catch(() => {});
+    await saveTutorSummary(id).catch(() => {});
+  }
+}
+
 export default async function handler(req, res) {
   if (cors(req, res)) return;
   const view = String(req.query?.view || ""), action = String(req.body?.action || "");
@@ -210,6 +263,24 @@ export default async function handler(req, res) {
         score: r.score, cards: r.cards,
         // What needs a person: every disagreement, and the random hand check.
         review: r.items.filter(needsPerson).map((it) => ({ ...it, notes: CASES.find((c) => it.id.startsWith(`${c.id}.`) && c.kind === "notes")?.text || "", verdict: loaded.verdicts[it.id] || "" })),
+      });
+    }
+    if (view === "tutor-runs") {
+      const runs = Object.values(await db.hgetall("tevals")).map(parse).filter(Boolean).sort((a, b) => b.at - a.at);
+      return res.status(200).json({ runs: runs.map((r) => ({ ...r, current: tutorCurrent(r) })), sizes: { quick: TUTOR_QUICK.length, full: TUTOR_CASES.length }, now: { model: TUTOR_MODEL, prompt: TUTOR_PROMPT } });
+    }
+    if (view === "tutor-todo") {
+      const t = await loadTutorRun(req.query.id);
+      if (!t) return res.status(404).json({ error: "That run doesn't exist." });
+      // Only what the pretend student types. The answer key stays here.
+      return res.status(200).json({ student: TUTOR_STUDENT, current: tutorCurrent(t.run), total: t.run.lessons.length, lessons: t.run.lessons.filter((x) => !t.lessons[x]?.review).map((x) => { const c = TUTOR_CASES.find((y) => y.id === x); return { id: x, title: c.title, say: c.say, recording: t.lessons[x]?.recording ? true : undefined }; }) });
+    }
+    if (view === "tutor-run") {
+      const t = await loadTutorRun(req.query.id);
+      if (!t) return res.status(404).json({ error: "That run doesn't exist." });
+      return res.status(200).json({
+        run: { ...t.run, current: tutorCurrent(t.run) }, costUsd: t.cost / 1e6, score: t.score, types: TUTOR_TYPES,
+        lessons: t.run.lessons.map((x) => { const c = TUTOR_CASES.find((y) => y.id === x), l = t.lessons[x]; return { id: x, title: c?.title, subject: c?.subject, facts: c?.facts, done: Boolean(l?.review), counts: l?.counts, summary: l?.review?.summary, teaching: l?.review?.teaching || [], transcript: l?.recording ? transcript(l.recording) : "", problems: (l?.review?.problems || []).map((p) => ({ ...p, verdict: t.verdicts[`${x}.${p.id}`] || "" })) }; }),
       });
     }
     return res.status(400).json({ error: "Unknown view." });
@@ -270,6 +341,32 @@ export default async function handler(req, res) {
     };
     await db.set("eval:published", JSON.stringify(result));
     return res.status(200).json({ accuracy: { ...result, current: stillCurrent(result) } });
+  }
+  if (action === "tutor-start") {
+    if (!process.env.ANTHROPIC_API_KEY || !process.env.GEMINI_API_KEY) return res.status(500).json({ error: "The server needs both its Anthropic and its Gemini key for this." });
+    if (!AI_ENABLED) return res.status(503).json({ error: "AI is switched off right now." });
+    const size = req.body.size === "full" ? "full" : "quick";
+    const id = `T-${[...crypto.randomBytes(8)].map((b) => "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"[b % 32]).join("")}`;
+    const run = { id, at: Date.now(), size, lessons: size === "full" ? TUTOR_CASES.map((c) => c.id) : TUTOR_QUICK, casesVersion: TUTOR_CASES_VERSION, model: TUTOR_MODEL, prompt: TUTOR_PROMPT, build: String(process.env.VERCEL_GIT_COMMIT_SHA || "").slice(0, 7), checker: CHECK_MODEL };
+    await db.hset(`teval:${id}`, "run", JSON.stringify(run));
+    await db.expire(`teval:${id}`, RUN_DAYS * DAY);
+    return res.status(200).json({ run: (await saveTutorSummary(id)).line });
+  }
+  if (action === "tutor-lesson") {
+    const id = str(req.body.id, 20), lessonId = str(req.body.lesson, 40);
+    // A lesson recorded earlier whose check failed can be checked again without teaching it again.
+    const again = req.body.recording ? null : (await loadTutorRun(id))?.lessons[lessonId]?.recording;
+    if (!req.body.recording && !again) return res.status(400).json({ error: "There is no recording of that lesson." });
+    const out = await saveLesson(id, lessonId, req.body.recording || again);
+    return res.status(out.status).json(out.body);
+  }
+  if (action === "tutor-verdict") {
+    const id = str(req.body.id, 20), key = str(req.body.problem, 60), verdict = String(req.body.verdict || "");
+    const t = await loadTutorRun(id), [lessonId, problem] = key.split(".");
+    if (!["", "real", "not"].includes(verdict)) return res.status(400).json({ error: "Pick real or not." });
+    if (!t?.lessons[lessonId]?.review?.problems.some((p) => p.id === problem)) return res.status(404).json({ error: "That problem doesn't exist." });
+    if (verdict) await db.hset(`teval:${id}`, `v:${key}`, verdict); else await db.hdel(`teval:${id}`, `v:${key}`);
+    return res.status(200).json({ score: (await saveTutorSummary(id)).t.score });
   }
   if (action === "unpublish") { await db.del("eval:published"); return res.status(200).json({ accuracy: null }); }
   return res.status(400).json({ error: "Unknown action." });

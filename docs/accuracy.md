@@ -55,8 +55,8 @@ A result can be published only when the run is finished, every quiz and practice
 needs a person has been checked, and there are at least 200 answers. If the model or
 instructions change, the page marks the published result out of date.
 
-Not measured: marking of written answers, put-in-order questions, the voice tutor, Quick help,
-and sets made from uploaded files.
+Not measured here: marking of written answers, put-in-order questions, Quick help, and sets made
+from uploaded files. The voice tutor has its own test, below.
 
 ### Running it
 
@@ -80,3 +80,26 @@ AI budget:
 - A full test after changing the model, or before showing the number to a school.
 - Keep the cases as they are so runs can be compared. If you must change them, bump
   `CASES_VERSION`.
+
+## The tutor test
+
+The voice tutor can't be tested like a quiz: what matters is a whole lesson, spoken and drawn.
+
+1. `api/_tutorcases.js` holds 24 lessons. Each is what a pretend student types, an answer key
+   worked out by hand, what a good tutor has to do, and which drawing was asked for.
+2. "Run" on `/checks.html` opens the Learn page in a new tab. `tutor-test.js` types the student's
+   part into the real page, so it is the real tutor, the real tools and the real board. Every word,
+   tool call and drawing is recorded.
+3. Some problems are read straight from the recording: a drawing that was asked for and never
+   appeared, a turn nobody answered, an error the student was shown.
+4. Claude Sonnet 5.6 reads the recording with the answer key and quotes what is wrong. The
+   transcript is of speech, so it ignores spelling and mishearings.
+5. A person marks each objection as real or not. Until then it counts as real.
+
+The score is **lessons with nothing wrong**. It is a hard test on purpose: one wrong sentence or one
+missing drawing fails the lesson. Teaching style (talking too long, not asking anything) is listed but
+not counted.
+
+It runs silently, saves nothing about the pretend student, and doesn't use tutor time or count as
+use. It does use the Google key's own limits. The student types instead of speaking, so problems
+with hearing the student are not covered. Keep the tab in front: browsers slow down hidden tabs.

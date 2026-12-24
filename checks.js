@@ -219,6 +219,95 @@ $("ck-unpublish").addEventListener("click", async () => {
 });
 window.addEventListener("beforeunload", (e) => { if (running) e.preventDefault(); });
 
+/* ---------- The tutor test ----------
+   The lessons run in a tab of their own (tutor-test.js); this only starts them and shows what came back. */
+let tutorInfo = null, tutorRun = null;
+const testAddress = (id) => `/?tutor-test=${id}#learn`;
+async function loadTutorRuns() {
+  const { status, data } = await api(null, "?view=tutor-runs");
+  if (status !== 200) { say("tt-status", data.error || "Couldn't load the tutor's tests.", true); return; }
+  tutorInfo = data;
+  const last = data.runs.find((r) => r.done === r.lessons && r.costUsd > 0), cost = (n) => (last ? `about ${money((last.costUsd / last.lessons) * n)}, going by your last run` : `roughly ${n > 10 ? "$0.60 to $2" : "$0.20 to $0.70"} (an estimate until you've run one)`);
+  $("tt-quick-note").textContent = `${data.sizes.quick} lessons, about 8 minutes. Checking them costs ${cost(data.sizes.quick)}.`;
+  $("tt-full-note").textContent = `${data.sizes.full} lessons, about 25 minutes. Checking them costs ${cost(data.sizes.full)}.`;
+  $("tt-runs-block").hidden = !data.runs.length;
+  fillTable($("tt-runs"), [{ label: "Started" }, { label: "Size", text: true }, { label: "Tutor", text: true }, "Lessons", "Nothing wrong", "To check", "Cost", ""], data.runs.map((r) => [
+    when(r.at), r.size === "full" ? "Full" : "Quick", `${r.model}, ${r.prompt}${r.build ? `, build ${r.build}` : ""}`, `${r.done} of ${r.lessons}`, r.n ? `${r.good} of ${r.n}` : "–", String(r.waiting), money(r.costUsd), button("link-btn", "Open", () => openTutorRun(r.id, true)),
+  ]), "No runs yet.");
+}
+async function openTutorRun(id, scroll = false) {
+  const { status, data } = await api(null, `?view=tutor-run&id=${encodeURIComponent(id)}`);
+  if (status !== 200) { say("tt-status", data.error || "Couldn't open that run.", true); return; }
+  tutorRun = data;
+  paintTutorRun();
+  if (scroll) $("tt-run").scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
+function paintTutorRun() {
+  const { run, lessons, score: s } = tutorRun, done = lessons.filter((l) => l.done).length;
+  $("tt-run").hidden = false;
+  $("tt-title").textContent = `${run.size === "full" ? "Full test" : "Quick look"}, ${when(run.at)}`;
+  $("tt-about").textContent = `${done} of ${lessons.length} lessons checked. Tutor: ${run.model}, instructions ${run.prompt}${run.build ? `, build ${run.build}` : ""}.${run.current ? "" : " The tutor has changed since."}`;
+  $("tt-continue").hidden = done === lessons.length || !run.current;
+  $("tt-continue").href = testAddress(run.id);
+  const tile = (label, value, sub) => { const d = el("div", ""); d.append(el("dt", "", label), el("dd", "", value), el("span", "ad-sub", sub)); return d; };
+  $("tt-tiles").replaceChildren(
+    tile("Lessons with nothing wrong", s.n ? `${s.good} of ${s.n}` : "–", s.n ? (s.waiting ? `${s.waiting} problem${s.waiting === 1 ? "" : "s"} still to check, counted as real until then` : `the real rate is likely ${range(s)}`) : "nothing checked yet"),
+    tile("Drawings the app refused", s.draws ? `${s.refused} of ${s.draws}` : "–", "the tutor got the details wrong, so nothing was shown"),
+    tile("Reminders and rescues", s.n ? String(s.nudges + s.backup) : "–", s.n ? `${s.nudges} reminders, ${s.backup} drawn by the app instead` : ""),
+    tile("Wait for the first word", s.firstWordMs != null ? `${(s.firstWordMs / 1000).toFixed(1)} s` : "–", "the usual wait after a student asks"),
+  );
+  paintTypes();
+  $("tt-lessons").replaceChildren(...lessons.map(lessonRow));
+}
+function paintTypes() {
+  const s = tutorRun.score, host = $("tt-types");
+  host.replaceChildren(...(s.types.length ? s.types.map((t) => { const row = el("div", "ad-bar"), track = el("span", ""), bar = el("i", ""); bar.style.width = `${(t.lessons / s.n) * 100}%`; track.append(bar); row.append(el("span", "", t.name), track, el("b", "", `${t.lessons} of ${s.n} lessons`)); return row; }) : [el("p", "ad-none", s.n ? "No problems found." : "Nothing checked yet.")]));
+}
+function lessonRow(l) {
+  const d = el("details", "tt-lesson"), sum = el("summary", ""), real = l.problems.filter((p) => p.verdict !== "not");
+  sum.append(el("span", "tt-name", l.title), el("span", "tt-subject", l.subject), el("span", `tt-mark${!l.done ? "" : real.length ? " is-bad" : " is-good"}`, !l.done ? "Not checked" : real.length ? `${real.length} problem${real.length === 1 ? "" : "s"}` : "Nothing wrong"));
+  d.append(sum);
+  const body = el("div", "tt-body");
+  if (l.summary) body.append(el("p", "ck-line", l.summary));
+  for (const p of l.problems) {
+    const box = el("div", `tt-problem${p.verdict === "not" ? " is-off" : ""}`);
+    box.append(el("p", "ck-why", tutorRun.types[p.type] || "Problem"), el("p", "tt-quote", p.type === "said" || p.type === "board" || p.type === "gave-away" ? `“${p.text}”` : p.text));
+    if (p.why) box.append(el("p", "ck-line", p.type === "said" || p.type === "board" ? `What's true: ${p.why}` : p.why));
+    if (p.sure) box.append(el("p", "ck-line", "Seen in the recording itself, so there's nothing to decide."));
+    else {
+      const acts = el("div", "ck-acts"), v = (value, text) => button(`ck-verdict${p.verdict === value ? " is-on" : ""}`, text, async () => {
+        const next = p.verdict === value ? "" : value, { status, data } = await api({ action: "tutor-verdict", id: tutorRun.run.id, problem: `${l.id}.${p.id}`, verdict: next });
+        if (status !== 200) { say("tt-status", data.error || "That wasn't saved. Try again.", true); return; }
+        p.verdict = next; tutorRun.score = data.score;
+        const openNow = [...document.querySelectorAll("#tt-lessons details")].map((x) => x.open);
+        paintTutorRun();
+        [...document.querySelectorAll("#tt-lessons details")].forEach((x, i) => { x.open = openNow[i]; });
+      });
+      acts.append(v("real", "Real mistake"), v("not", "Not a mistake"));
+      box.append(acts);
+    }
+    body.append(box);
+  }
+  if (l.teaching.length) { const ul = el("ul", "tt-teach"); for (const t of l.teaching) ul.append(el("li", "", t)); body.append(el("p", "ck-where", "How it taught (not counted as mistakes)"), ul); }
+  if (l.facts) body.append(el("p", "ck-line", `Answer key: ${l.facts}`));
+  if (l.transcript) { const t = el("details", "ck-notes"); t.append(el("summary", "", "Read the whole lesson"), el("pre", "", l.transcript)); body.append(t); }
+  if (!l.done) body.append(el("p", "ck-line", l.transcript ? "Recorded, but not checked yet. Continue checks it." : "Not taught yet."));
+  d.append(body);
+  return d;
+}
+async function startTutor(size) {
+  // Opened straight from the press, or the browser would block it as a pop-up. It gets its address once there's a run.
+  const tab = window.open("", "_blank");
+  const { status, data } = await api({ action: "tutor-start", size });
+  if (status !== 200) { tab?.close(); say("tt-status", data.error || "Couldn't start.", true); return; }
+  if (tab) tab.location = testAddress(data.run.id);
+  await loadTutorRuns(); await openTutorRun(data.run.id);
+  say("tt-status", tab ? "The lessons are running in the other tab. Keep it open and in front, then come back and press Refresh." : "Your browser blocked the new tab. Press Continue to open it.");
+}
+armed("tt-quick", "Run a quick look", "Yes, spend it and run", () => startTutor("quick"));
+armed("tt-full", "Run the full test", "Yes, spend it and run", () => startTutor("full"));
+$("tt-refresh").addEventListener("click", async () => { await loadTutorRuns(); if (tutorRun) await openTutorRun(tutorRun.run.id); });
+
 /* ---------- Reports ---------- */
 const REASON = { wrong: "The answer is wrong", several: "More than one choice is right", unclear: "Confusing or missing something", off_topic: "Not about the topic", other: "Something else" };
 const MADE = { quiz: "Quiz question", card: "Flashcard", practice: "Practice question", help: "Quick help" };
@@ -289,4 +378,7 @@ $("ck-trace-form").addEventListener("submit", async (e) => {
   $("ck-body").hidden = false;
   loadReports();
   if (info.runs[0]) openRun(info.runs[0].id);
+  await loadTutorRuns();
+  if (tutorInfo?.runs[0]) await openTutorRun(tutorInfo.runs[0].id);
+  if (location.hash) document.querySelector(location.hash)?.scrollIntoView();
 })();

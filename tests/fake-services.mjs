@@ -28,6 +28,18 @@ export function startFakeClaude(port) {
         : { answer: /photosynthesis/i.test(q) ? "Photosynthesis is how plants use light to turn carbon dioxide and water into glucose and oxygen." : "Here is a short answer.", suggest_lesson: false };
       return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "quick_answer", input }], stop_reason: "tool_use", usage: { input_tokens: 700, output_tokens: 90 } }));
     }
+    // The tutor test's reader: it objects to one thing the fake tutor writes on the board, and to nothing else.
+    if (request.tools?.[0]?.name === "save_review") {
+      const prompt = request.messages[0].content, musts = (prompt.split("<requirements>")[1] || "").split("</requirements>")[0].trim().split("\n");
+      Object.assign(calls.at(-1), { tutorReview: prompt, model: request.model, choice: request.tool_choice?.type });
+      if (ctl.checkerDown) { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "model not available" } })); }
+      const input = {
+        must: musts.map((_, i) => ({ n: i + 1, met: i === 0 && /ramp/.test(prompt) ? "no" : "yes", why: "It only talked about plants." })),
+        mistakes: /Plants get food from the soil/.test(prompt) ? [{ where: "board", quote: "Plants get food from the soil", correct: "Plants make their own food from light, water and carbon dioxide." }] : [],
+        did_what_was_asked: "yes", asked_why: "", gave_answer_away: "", teaching: ["Talked about plants whatever was asked."], summary: "It taught photosynthesis.",
+      };
+      return res.end(JSON.stringify({ model: "fake-checker", content: [{ type: "tool_use", id: "t1", name: "save_review", input }], stop_reason: "tool_use", usage: { input_tokens: 5000, output_tokens: 900 } }));
+    }
     // The accuracy test's checker: a different model that can't be forced to use a tool. It answers B to
     // everything (which is what the fake sets mark as right), except where a test tells it to differ.
     if (/^save_(answers|verdicts)$/.test(request.tools?.[0]?.name || "")) {

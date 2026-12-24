@@ -228,6 +228,67 @@ await step("when the checking model fails, nothing is scored as right, and the r
   check(two.some((r) => r.status === 200) && stack.aiCalls.filter((c) => !c.check).length === sets + 2, `one case, one set and one batch of practice: ${two.map((r) => r.status)}`);
 });
 
+await step("the tutor test's rules: what a recording shows by itself, what the reader is told, and the score", async () => {
+  const { cleanLesson, transcript, plainProblems, counts, reviewPrompt, tutorScore } = await import("../api/_tutoreval.js");
+  const { TUTOR_CASES, TUTOR_QUICK, TUTOR_STUDENT } = await import("../api/_tutorcases.js");
+  check(TUTOR_CASES.length === 24 && new Set(TUTOR_CASES.map((c) => c.id)).size === 24 && TUTOR_QUICK.every((q) => TUTOR_CASES.some((c) => c.id === q)) && TUTOR_CASES.every((c) => c.say.length && c.must.length && c.facts), "every lesson needs turns, facts and requirements");
+  const c = TUTOR_CASES.find((x) => x.id === "calc-vectors");
+  const ev = (events) => cleanLesson({ events });
+  const good = ev([{ at: 0, type: "student", text: c.say[0] }, { at: 900, type: "said", text: "Here they are." }, { at: 1000, type: "tool", name: "draw_diagram", args: { kind: "vectors" }, response: { ok: true, id: "f1", drawn: "vectors", computed: { sum: [4, 5] } } }, { at: 1200, type: "figure", id: "f1", outcome: "published" }, { at: 2000, type: "student", text: c.say[1] }, { at: 3000, type: "said", text: "Seven." }]);
+  check(plainProblems(c, good).length === 0 && counts(good).firstWordMs === 900 && /DRAWN ON THE BOARD: vectors.*\[4,5\]/.test(transcript(good)), JSON.stringify(plainProblems(c, good)));
+  const refused = ev([{ at: 0, type: "student", text: c.say[0] }, { at: 9, type: "said", text: "There it is." }, { at: 10, type: "tool", name: "draw_diagram", args: { kind: "vectors" }, response: { ok: false, drawn: false, problems: ["b has no components"] } }, { at: 11, type: "note", text: "That drawing could not be made.", err: true }, { at: 20, type: "student", text: c.say[1] }]);
+  check(plainProblems(c, refused).map((p) => p.type).join() === "drawing,asked,app" && counts(refused).refused === 1 && /NOT SHOWN, REFUSED: draw_diagram vectors. Reason: b has no components/.test(transcript(refused)), `a refused drawing, an unanswered turn and an error: ${JSON.stringify(plainProblems(c, refused))}`);
+  const broke = ev([{ at: 0, type: "student", text: "x" }, { at: 1, type: "said", text: "ok" }, { at: 2, type: "tool", name: "draw_diagram", args: { kind: "vectors" }, response: { ok: true, id: "f1" } }, { at: 3, type: "figure", id: "f1", outcome: "failed" }]);
+  check(plainProblems(c, broke).some((p) => p.type === "drawing"), "a drawing that broke while being drawn isn't there");
+  check(reviewPrompt(c, good).includes(c.facts), "the reader gets the answer key");
+  const L = (id, problems) => ({ id, review: { problems }, counts: {} }), four = [L("a", []), L("b", [{ id: "p1", type: "said" }]), L("c", [{ id: "p1", type: "board" }]), L("d", [{ id: "p1", type: "drawing", sure: true }])];
+  check(tutorScore(four, {}).good === 1 && tutorScore(four, {}).waiting === 2 && tutorScore(four, { "b.p1": "not", "c.p1": "real" }).good === 2 && tutorScore(four, { "b.p1": "not", "c.p1": "real" }).waiting === 0, "unchecked problems count as real until a person says otherwise");
+  check(!/Shashank|@/.test(JSON.stringify(TUTOR_STUDENT)), "the pretend student is made up");
+});
+
+await step("the tutor test teaches in the real Learn page, records it, checks it, and leaves no trace on the developer", async () => {
+  check((await get("?view=tutor-runs", student)).status === 403 && (await post("/api/quality", { action: "tutor-start", size: "quick" }, student)).status === 403, "only developers");
+  // The free pass on tutor time is for developers too: a student who sends it is still counted.
+  const cheat = await post("/api/tutor", { action: "session", device: "cheat", test: true, prefs: {} }, student);
+  check(cheat.status === 200 && cheat.data.used === 1, `a student's session still counts: ${JSON.stringify(cheat.data).slice(0, 200)}`);
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.addInitScript(() => { localStorage.setItem("cram-tour-done", "yes"); window.TUTOR_TEST_QUIET = 1200; });
+  await ctx.route("**/accounts.google.com/**", (r) => r.abort());
+  const p = await ctx.newPage();
+  p.on("pageerror", (e) => errors.push(e.message));
+  await p.goto(stack.url); await p.waitForTimeout(500);
+  await p.evaluate(async () => { document.querySelectorAll("dialog[open]").forEach((d) => d.close()); await signIn({ action: "signin", credential: "good-dev" }); saveProfile({ grade: "12", courses: [], hard: [], goals: [], target: 85, onboarded: Date.now() }); });
+  const before = await p.evaluate(() => ["cram-tutor-learner", "cram-tutor-practice", "cram-tickets"].map((k) => localStorage.getItem(k)).join("|"));
+  const sessions = stack.gemini.tokens.length;
+  await p.goto(stack.url + "/checks.html");
+  await p.waitForSelector("#ck-body:not([hidden])");
+  await p.click("#tt-quick");
+  const [tab] = await Promise.all([ctx.waitForEvent("page"), p.click("#tt-quick")]);
+  tab.on("pageerror", (e) => errors.push(e.message));
+  await tab.waitForFunction(() => document.body?.dataset.tutorTest === "done", null, { timeout: 150000 });
+  check(/^Finished\. Every lesson/.test(await tab.textContent(".tt-line")), await tab.textContent(".tt-line"));
+  const runs = (await get("?view=tutor-runs", dev)).data.runs, r = (await get(`?view=tutor-run&id=${runs[0].id}`, dev)).data;
+  check(runs.length === 1 && runs[0].done === 8 && r.lessons.every((l) => l.done && /STUDENT TYPES/.test(l.transcript) && /TUTOR SAYS/.test(l.transcript)), JSON.stringify(runs[0]));
+  check(stack.gemini.tokens.length === sessions + 8, "each lesson is a new session with the tutor");
+  const setup = JSON.stringify(stack.gemini.tokens.at(-1));
+  check(/Name: Sam\./.test(setup) && !/Name: Dev/.test(setup), "the tutor should think it is teaching the pretend student");
+  const reviews = stack.aiCalls.filter((c2) => c2.tutorReview);
+  check(reviews.length === 8 && reviews.every((x) => x.choice === "auto"), `every lesson is read once: ${reviews.length}`);
+  const bad = r.lessons.find((l) => l.problems.some((x) => x.type === "board"));
+  check(bad && r.score.good === 0 && r.score.waiting > 0 && r.score.types.some((t) => t.type === "drawing"), `the planted mistake and the missing drawings should be found: ${JSON.stringify(r.score)}`);
+  check(await tab.evaluate(() => ["cram-tutor-learner", "cram-tutor-practice", "cram-tickets"].map((k) => localStorage.getItem(k)).join("|")) === before, "nothing about the pretend student may be saved on the developer's device");
+  const used = await (await fetch(`${stack.url}/api/tutor?device=x`, { headers: { authorization: `Bearer ${dev}` } })).json();
+  check(used.tutor.used === 0, `the developer's own tutor time is untouched: ${JSON.stringify(used.tutor)}`);
+  // The page shows it, and a verdict changes the score's inputs.
+  await p.click("#tt-refresh");
+  await p.waitForFunction(() => document.querySelectorAll("#tt-lessons .tt-lesson").length === 8 && /8 of 8/.test(document.getElementById("tt-about").textContent));
+  await p.click("#tt-lessons .tt-lesson:nth-child(2) summary");
+  await p.click("#tt-lessons .tt-lesson:nth-child(2) .ck-verdict:has-text('Not a mistake')");
+  await p.waitForSelector("#tt-lessons .tt-problem.is-off");
+  check((await get(`?view=tutor-run&id=${runs[0].id}`, dev)).data.score.waiting === r.score.waiting - 1, "the verdict should be saved");
+  await ctx.close();
+});
+
 await step("the Android app carries every script the page loads", async () => {
   const page = await readFile(new URL("../index.html", import.meta.url), "utf8"), build = await readFile(new URL("../scripts/build-www.mjs", import.meta.url), "utf8"), sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
   const list = /const files = \[([^\]]*)\]/.exec(build)[1];

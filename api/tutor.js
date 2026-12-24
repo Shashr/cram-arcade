@@ -22,6 +22,8 @@ import { liveSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
 import { planOf, TUTOR_MINUTES } from "./_plans.js";
 import { count, seen, studied } from "./_analytics.js";
+import { isAdmin } from "./admin.js";
+import { promptVersion } from "./_trace.js";
 import { AI_ENABLED, TUTOR, PRACTICE, originAllowed, clientIp, whoIs, tutorWho, practiceWho, tutorStretchMicro, usageFor, reserve, settle } from "./_aiguard.js";
 
 const API = (process.env.GEMINI_API_URL || "https://generativelanguage.googleapis.com").replace(/\/$/, "");
@@ -965,6 +967,9 @@ ${JSON.stringify(decl.parameters.properties).slice(0, 12000)}` }], BOARD_SCHEMA,
   }
   throw new UserError("Unknown practice request.");
 }
+// Which tutor this is, for the tutor test (quality.js): the voice model, and a version for its instructions and tools.
+export const TUTOR_MODEL = LIVE_MODEL;
+export const TUTOR_PROMPT = promptVersion(buildInstructions({ tutorName: "Atlas", accent: ACCENTS.british, learner: "sample", practice: "sample", grade: "Grade 12", videos: true, course: "sample" }), DECLARATIONS);
 // Worst-case cost of each kind of practice request, reserved before it runs.
 const PRACTICE_WORST = { generate: textCost(2 * 9000, 2 * 40000), similar: textCost(2 * 3000, 2 * 6000), import: textCost(2 * 70000, 2 * 32768), grade: textCost(2 * 3000, 2 * 2000), rescue: textCost(2 * 9000, 2 * 4000), board: textCost(2 * 7000, 2 * 1600) };
 
@@ -981,7 +986,9 @@ export default async function handler(req, res) {
   const session = await liveSession(req);
   const device = req.method === "GET" ? req.query?.device : req.body?.device;
   const who = whoIs(session, device, await planOf(session));
-  const tWho = tutorWho(who), pWho = practiceWho(who);
+  // The developers' tutor test teaches pretend students: it isn't counted as use, or against anyone's daily time.
+  const test = req.method === "POST" && req.body?.test === true && await isAdmin(session);
+  const tWho = tutorWho(who), pWho = test ? { ...practiceWho(who), counters: [] } : practiceWho(who);
   const usage = async () => {
     const t = await usageFor(tWho).catch(() => null);
     return t ? { ...t, minutes: TUTOR_MINUTES } : {};
@@ -1013,7 +1020,7 @@ export default async function handler(req, res) {
     if (fresh) { id = crypto.randomBytes(16).toString("hex"); conv = { owner, paidUntil: 0, stretches: 0 }; }
     // A new stretch is charged only when the last one has run out.
     let ticket = null;
-    if (Date.now() >= conv.paidUntil) {
+    if (!test && Date.now() >= conv.paidUntil) {
       const r = await reserve(tWho, ip, tutorStretchMicro(), TUTOR).catch((err) => { console.error(err); return { reason: "site" }; });
       if (!r.ticket) return res.status(429).json({ error: LIMIT_MESSAGES[r.reason](tWho, "tutor time"), outOfTime: r.reason === "person", ...(await usage()) });
       ticket = r.ticket;
@@ -1039,7 +1046,7 @@ export default async function handler(req, res) {
     if (!token) return res.status(quota ? 429 : 502).json({ error: quota ? FREE_LIMIT : "Couldn't reach the tutor. Try again in a moment. (It didn't count.)", freeLimit: quota, ...(await usage()) });
     if (ticket) { conv.paidUntil = Date.now() + STRETCH_MS; conv.stretches++; }
     await db.set(`tutorconv:${id}`, JSON.stringify(conv)).then(() => db.expire(`tutorconv:${id}`, 12 * 3600)).catch((err) => console.error(err));
-    if (fresh) { count("ai_lesson"); seen(session?.sub, "ai_lesson"); studied(session?.sub); }
+    if (fresh && !test) { count("ai_lesson"); seen(session?.sub, "ai_lesson"); studied(session?.sub); }
     console.log("AI tutor", { fresh, charged: Boolean(ticket), stretches: conv.stretches, signedIn: who.signedIn });
     return res.status(200).json({ token, model: LIVE_MODEL, wsUrl: WS_URL, conversation: id, paidUntil: conv.paidUntil, ...(await usage()) });
   }
@@ -1062,7 +1069,7 @@ export default async function handler(req, res) {
     // The board assistant runs alongside a tutor session the student already has time for: its cost counts against
     // the site's budget, but it never uses up the student's own practice allowance.
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) && !out.quiet });
-    if (out.result && !out.quiet) { count("ai_practice"); seen(session?.sub, "ai_practice"); studied(session?.sub); }
+    if (out.result && !out.quiet && !test) { count("ai_practice"); seen(session?.sub, "ai_practice"); studied(session?.sub); }
     const p = await usageFor(pWho).catch(() => null);
     if (!out.result && Date.now() - freeLimitAt < 30_000) return res.status(429).json({ error: FREE_LIMIT, freeLimit: true, practiceLeft: p?.left ?? null });
     if (!out.result) {

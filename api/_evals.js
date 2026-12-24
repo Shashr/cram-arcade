@@ -162,7 +162,8 @@ Call the save_verdicts tool once, with one entry for each of the ${items.length}
 }
 // One request to the checker. This model can't be forced to use a tool, so the prompt asks for it
 // and a reply without one is tried again. Returns { rows, spent, model, error }.
-async function askChecker(prompt, tool, key, wanted) {
+// whole: hand back everything the tool was given (the tutor test needs more than one list).
+export async function askChecker(prompt, tool, key, wanted, whole = false) {
   let spent = 0, error = "", model = CHECK_MODEL;
   for (let attempt = 1; attempt <= 2; attempt++) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 110_000);
@@ -182,8 +183,8 @@ async function askChecker(prompt, tool, key, wanted) {
       const data = await res.json();
       model = data.model || CHECK_MODEL;
       spent += checkMicro(data.usage?.input_tokens || 0, data.usage?.output_tokens || 0);
-      const rows = (data.content || []).find((b) => b.type === "tool_use" && b.name === tool.name)?.input?.[key];
-      if (Array.isArray(rows) && rows.length >= wanted) return { rows, spent, model };
+      const input = (data.content || []).find((b) => b.type === "tool_use" && b.name === tool.name)?.input, rows = input?.[key];
+      if (Array.isArray(rows) && rows.length >= wanted) return whole ? { input, spent, model } : { rows, spent, model };
       error = data.stop_reason === "refusal" ? "The checking model declined these." : `The checking model's reply was incomplete (${data.stop_reason}).`;
     } catch (err) {
       error = err.name === "AbortError" ? "The checking model took too long." : `Couldn't reach the checking model: ${err.message}`;

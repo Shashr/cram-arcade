@@ -6320,3 +6320,6 @@ if (!safeGet("cram-tour-done") && !/[?&](class|join|crew)=/.test(location.search
 
 // Open the screen named in the address bar (#learn, #library …), or Home.
 goPage(PAGES.includes(location.hash.slice(1)) ? location.hash.slice(1) : "home", { fromHash: true });
+// The developers' tutor test (tutor-test.js) drives this page from an address only checks.html makes.
+// The server gives its lessons to a developer's account and nobody else.
+if (/^\?tutor-test=T-[2-9A-HJ-NP-Z]{8}$/.test(location.search)) window.addEventListener("load", () => { const s = document.createElement("script"); s.src = "tutor-test.js"; document.body.append(s); });

@@ -43,6 +43,10 @@ const button = (label, cls, onClick) => {
   return b;
 };
 
+// Set only while the developers' tutor test is driving this page (tutor-test.js): what is said, called and drawn is
+// logged, no sound is played or recorded, and nothing is saved to this device or counted.
+let testing = null; // { log(type, data), learner, grade }
+
 let settings = loadJSON(KEYS.settings, { ...DEFAULTS });
 if (!VOICES.includes(settings.voice)) settings.voice = DEFAULTS.voice;
 
@@ -1066,7 +1070,7 @@ class LiveTutor extends EventTarget {
   }
   send(obj) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(obj)); }
   sendAudio(b64) { this.send({ realtimeInput: { audio: { data: b64, mimeType: "audio/pcm;rate=16000" } } }); }
-  sendText(text) { this.send({ realtimeInput: { text } }); }
+  sendText(text) { testing?.log("sent", { text }); this.send({ realtimeInput: { text } }); }
   sendToolResponses(functionResponses) { this.send({ toolResponse: { functionResponses } }); }
   close() { this.attempt++; const ws = this.ws; this.ws = null; try { ws?.close(); } catch { /* already closed */ } }
   get connected() { return this.ws?.readyState === 1; }
@@ -1084,7 +1088,7 @@ const blankLearner = () => ({
   stats: { checksAsked: 0, checksCorrect: 0, typed: 0, spoken: 0, interruptions: 0, sessions: 0 },
 });
 let learner = loadJSON(KEYS.learner, blankLearner());
-const saveLearner = () => saveJSON(KEYS.learner, learner);
+const saveLearner = () => (testing ? true : saveJSON(KEYS.learner, learner));
 function applyProfileUpdate(u) {
   for (const s of (Array.isArray(u.skill_updates) ? u.skill_updates : []).slice(0, 10)) {
     if (!s?.skill) continue;
@@ -1288,6 +1292,7 @@ function addMsg(role, text = "", via) {
   return { el: row, body: role === "tutor" ? body : body.firstChild };
 }
 function addNote(text, err) {
+  testing?.log("note", { text, err: Boolean(err) });
   hideIntro();
   ui.chat.append(make("p", `t-note${err ? " err" : ""}`, text));
   scrollChat();
@@ -1574,6 +1579,7 @@ function setPaused(on) {
 const figures = new Map(); // board id → { id, tool, kind, title, spec, computed, state, problemId }
 function trackFigure(id, info) { figures.set(id, { id, state: "drawing", at: Date.now(), ...info }); if (figures.size > 30) figures.delete(figures.keys().next().value); return id; }
 board.onFigure = (id, outcome, a, kind, err) => {
+  testing?.log("figure", { id, outcome, error: err ? String(err.message || err).slice(0, 200) : "" });
   const f = figures.get(id) || figures.get(trackFigure(id, { tool: kind, kind, title: a?.title || "" }));
   f.state = outcome;
   if (outcome === "published") { addChip(`Drew ${f.title ? `“${plainMath(f.title)}”` : `a ${(f.kind || "diagram").replace(/_/g, " ")}`}`, id); return; }
@@ -2157,6 +2163,7 @@ async function rescue(owed, request, said) {
     let out = null;
     if (owed === "practice" && r.question) out = runTool("pose_problem", { ...r, replace_current: true });
     else if (r.diagram_json) { const sp = readSpec(r.diagram_json); if (!sp.error) out = runTool("draw_diagram", { ...sp.spec, title: r.title || sp.spec.title }); }
+    testing?.log("app-drew", { by: "rescue", args: r, response: out });
     if (!out?.ok) { console.error("[rescue]", owed, out?.problems || out?.note || "nothing usable came back"); return gaveUp(); }
     state.session.rescued = (state.session.rescued || 0) + 1;
     tellTutor(owed === "practice"
@@ -2212,6 +2219,7 @@ async function runAssist() {
     if (r.action === "diagram") { const sp = readSpec(r.diagram_json); if (!sp.error) out = runTool("draw_diagram", { ...sp.spec, title: r.title || sp.spec.title }); }
     else if (r.action === "math") out = runTool("write_math", { latex: r.latex });
     else if (r.action === "note") out = runTool("write", { text: r.text });
+    testing?.log("app-drew", { by: "assistant", args: r, response: out });
     if (!out?.ok) { if (out) console.info("[assist] the board turned it away:", out.problems || out.note); return; }
     if (r.action === "note") remember(`\n[board] ${r.text}\n`);
     if (r.action === "math") remember(`\n[board] \\(${r.latex}\\)\n`);
@@ -2398,6 +2406,7 @@ function echoExtend() {
 }
 
 function showTutorText(text) {
+  testing?.log("said", { text });
   endStudentMsg();
   hideThinking();
   echo.said += text;
@@ -2471,6 +2480,7 @@ function wire(t) {
   });
   t.addEventListener("turn-complete", () => {
     echoTurnOver();
+    testing?.log("turn-end", {});
     endStudentMsg();
     const said = endTutorMsg();
     hideThinking();
@@ -2509,6 +2519,7 @@ function wire(t) {
       if (fc.name === "walk_through_question" && response.id) addChip(`Question ${response.number} is on the board`, response.id);
       if (fc.name.startsWith("draw_") && response.id && !figures.has(response.id)) trackFigure(response.id, { tool: fc.name, kind: fc.name.replace("draw_", ""), title: fc.args?.title || "" });
       if (fc.name === "new_page" && response.id) addChip(`New page: ${plainMath(fc.args?.title || "")}`, response.id);
+      testing?.log("tool", { name: fc.name, args: fc.args, response });
       return { id: fc.id, name: fc.name, response };
     });
     t.sendToolResponses(responses);
@@ -2528,6 +2539,7 @@ function sessionSetup() {
   return {
     learner: learnerSummary(), practice: practiceSummary(), grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) : "", course: state.course ? courseLine(state.course) : "",
     prefs: { name: settings.name, voice: settings.voice, accent: settings.accent },
+    ...(testing ? { test: true, learner: testing.learner, grade: testing.grade, practice: "No practice set yet." } : {}),
   };
 }
 async function reconnect() {
@@ -2556,7 +2568,7 @@ async function startSession(firstRequest = "") {
   if (typeof needAccount === "function" && !needAccount("talk with the AI tutor")) return;
   state.connecting = true;
   render();
-  try { voice.init(); await voice.resume(); } catch { /* no audio output */ }
+  if (!testing) try { voice.init(); await voice.resume(); } catch { /* no audio output */ }
   loadMath();
   const t = new LiveTutor(sessionSetup);
   // Same sitting: keep the same conversation, so time already paid for this 10 minutes isn't charged again.
@@ -2582,7 +2594,7 @@ async function startSession(firstRequest = "") {
   state.connected = true;
   state.reconnects = 0;
   state.startedAt = Date.now();
-  state.awarded = false;
+  state.awarded = Boolean(testing);
   state.session = { topics: [], asked: 0, correct: 0, notes: "", turns: 0 };
   learner.stats.sessions++;
   saveLearner();
@@ -2601,7 +2613,7 @@ async function startSession(firstRequest = "") {
     : `[app: The session has started. ${before} Greet ${name || "the student"} warmly in one or two sentences, then ask what they'd like to work on. If they've been before, offer to pick up where you left off.]`);
   state.awaiting = true;
   showThinking();
-  await setMic(true);
+  if (!testing) await setMic(true);
 }
 function endSession(byUser = true) {
   const t = live;
@@ -2621,7 +2633,7 @@ function endSession(byUser = true) {
     state.awarded = true;
     award(10 + 5 * Math.min(4, state.session.correct), state.session.asked ? `Lesson with ${settings.name}: ${state.session.correct} of ${state.session.asked} checks right` : `Lesson with ${settings.name}`, "lesson");
   }
-  if (state.connected && state.session.turns) state.lastSession = { at: Date.now(), topics: state.session.topics.slice(-6), notes: state.session.notes.slice(-1500), conversation: t?.conversation || null, paidUntil: state.usage?.paidUntil || 0 };
+  if (state.connected && state.session.turns && !testing) state.lastSession = { at: Date.now(), topics: state.session.topics.slice(-6), notes: state.session.notes.slice(-1500), conversation: t?.conversation || null, paidUntil: state.usage?.paidUntil || 0 };
   saveLearner();
   state.connected = false;
   state.connecting = false;
@@ -2825,14 +2837,14 @@ class PracticePanel {
   save() {
     // Keep the newest 12 sets, so the device's storage can't fill up.
     store.sets = store.sets.slice(0, 12);
-    if (!saveJSON(KEYS.practice, store)) addNote("Couldn't save practice on this device. Its storage may be full.", true);
+    if (!testing && !saveJSON(KEYS.practice, store)) addNote("Couldn't save practice on this device. Its storage may be full.", true);
   }
   rememberLesson(topics, notes) {
     if (!topics.length && !notes) return;
     store.lesson = { topics: [...topics].slice(0, 20), notes: notes.slice(-12000) };
     this.save();
   }
-  api(op, body) { return tutorApi({ action: "practice", op, ...body }); }
+  api(op, body) { return tutorApi({ action: "practice", op, ...(testing ? { test: true } : {}), ...body }); }
 
   // ---------- the two forms ----------
   bind() {
@@ -3516,6 +3528,19 @@ window.tutor = {
   // For tests: a stand-in for the live connection, so the handling of speech, tool calls and turns can be driven.
   _sim() { const t = new EventTarget(); t.sent = []; t.responses = []; t.sendText = (x) => t.sent.push(x); t.sendToolResponses = (r) => t.responses.push(...r); t.close = () => {}; t.instant = true; t.emit = (type, detail) => t.dispatchEvent(new CustomEvent(type, { detail })); wire(t); live = t; state.connected = true; return t; },
   start: startSession, end: endSession,
+  // The developers' tutor test (tutor-test.js). Each lesson starts as a new student with a clean board.
+  test: {
+    on(hooks) { testing = hooks; },
+    fresh() {
+      if (!testing) return;
+      learner = blankLearner(); store = blankPractice();
+      figures.clear(); problems.clear(); pointing.last.clear();
+      Object.assign(state, { lastSession: null, turn: null, problem: null, pending: null, rescues: 0, saidSoFar: "", turnsSinceCheck: 0, nudged: false, wrongInRow: 0 });
+      setCourse(null);
+      board.reset(tallBoard()); ui.chat.replaceChildren(); practice.render();
+    },
+    busy: () => Boolean(state.awaiting || state.connecting || state.reconnecting || assist.busy || [...figures.values()].some((f) => f.state === "drawing")),
+  },
   _setStore: (s) => { store = { ...blankPractice(), ...s }; practice.save(); practice.render(); },
 };
 })();
