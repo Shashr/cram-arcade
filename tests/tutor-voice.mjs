@@ -148,11 +148,16 @@ await test("a question the student asks for is written by the app: it replaces t
   await run(() => { lesson(); T.instant = false; T.emit("student-text", "Give me a practice question on refraction."); T.emit("tool-calls", [{ id: "w", name: "pose_problem", args: { topic: "Refraction", question: "What is 2 + 2?", answer: "5", answer_values: [5], steps: ["2 + 2 = 5"] } }]); });
   await p.waitForFunction(() => T.responses.length === 1, null, { timeout: 7000 });
   const a = await run(() => ({ r: T.responses[0].response, chat: document.querySelector(".t-problem").innerText, n: document.querySelectorAll(".t-problem").length }));
-  ok(a.r.ok && /Read out this one/.test(a.r.written_by_the_app) && /25\.4/.test(a.r.answer_key_private) && /glass/.test(a.chat) && !/2 \+ 2/.test(a.chat) && a.n === 1, JSON.stringify(a).slice(0, 500));
+  ok(a.r.ok && /read out this one/.test(a.r.written_by_the_app) && /glass/.test(a.r.question_to_read_out) && /25\.4/.test(a.r.answer_key_private) && /glass/.test(a.chat) && !/2 \+ 2/.test(a.chat) && a.n === 1, JSON.stringify(a).slice(0, 500));
   await run(() => { lesson(); T.instant = false; T.emit("student-text", "Give me a practice question on refraction."); say("Sure, here is a question for you to try on refraction."); });
   await p.waitForFunction(() => document.querySelector(".t-problem"), null, { timeout: 7000 });
   const b = await run(() => ({ heard: heard(), told: T.sent }));
   ok(!b.heard && b.told.length === 1 && /has put one up/.test(b.told[0]) && /25\.4/.test(b.told[0]), JSON.stringify(b).slice(0, 500));
+  // and if the tutor does nothing at all, it goes up as soon as it is written
+  await run(() => { lesson(); T.instant = false; tutor.state.awaiting = true; T.emit("student-text", "Give me a practice question on refraction."); document.getElementById("tutor-input"); T.emit("reply-complete"); });
+  await p.waitForFunction(() => document.querySelectorAll(".t-problem").length === 1 && T.sent.length === 1, null, { timeout: 5000 });
+  await p.waitForTimeout(1500);
+  ok(await run(() => document.querySelectorAll(".t-problem").length === 1 && T.sent.length === 1), "one question, once");
 });
 await test("243.60 and 247.20 are not the same answer; 2.6 and 2.62 are", async () => {
   const at = async (answer, value) => { await run(([answer, value]) => { lesson(); T.instant = false; T.emit("tool-calls", [{ id: "k", name: "pose_problem", args: { topic: "Money", question: "One pen costs $4. What is the cost of 3 pens?", answer, answer_values: [value], hints: ["Multiply."] } }]); }, [answer, value]); await p.waitForFunction(() => T.responses.length === 1, null, { timeout: 7000 }); return run(() => T.responses[0].response.answer_key_private); };

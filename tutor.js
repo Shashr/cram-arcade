@@ -1773,6 +1773,14 @@ const sameValues = (a, b) => { const has = (x, y) => x.every((v) => y.some((n) =
 function writeQuestion(request) {
   const w = { used: false };
   w.ready = practice.api("rescue", { want: "practice", request, said: "", course: state.course ? courseLine(state.course) : "", recent: String(state.session.notes || "").slice(-1200), grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) : "" }).then((r) => (r.question && r.answer ? r : null)).catch((err) => { console.info("[question]", err?.message || err); return null; });
+  // Once it is ready it goes up, whether or not the tutor has got round to it.
+  w.ready.then((r) => {
+    const waited = Date.now(), put = () => {
+      if (!r || w.used || state.turn?.writer !== w || Date.now() - waited > 15000) return;
+      if (state.connected && live) stopTutor("board"); else setTimeout(put, 300); // the first question of a lesson can be ready before the tutor is
+    };
+    setTimeout(put, 700);
+  });
   return w;
 }
 // Puts up a question the app had written. A picture that fails its checks is left out rather than losing the question.
@@ -2850,7 +2858,7 @@ function wire(t) {
       let response;
       const turn = state.turn || (state.turn = blankTurn());
       if (BOARD_TOOLS.test(fc.name)) { assist.said = ""; assist.graced = false; clearTimeout(assist.wait); }
-      try { response = fc.written ? { ...poseWritten(fc.args), written_by_the_app: "The app wrote this question and worked it out, in place of the one you sent. Read out this one." } : takeOver(fc) || runTool(fc.name, fc.args); } catch (err) { console.error("[tool]", fc.name, err); response = { ok: false, error: String(err?.message || err), note: "That tool failed inside the app. Nothing was changed on the board. Carry on in words or try once more." }; }
+      try { response = fc.written ? { ...poseWritten(fc.args), written_by_the_app: "The app wrote this question and worked it out, in place of the one you sent. Yours is not on screen: forget it, and read out this one.", question_to_read_out: fc.args.question } : takeOver(fc) || runTool(fc.name, fc.args); } catch (err) { console.error("[tool]", fc.name, err); response = { ok: false, error: String(err?.message || err), note: "That tool failed inside the app. Nothing was changed on the board. Carry on in words or try once more." }; }
       // Only what really reached the board counts as a kept promise: a diagram sent back for failing its checks
       // isn't there, so "there it is" afterwards is still a broken promise and gets caught.
       const done = response?.ok !== false && response?.drawn !== false && response?.shown !== false && response?.written !== false;
