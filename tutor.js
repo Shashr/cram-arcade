@@ -2600,8 +2600,9 @@ function gateResume() {
   for (const calls of gate.calls.splice(0)) live?.emit("tool-calls", calls);
 }
 // If nothing at all comes back, the student isn't left looking at three dots.
-function gateWatch() { clearTimeout(gate.quiet); gate.quiet = setTimeout(() => { if (state.connected && state.awaiting && !gate.spoke) stopTutor("silent"); }, state.turn?.nudges ? GATE.againMs : GATE.quietMs); }
-function gateHeard() { clearTimeout(gate.quiet); clearTimeout(gate.silent); gate.making = gate.turnOpen = true; gate.skipEnd = false; }
+function gateWatch() { clearTimeout(gate.quiet); gate.quiet = setTimeout(() => { if (state.connected && !gate.spoke && !gate.rescue && (state.awaiting || gate.making)) stopTutor("silent"); }, state.turn?.nudges ? GATE.againMs : GATE.quietMs); }
+// A scrap of sound with no words is not an answer, so the watch goes on until there are words (or the reply is over).
+function gateHeard() { clearTimeout(gate.silent); gate.making = gate.turnOpen = true; gate.skipEnd = false; gateWatch(); }
 function hearText(text) {
   if (gate.mode === "mute") return;
   if (gate.mode === "open") return showTutorText(text);

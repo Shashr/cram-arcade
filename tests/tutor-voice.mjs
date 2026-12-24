@@ -163,6 +163,11 @@ await test("243.60 and 247.20 are not the same answer; 2.6 and 2.62 are", async 
   const at = async (answer, value) => { await run(([answer, value]) => { lesson(); T.instant = false; T.emit("tool-calls", [{ id: "k", name: "pose_problem", args: { topic: "Money", question: "One pen costs $4. What is the cost of 3 pens?", answer, answer_values: [value], hints: ["Multiply."] } }]); }, [answer, value]); await p.waitForFunction(() => T.responses.length === 1, null, { timeout: 7000 }); return run(() => T.responses[0].response.answer_key_private); };
   ok((await at("$12.15", 12.15)) === "$12.15" && (await at("$12.6", 12.6)) === "$12" && (await at("$13", 13)) === "$12", "close is not the same");
 });
+await test("a scrap of sound and then nothing is still silence", async () => {
+  await run(() => { lesson(); T.emit("student-text", "Did the war start because of Poland?"); tutor.state.awaiting = true; tool("write", { text: "Sarajevo, 1914" }); T.emit("audio", "AAAA"); });
+  await p.waitForFunction(() => T.sent.length === 1, null, { timeout: 16000 });
+  ok(/waiting for an answer to: "Did the war start/.test(await run(() => T.sent[0])), await run(() => T.sent[0]));
+});
 await test("a real interruption by the student still works", async () => {
   const r = await run(() => { T.emit("student-text", "Tell me about cells."); say("Cells are the units of life. Every living thing is made of them."); T.emit("interrupted"); T.emit("turn-complete"); T.emit("student-text", "What about viruses?"); say("Good catch. Viruses aren't cells. What do they need a cell for?"); done(); return { heard: heard(), sent: T.sent.length, count: tutor.learner.stats.interruptions }; });
   ok(/units of life/.test(r.heard) && /Viruses aren't cells/.test(r.heard) && r.sent === 0 && r.count === 1, JSON.stringify(r));

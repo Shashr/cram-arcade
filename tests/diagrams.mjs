@@ -692,6 +692,8 @@ test("ordinary ways of writing something down are understood, and unclear ones a
   ok(co2.shape_around_central_atom.shape === "linear" && co2.valence_electrons === 16 && good("molecule", { title: "Lewis structure of water" }).facts.shape_around_central_atom.shape === "bent", "common molecules from their name or formula");
   for (const formula of "H2 O2 N2 F2 Cl2 Br2 HCl HF HBr H2O H2S CO2 CS2 HCN NH3 PH3 PCl3 NF3 BF3 CH4 CCl4 CF4 CH2O PCl5 SF6 SF4 C2H6 C2H4 C2H2 H2O2".split(" ")) good("molecule", { formula });
   ok(good("molecule", { atoms: ["C", "O", "O"], bonds: [{ a: 1, b: 2, order: 2 }, { a: 1, b: 3, order: 2 }] }).ok, "atoms as plain symbols");
+  ok(good("molecule", { equation: "CO2" }).facts.formula === "CO2", "a formula sent in the wrong field");
+  ok(good("energy_profile", { reactants_energy: 100, products_energy: 60, activation_energy: 50, catalysed_activation_energy: 30 }).facts.activation_energy_forward_with_catalyst === 30, "both activation energies are named");
   no("molecule", { atoms: [{}, {}], title: "Nitrate ion" });
   // every common arrow
   for (const arrow of ["->", "-->", "→", "⟶", "=>", "=", "\\rightarrow", "<=>", "<->", "⇌", "⇄", "\\rightleftharpoons"]) ok(good("reaction", { equation: `N2 + 3H2 ${arrow} 2NH3` }).facts.balanced, arrow);

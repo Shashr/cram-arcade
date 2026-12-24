@@ -870,7 +870,7 @@ function commonMolecule(spec) {
   const usable = list(spec.atoms).length >= 2 && list(spec.atoms).every((a) => EL[atomSymbol(a)]) && list(spec.bonds).length;
   if (usable) return spec;
   const title = String(spec.title || "").toLowerCase(), name = Object.keys(COMMON_NAMES).filter((n) => new RegExp(`\\b${n}\\b`).test(title)).sort((a, b) => b.length - a.length)[0];
-  const formula = [plainFormula(spec.formula), ...String(spec.title || "").split(/[\s,()]+/).map(plainFormula)].find((x) => COMMON[x]) || (spec.formula ? "" : COMMON_NAMES[name]);
+  const formula = [plainFormula(spec.formula), plainFormula(spec.equation), ...String(spec.title || "").split(/[\s,()]+/).map(plainFormula)].find((x) => COMMON[x]) || (spec.formula ? "" : COMMON_NAMES[name]);
   if (!formula || (has(spec.charge) && num(spec.charge) !== 0)) return spec;
   const [atoms, bonds] = COMMON[formula];
   return { ...spec, formula, charge: undefined, atoms: atoms.split(" ").map((el) => ({ el })), bonds: bonds.split(" ").map((b) => { const m = b.match(/(\d)([-=#])(\d)/); return { a: Number(m[1]), b: Number(m[3]), order: { "-": 1, "=": 2, "#": 3 }[m[2]] }; }) };
@@ -1125,7 +1125,7 @@ function energyProfile(spec) {
   p.arrow(W * 0.1, Y(Er), W * 0.1, Y(hi), { c: "red", w: 2.5 }); p.text(W * 0.1 + 10, Y(Er) + (Y(hi) - Y(Er)) * 0.78, `Ea = ${fmt(Ea)} ${unit}`, { c: "red", size: 19 });
   if (Math.abs(dH) > span * 0.01) { p.line([[W * 0.8, Y(Er)], [W * 0.96, Y(Er)]], { dash: "5 6", w: 1.5, c: "#6b6880" }); p.arrow(W * 0.9, Y(Er), W * 0.9, Y(Ep), { c: "purple", w: 2.5 }); p.text(W * 0.9 + 10, (Y(Er) + Y(Ep)) / 2 + 6, `ΔH = ${dH > 0 ? "+" : "−"}${fmt(Math.abs(dH))} ${unit}`, { c: "purple", size: 19 }); }
   const type = dH < 0 ? "exothermic (energy is released)" : dH > 0 ? "endothermic (energy is absorbed)" : "neither: no overall energy change";
-  return finish(p, { scale: "schematic", note: `${cap(type)}.`, facts: { delta_H: dH, type, activation_energy_forward: Ea, activation_energy_reverse: Ea - dH, peak_energy: hi } });
+  return finish(p, { scale: "schematic", note: `${cap(type)}.`, facts: { delta_H: dH, type, activation_energy_forward: Ea, ...(has(spec.catalysed_activation_energy) ? { activation_energy_forward_without_catalyst: Ea, activation_energy_forward_with_catalyst: num(spec.catalysed_activation_energy), changed_by_the_catalyst: "only the activation energy; delta_H is the same on both paths" } : {}), activation_energy_reverse: Ea - dH, peak_energy: hi } });
 }
 diagrams._add("molecule", "chemistry", molecule); diagrams._add("reaction", "chemistry", reaction); diagrams._add("bohr", "chemistry", bohr); diagrams._add("ionic_bond", "chemistry", ionicBond); diagrams._add("energy_profile", "chemistry", energyProfile);
 diagrams._chem = { countFormula, EL };

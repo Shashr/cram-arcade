@@ -41,6 +41,8 @@ export function transcript(lesson) {
       const who = e.type === "app-drew" ? ` (by the app's ${e.by === "rescue" ? "backup, after the tutor promised it and didn't draw it" : "board assistant"})` : "";
       const name = e.type === "app-drew" ? "draw_diagram" : e.name;
       if (failed(r) || (r.id && failedFigures.has(r.id))) { out.push(`NOT SHOWN, REFUSED${who}: ${name}${a.kind ? ` ${a.kind}` : ""}. Reason: ${str((r.problems || []).join("; ") || r.note || r.error || "it failed while drawing", 300)}`); continue; }
+      // A question written by the app: only what the student was shown (its picture is sometimes left out).
+      if (e.type === "app-drew" && a.want === "practice") { out.push(`PRACTICE QUESTION SHOWN (written by the app): ${str(a.question, 800)} [hidden from the student, answer key: ${str(r.answer_key_private || a.answer, 200)}; steps: ${small(a.steps, 700)}]${/^[a-z_0-9]+ \(validated/.test(r.shown?.diagram || "") ? ` with a diagram ${small(a.diagram_json, 500)}` : ""}`); continue; }
       if (e.type === "app-drew" && (a.latex || a.text)) out.push(`BOARD${who}: ${a.latex || a.text}`);
       else if (name === "new_page") out.push(`BOARD: new page "${str(a.title, 100)}"`);
       else if (name === "write") out.push(`BOARD ${a.style || "note"}: ${str(a.text, 300)}`);
@@ -48,6 +50,7 @@ export function transcript(lesson) {
       else if (name === "pose_problem") out.push(`PRACTICE QUESTION SHOWN: ${str(a.question, 800)} [hidden from the student, answer key: ${str(r.answer_key_private || a.answer, 200)}; steps: ${small(a.steps, 700)}]${a.diagram_json || a.diagram ? ` with a diagram ${small(a.diagram_json || a.diagram, 500)}` : ""}`);
       else if (name === "check_understanding") out.push(`QUICK CHECK SHOWN: ${str(a.question, 400)}${a.choices?.length ? ` Choices: ${a.choices.map((c, i) => `${"ABCD"[i]}) ${str(c, 160)}`).join(" ")}. Marked right: ${"ABCD"[a.correct_index] || "none"}` : ""}`);
       else if (name === "give_hint" || name === "show_working") out.push(`${name === "give_hint" ? "HINT" : "WORKING"} SHOWN: ${str(r.hint || (r.working || []).join(" | "), 900)}`);
+      else if (name === "highlight") out.push(`BOARD: ${str(a.target_id, 20) || "the last thing"} marked with a ${str(a.style, 12) || "circle"}`);
       else if (DRAWS.test(name)) out.push(`DRAWN ON THE BOARD${who}: ${r.drawn || a.kind || a.demo || name.replace("draw_", "")}${a.title ? ` "${str(a.title, 80)}"` : ""}, from ${small({ ...a, title: undefined, kind: undefined })}${r.computed ? `; the app worked out and shows ${small(r.computed, 600)}` : ""}`);
     }
   }
