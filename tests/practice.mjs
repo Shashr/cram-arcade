@@ -119,7 +119,7 @@ await test("a promised drawing arrives without the student asking again: one rem
   const before = await p.evaluate(() => ({ figs: window.tutor.figures.size, sent: T.sent.length }));
   await tutorSays("Good question. Let me draw a diagram to explain this.");
   const nudged = await p.evaluate((n) => T.sent.slice(n).join(" "), before.sent);
-  ok(/did not call any tool|without doing it/.test(nudged) && /draw_diagram/.test(nudged), `no reminder was sent: ${nudged.slice(0, 200)}`);
+  ok(/on the board that is not there/.test(nudged) && /as far as: "Good question\."/.test(nudged) && /draw_diagram/.test(nudged), `no reminder was sent: ${nudged.slice(0, 200)}`);
   await tutorSays("Sure, I'm drawing it now.");
   await p.waitForFunction((n) => window.tutor.figures.size > n, before.figs, { timeout: 8000 });
   await drawn();

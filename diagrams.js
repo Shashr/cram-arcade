@@ -213,7 +213,7 @@ function solveTriangle(sidesIn, anglesIn) {
     }
     if (!did) break;
   }
-  need(s.every((x) => x !== null), "That isn't enough to fix one triangle. Give three sides, two sides and an angle, or one side and two angles.");
+  need(s.every((x) => x !== null), "That isn't enough to fix one triangle. Give three sides, two sides and an angle, or one side and two angles. For a right triangle with two known legs, send the legs as sides a and b, 0 for the hypotenuse, and angles [0, 0, 90].");
   const [a, b, c] = s;
   need(a + b > c + 1e-9 && a + c > b + 1e-9 && b + c > a + 1e-9, `Sides ${fmt(a)}, ${fmt(b)} and ${fmt(c)} can't make a triangle: the two shorter sides must add to more than the longest.`);
   const ang = [deg(Math.acos((b * b + c * c - a * a) / (2 * b * c))), deg(Math.acos((a * a + c * c - b * b) / (2 * a * c))), deg(Math.acos((a * a + b * b - c * c) / (2 * a * b)))];
@@ -222,8 +222,19 @@ function solveTriangle(sidesIn, anglesIn) {
   given.s.forEach((g, i) => need(g === null || near(g, s[i], 0.01), `Side ${"abc"[i]} was given as ${fmt(g)} but the other values make it ${fmt(s[i])}.`));
   return { sides: s, angles: ang, shapeOnly };
 }
+// Two known legs mean the right angle is between them. Only when the words say so ("legs 3 and 4"), or when a 90 was put
+// where it can't be: two bare sides of "a right triangle" could be a leg and the hypotenuse, so that is sent back instead.
+function rightAngle(spec) {
+  const sides = [0, 1, 2].map((i) => (num(list(spec.sides)[i]) > 0 ? num(list(spec.sides)[i]) : 0)), angles = [0, 1, 2].map((i) => (num(list(spec.angles)[i]) > 0 ? num(list(spec.angles)[i]) : 0));
+  const known = sides.filter(Boolean).length, given = angles.filter(Boolean), said = spec.right_angle === true || /\blegs\b[^.?!]{0,16}\d/i.test(String(spec.title || ""));
+  if (known !== 2 || given.length > 1 || (given.length === 1 && given[0] !== 90) || (!given.length && !said)) return spec.angles;
+  const missing = sides.indexOf(0), at = angles.indexOf(90);
+  // A 90 opposite the longer known side is a real case (that side is the hypotenuse). Anywhere else among the known sides it is a slip.
+  if (at >= 0 && at !== missing && sides[at] > sides[3 - missing - at]) return spec.angles;
+  return [0, 1, 2].map((i) => (i === missing ? 90 : 0));
+}
 function triangle(spec) {
-  const t = solveTriangle(spec.sides, spec.angles);
+  const t = solveTriangle(spec.sides, rightAngle(spec));
   const [a, b, c] = t.sides, [A, B, C] = t.angles;
   const labels = list(spec.side_labels).map((x) => String(x ?? "").trim());
   const vals = labels.map(labelValue);
@@ -844,11 +855,32 @@ const prettyFormula = (f) => String(f).replace(/([A-Za-z)])(\d+)/g, (_, a, d) =>
 
 /* ----- Lewis and structural formulas ----- */
 const SHAPES = { "2,0": ["linear", "180°"], "3,0": ["trigonal planar", "120°"], "2,1": ["bent", "a little under 120°"], "4,0": ["tetrahedral", "109.5°"], "3,1": ["trigonal pyramidal", "about 107°"], "2,2": ["bent", "about 104.5°"], "5,0": ["trigonal bipyramidal", "90° and 120°"], "4,1": ["seesaw", "about 90° and 120°"], "3,2": ["T-shaped", "about 90°"], "2,3": ["linear", "180°"], "6,0": ["octahedral", "90°"], "5,1": ["square pyramidal", "about 90°"], "4,2": ["square planar", "90°"] };
-function molecule(spec) {
+// Small molecules and ions a school course draws, so a formula alone is enough: [atoms, bonds as "1-2" (single), "1=2" (double), "1#2" (triple), charges]
+const COMMON = {
+  H2: ["H H", "1-2"], O2: ["O O", "1=2"], N2: ["N N", "1#2"], F2: ["F F", "1-2"], Cl2: ["Cl Cl", "1-2"], Br2: ["Br Br", "1-2"], HCl: ["H Cl", "1-2"], HF: ["H F", "1-2"], HBr: ["H Br", "1-2"],
+  H2O: ["O H H", "1-2 1-3"], H2S: ["S H H", "1-2 1-3"], CO2: ["C O O", "1=2 1=3"], CS2: ["C S S", "1=2 1=3"], HCN: ["C H N", "1-2 1#3"], NH3: ["N H H H", "1-2 1-3 1-4"], PH3: ["P H H H", "1-2 1-3 1-4"], PCl3: ["P Cl Cl Cl", "1-2 1-3 1-4"], NF3: ["N F F F", "1-2 1-3 1-4"], BF3: ["B F F F", "1-2 1-3 1-4"],
+  CH4: ["C H H H H", "1-2 1-3 1-4 1-5"], CCl4: ["C Cl Cl Cl Cl", "1-2 1-3 1-4 1-5"], CF4: ["C F F F F", "1-2 1-3 1-4 1-5"], CH2O: ["C O H H", "1=2 1-3 1-4"], PCl5: ["P Cl Cl Cl Cl Cl", "1-2 1-3 1-4 1-5 1-6"], SF6: ["S F F F F F F", "1-2 1-3 1-4 1-5 1-6 1-7"], SF4: ["S F F F F", "1-2 1-3 1-4 1-5"],
+  C2H6: ["C C H H H H H H", "1-2 1-3 1-4 1-5 2-6 2-7 2-8"], C2H4: ["C C H H H H", "1=2 1-3 1-4 2-5 2-6"], C2H2: ["C C H H", "1#2 1-3 2-4"], H2O2: ["O O H H", "1-2 1-3 2-4"],
+};
+const COMMON_NAMES = { water: "H2O", "carbon dioxide": "CO2", ammonia: "NH3", methane: "CH4", oxygen: "O2", nitrogen: "N2", hydrogen: "H2", chlorine: "Cl2", "hydrogen chloride": "HCl", "hydrogen cyanide": "HCN", ethane: "C2H6", ethene: "C2H4", ethylene: "C2H4", ethyne: "C2H2", acetylene: "C2H2", formaldehyde: "CH2O", methanal: "CH2O", "hydrogen peroxide": "H2O2", "boron trifluoride": "BF3", "carbon tetrachloride": "CCl4", "hydrogen sulfide": "H2S", "phosphorus pentachloride": "PCl5", "sulfur hexafluoride": "SF6" };
+const plainFormula = (v) => String(v || "").replace(/[₀-₉]/g, (d) => SUB.indexOf(d)).replace(/\s+/g, "");
+const atomSymbol = (a) => { const raw = String((a && typeof a === "object" ? a.el ?? a.element ?? a.symbol ?? a.atom ?? a.label ?? a.name : a) ?? "").trim(), named = Object.entries(EL).find(([, e]) => e[4] === raw.toLowerCase().replace("sulphur", "sulfur").replace("aluminum", "aluminium")); return named ? named[0] : raw.replace(/^([a-z])/, (c) => c.toUpperCase()); };
+// The atoms or bonds came through unusable, but the formula or the title says which molecule is meant.
+function commonMolecule(spec) {
+  const usable = list(spec.atoms).length >= 2 && list(spec.atoms).every((a) => EL[atomSymbol(a)]) && list(spec.bonds).length;
+  if (usable) return spec;
+  const title = String(spec.title || "").toLowerCase(), name = Object.keys(COMMON_NAMES).filter((n) => new RegExp(`\\b${n}\\b`).test(title)).sort((a, b) => b.length - a.length)[0];
+  const formula = [plainFormula(spec.formula), ...String(spec.title || "").split(/[\s,()]+/).map(plainFormula)].find((x) => COMMON[x]) || (spec.formula ? "" : COMMON_NAMES[name]);
+  if (!formula || (has(spec.charge) && num(spec.charge) !== 0)) return spec;
+  const [atoms, bonds] = COMMON[formula];
+  return { ...spec, formula, charge: undefined, atoms: atoms.split(" ").map((el) => ({ el })), bonds: bonds.split(" ").map((b) => { const m = b.match(/(\d)([-=#])(\d)/); return { a: Number(m[1]), b: Number(m[3]), order: { "-": 1, "=": 2, "#": 3 }[m[2]] }; }) };
+}
+function molecule(given) {
+  const spec = commonMolecule(given);
   const atoms = list(spec.atoms).map((a, i) => {
-    const el = String(a?.el || a?.element || "").trim().replace(/^([a-z])/, (c) => c.toUpperCase());
-    need(EL[el] && !["He", "Ne", "Ar"].includes(el), `Atom ${i + 1}: "${a?.el}" is not an element this can check in a structure. It knows ${Object.keys(EL).filter((e) => !["He", "Ne", "Ar"].includes(e)).join(", ")}.`);
-    return { el, charge: has(a.charge) ? num(a.charge) : 0, n: i + 1, bonds: 0, nb: [] };
+    const el = atomSymbol(a);
+    need(EL[el] && !["He", "Ne", "Ar"].includes(el), `Atom ${i + 1}: "${el || "nothing"}" is not an element this can check in a structure. It knows ${Object.keys(EL).filter((e) => !["He", "Ne", "Ar"].includes(e)).join(", ")}. Send atoms as [{"el":"C"},{"el":"O"}] and bonds as [{"a":1,"b":2,"order":2}].`);
+    return { el, charge: has(a?.charge) ? num(a.charge) : 0, n: i + 1, bonds: 0, nb: [] };
   });
   need(atoms.length >= 2 && atoms.length <= 24, "Give between 2 and 24 atoms.");
   const seen = new Set();
@@ -973,9 +1005,9 @@ function parseSide(text) {
 const tally = (side, coefs) => { const out = { charge: 0 }; side.forEach((t, i) => { const c = coefs ? coefs[i] : t.coef; out.charge += c * t.charge; for (const [el, n] of Object.entries(t.atoms)) out[el] = (out[el] || 0) + c * n; }); return out; };
 const termText = (t, coef = t.coef) => `${coef > 1 ? coef : ""}${prettyFormula(t.formula)}${chargeText(t.charge)}${t.state ? `(${t.state})` : ""}`;
 function reaction(spec) {
-  const parts = String(spec.equation || "").split(/\s*(?:<=>|⇌|<->|->|→|=)\s*/);
+  const parts = String(spec.equation || "").replace(/\\(?:long)?rightarrow|\\to\b|-{1,4}>|={1,3}>|[→⟶⟹⇒➝]/g, (a, at, all) => (all[at - 1] === "<" ? a : " -> ")).replace(/<\s*-+>|<\s*=+>|\\rightleftharpoons|\\leftrightarrow|[⇌⇄⇆⇋↔⟷]|<\s*->/g, " <=> ").replace(/\s=\s/, " -> ").split(/\s*(?:<=>|->|=)\s*/);
   need(parts.length === 2 && parts[0].trim() && parts[1].trim(), 'Write the equation with an arrow, like "2H2 + O2 -> 2H2O". Put spaces around each +, and write charges as ^2+ or ^-.');
-  const reversible = /<=>|⇌|<->/.test(spec.equation), left = parseSide(parts[0]), right = parseSide(parts[1]);
+  const reversible = /<\s*[-=]+>|\\rightleftharpoons|\\leftrightarrow|[⇌⇄⇆⇋↔⟷]/.test(spec.equation), left = parseSide(parts[0]), right = parseSide(parts[1]);
   const A = tally(left), B = tally(right), els = [...new Set([...Object.keys(A), ...Object.keys(B)])].filter((e) => e !== "charge");
   const oneSided = els.filter((e) => !A[e] || !B[e]);
   need(!oneSided.length, `${oneSided.join(", ")} appears on only one side of the equation, so it can never balance. Check the formulas.`);
@@ -1153,10 +1185,13 @@ const PAIR = { A: "T", T: "A", G: "C", C: "G" }, BASE_COL = { A: "#e2647a", T: "
 const AA = "FFLLSSSSYY**CC*WLLLLPPPPHHQQRRRRIIIMTTTTNNKKSSRRVVVVAAAADDEEGGGG", AA3 = { F: "Phe", L: "Leu", S: "Ser", Y: "Tyr", C: "Cys", W: "Trp", P: "Pro", H: "His", Q: "Gln", R: "Arg", I: "Ile", M: "Met", T: "Thr", N: "Asn", K: "Lys", V: "Val", A: "Ala", D: "Asp", E: "Glu", G: "Gly", "*": "STOP" };
 const codon = (c) => AA["TCAG".indexOf(c[0]) * 16 + "TCAG".indexOf(c[1]) * 4 + "TCAG".indexOf(c[2])];
 function dna(spec) {
-  const seq = String(spec.sequence || "").toUpperCase().replace(/[\s\-']/g, ""), process = word(spec.process) || "structure";
+  // "3' TAC GGA TTC 5'" is a normal way to write a strand: the ends say which way it runs.
+  const written = String(spec.sequence || "").toUpperCase().replace(/[′’`´]/g, "'"), seq = written.replace(/[35]\s*'?/g, "").replace(/[\s\-–—'.,|()]/g, ""), process = word(spec.process) || "structure";
   need(/^[ACGT]{3,30}$/.test(seq), "Give a DNA sequence of 3 to 30 bases using only A, C, G and T (DNA has T, not U).");
   need(["structure", "replication", "transcription", "translation"].includes(process), 'process must be "structure", "replication", "transcription" or "translation".');
-  const template = word(spec.strand) === "template"; // the given strand is the template, written 3′→5′
+  const template = /^\s*3/.test(written) ? true : /^\s*5/.test(written) && word(spec.strand) !== "template" ? false : word(spec.strand) === "template";
+  need(!(/^\s*5/.test(written) && word(spec.strand) === "template"), "Write the template strand from its 3′ end to its 5′ end (turn the bases round), so the mRNA can be read 5′ to 3′ beside it.");
+  // the given strand is the template, written 3′→5′
   const coding = template ? [...seq].map((b) => PAIR[b]).join("") : seq, temp = [...coding].map((b) => PAIR[b]).join(""); // both written left to right; coding is 5′→3′, template 3′→5′
   const p = pen(), W = 30, n = seq.length;
   const strand = (y, bases, name, ends, up, light) => {
@@ -2360,9 +2395,18 @@ function market(spec) {
     Object.assign(facts, { subsidy_per_unit: sub, price_consumers_pay: sig(es.P), price_producers_receive: sig(pp), quantity_after_subsidy: sig(es.Q), government_spending: sig(sub * es.Q), deadweight_loss: sig(0.5 * sub * (es.Q - e.Q)) });
     note += ` A subsidy of ${m2(sub)} per unit shifts supply down by ${m2(sub)}: green is what it costs the government.`;
   }
+  const flat = []; // price lines that change nothing
   const control = (Pc, isCeil) => {
     need(Pc > 0, "A price control must be above 0.");
-    need(isCeil ? Pc < e.P : Pc > e.P, isCeil ? `A maximum price only has an effect below the equilibrium price (${m2(e.P)}).` : `A minimum price only has an effect above the equilibrium price (${m2(e.P)}).`);
+    const named = String(spec.title || ""), low = /\bfloor|\bminimum/i.test(named), high = /\bceiling|\bmaximum/i.test(named);
+    need(isCeil ? !low || high : !high || low, isCeil ? "The title says price floor but you sent price_ceiling. Use price_floor." : "The title says price ceiling but you sent price_floor. Use price_ceiling.");
+    need(Pc <= Math.max(-D.A / D.B, e.P * 2), `At a price of ${m2(Pc)} nobody would buy anything, so it is off the diagram. Demand reaches zero at ${m2(-D.A / D.B)} and the equilibrium price is ${m2(e.P)}: pick a price near those.`);
+    if (isCeil ? Pc >= e.P : Pc <= e.P) {
+      flat.push({ P: Pc, label: isCeil ? "Pmax (no effect)" : "Pmin (no effect)" });
+      Object.assign(facts, isCeil ? { maximum_price: Pc, shortage: 0 } : { minimum_price: Pc, surplus: 0 }, { effect: "none: the market already settles at the equilibrium price, which this control allows", price_people_pay: sig(e.P), quantity_traded: sig(e.Q) });
+      note += isCeil ? ` The maximum price of ${m2(Pc)} is at or above the equilibrium price, so it changes nothing: there is no shortage.` : ` The minimum price of ${m2(Pc)} is at or below the equilibrium price, so it changes nothing: there is no surplus.`;
+      return null;
+    }
     const qd = Math.max(0, D.A + D.B * Pc), qs = Math.max(0, S.A + S.B * Pc);
     marks.push({ pt: { P: Pc, Q: Math.min(qd, qs) }, p: isCeil ? "Pmax" : "Pmin", q: isCeil ? "Qs" : "Qd" }); marks.push({ pt: { P: Pc, Q: Math.max(qd, qs) }, p: null, q: isCeil ? "Qd" : "Qs" });
     Object.assign(facts, isCeil ? { maximum_price: Pc, quantity_demanded: sig(qd), quantity_supplied: sig(qs), shortage: sig(qd - qs) } : { minimum_price: Pc, quantity_demanded: sig(qd), quantity_supplied: sig(qs), surplus: sig(qs - qd) });
@@ -2382,7 +2426,7 @@ function market(spec) {
     note += ` The market makes Qe where private costs and benefits meet; society's best is Q*, where ${T[2]} meets the other curve. Orange is the welfare loss.`;
   }
   // The frame: room for every curve's intercepts and every price that matters.
-  const Ps = [e.P, ...marks.map((m) => m.pt.P), ...curves.filter((c) => c.ln.B < 0).map((c) => -c.ln.A / c.ln.B)];
+  const Ps = [e.P, ...flat.map((x) => x.P), ...marks.map((m) => m.pt.P), ...curves.filter((c) => c.ln.B < 0).map((c) => -c.ln.A / c.ln.B)];
   const Ptop = Math.max(...Ps) * 1.12, Qtop = Math.max(...curves.filter((c) => c.ln.B < 0).map((c) => c.ln.A), ...marks.map((m) => m.pt.Q)) * 1.1;
   const W = 420, H = 320, X = (q) => (q / Qtop) * W, Y = (pr) => -(pr / Ptop) * H;
   axes(p, W, H, ql, pl);
@@ -2398,6 +2442,7 @@ function market(spec) {
     p.text(end[0] + 8, end[1] + (c.ln.B < 0 ? -10 : 4), c.name, { size: 18, bold: true, c: c.c, aka: c.aka, hl: p.items.indexOf(li) });
   }
   if (ctl) { p.line([[0, Y(ctl.Pc)], [W, Y(ctl.Pc)]], { w: 2.4, c: "purple" }); p.text(X(Math.max(ctl.qd, ctl.qs)) + 12, Y(ctl.Pc) - 8, Number.isFinite(ceil) ? `shortage ${m2(ctl.qd - ctl.qs)}` : `surplus ${m2(ctl.qs - ctl.qd)}`, { size: 16, c: "purple", bold: true }); }
+  for (const f of flat) { p.line([[0, Y(f.P)], [W, Y(f.P)]], { w: 2.4, c: "purple" }); p.text(W + 10, Y(f.P) + 5, f.label, { size: 16, c: "purple", bold: true }); p.text(-10, Y(f.P) + 6, m2(f.P), { size: 15, anchor: "end", ...L }); }
   const seenP = [], seenQ = [];
   for (const m of marks) {
     const x = X(m.pt.Q), y = Y(m.pt.P);

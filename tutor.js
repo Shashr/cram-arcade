@@ -967,6 +967,7 @@ class Player {
     src.connect(this.analyser);
     const t = Math.max(this.ctx.currentTime + 0.03, this.next);
     src.start(t);
+    src._at = t;
     this.next = t + buf.duration;
     this.sources.add(src);
     src.onended = () => this.sources.delete(src);
@@ -975,6 +976,12 @@ class Player {
     for (const s of this.sources) { try { s.stop(); } catch { /* already stopped */ } }
     this.sources.clear();
     this.next = 0;
+  }
+  // Takes back what is waiting to play from this moment on; anything before it is still heard.
+  cutFrom(t) {
+    if (!this.ctx) return;
+    for (const s of [...this.sources]) if (s._at >= t - 0.02) { try { s.stop(); } catch { /* already stopped */ } this.sources.delete(s); }
+    this.next = Math.min(this.next, Math.max(this.ctx.currentTime, t));
   }
   get speaking() { return this.sources.size > 0; }
   get level() {
@@ -1062,6 +1069,7 @@ class LiveTutor extends EventTarget {
       for (const p of sc.modelTurn?.parts || []) {
         if (p.inlineData?.data && String(p.inlineData.mimeType || "").startsWith("audio")) this.emit("audio", p.inlineData.data);
       }
+      if (sc.generationComplete) this.emit("reply-complete"); // it has finished making its reply (it may still be playing)
       if (sc.turnComplete) this.emit("turn-complete");
     }
     if (m.toolCall?.functionCalls?.length) this.emit("tool-calls", m.toolCall.functionCalls);
@@ -1070,8 +1078,13 @@ class LiveTutor extends EventTarget {
   }
   send(obj) { if (this.ws?.readyState === 1) this.ws.send(JSON.stringify(obj)); }
   sendAudio(b64) { this.send({ realtimeInput: { audio: { data: b64, mimeType: "audio/pcm;rate=16000" } } }); }
-  sendText(text) { testing?.log("sent", { text }); this.send({ realtimeInput: { text } }); }
-  sendToolResponses(functionResponses) { this.send({ toolResponse: { functionResponses } }); }
+  sendText(text) {
+    testing?.log("sent", { text });
+    if (/^\[app: The student (answered|picked|pressed|asked to see|opened|cleared|has stopped)/.test(text)) state.turn = blankTurn(); // they have moved on from what they asked before
+    this.send({ realtimeInput: { text } });
+    gateSent();
+  }
+  sendToolResponses(functionResponses) { this.send({ toolResponse: { functionResponses } }); gateWatch(); }
   close() { this.attempt++; const ws = this.ws; this.ws = null; try { ws?.close(); } catch { /* already closed */ } }
   get connected() { return this.ws?.readyState === 1; }
 }
@@ -1773,10 +1786,10 @@ function poseProblem(args) {
     }
   }
   const auto = built ? autoSolve(dia.kind, dia, built.facts) : null;
-  const steps = (auto?.steps || (Array.isArray(args.steps) ? args.steps : [])).map((st) => (typeof st === "string" ? { title: "", work: st } : { title: String(st?.title || "").slice(0, 60), work: String(st?.work || st?.text || "") })).filter((st) => st.work.trim());
+  const steps = (auto?.steps || (Array.isArray(args.steps) ? args.steps : typeof args.steps === "string" ? args.steps.split(/\n+|(?<=[.;])\s+(?=[A-Z0-9])/) : [])).map((st) => (typeof st === "string" ? { title: "", work: st } : { title: String(st?.title || "").slice(0, 60), work: String(st?.work || st?.text || "") })).filter((st) => st.work.trim());
   const answer = String(auto?.answer || args.answer || "").trim();
   if (!answer) return { ok: false, published: false, stage: "content", note: "Nothing was shown: every problem needs its answer. Call pose_problem again with answer and steps." };
-  if (steps.length < 2) return { ok: false, published: false, stage: "content", note: "Nothing was shown: give the working as at least two steps, each with the actual calculation, so the student can be shown how the answer is reached." };
+  if (!steps.length) return { ok: false, published: false, stage: "content", note: "Nothing was shown: give the working in steps (what each step does, and its actual calculation), so the student can be shown how the answer is reached. Call pose_problem again with steps." };
   const corrected = Boolean(auto && args.answer && !numbersMatch(args.answer, auto.answerValues));
   const practising = args.mode !== "worked_example";
   const listed = (Array.isArray(args.answer_values) ? args.answer_values : []).map(Number).filter(Number.isFinite).slice(0, 6);
@@ -2095,7 +2108,7 @@ function rippleResult(cfg, note) {
 // ----- keeping the chat clean, and keeping promises -----
 // What the tutor says is shown in the chat. Anything that looks like a drawing instruction read aloud is removed.
 function cleanSpeech(raw) {
-  let t = String(raw), leaked = false;
+  let t = String(raw).replace(/^\s*text\s+(?=[A-Z])/, ""), leaked = false; // "text Hello Sam": the name of a field, not a word it meant to say
   const cut = (re) => { const before = t; t = t.replace(re, " "); if (t !== before) leaked = true; };
   cut(/```[\s\S]*?(```|$)/g);
   cut(/\b(default_api|tool_code|print)\s*[.(][^\n]*/g);
@@ -2113,36 +2126,55 @@ const INTENTS = [
   ["practice", /\b((practice|practise)\s+(question|problem|one)|(another|one more|a new|a different|next)\s+(question|problem|one)|(give|ask|set|write) me (a|an|another|some)\s+(\w+\s+)?(question|problem)|quiz me|test me)\b/i],
   ["working", /show (me )?(the |your |all (the )?)?(work|working|steps|solution|answer)|step[- ]by[- ]step|every step|how did you get|(tell|give) me the (answer|solution)|what(('| i)s| was) the answer|i give up/i],
   ["simpler", /(make|draw) (it|that|the diagram) (simpler|easier|clearer|cleaner)|simplify the (diagram|drawing)/i],
-  ["diagram", /\b(draw|sketch|diagram|graph|plot|visual|illustrate|picture)\b|show me (a|the|how|what|why)/i],
+  ["diagram", /\b(draw|sketch|diagram|graph|plot|visual|illustrate|picture)\b|show me /i],
 ];
+// A clear instruction to put something up, as opposed to a question that mentions a graph.
+const FIRM = /(^|[.!?,;:]\s*|\b(can|could|will|would) you( please)?|\bplease|\bnow|\band|\bthen|\bme)\s*(re-?)?(draw|sketch|plot|graph|illustrate)\b|\b(show|give|make|get|want|need|see)\b[^.?!]{0,24}\b(a|an|another|some)( [\w-]+){0,3} (diagram|graph|drawing|sketch|picture|visual)\b|\bshow me (?!how to|how you|your|the (work|step|answer|solution|formula))/i;
 const BOARD_TOOLS = /^(draw_|write|pose_problem|show_demo|replace_diagram|show_working|walk_through_question|ask_practice_question|check_understanding)/;
 const SATISFIES = {
   practice: /^(pose_problem|ask_practice_question|create_practice_set|create_similar_question|check_understanding)$/, diagram: /^(draw_|show_demo|pose_problem|replace_diagram)/, fix: /^(replace_diagram|draw_|pose_problem|show_demo)/, missing: BOARD_TOOLS, simpler: /^(replace_diagram|draw_|show_demo)/, working: /^(show_working|write|write_math|pose_problem|walk_through_question)/,
 };
-const PROMISE = /\b(i'?ve (just )?(drawn|put|added|written|sketched|placed)|i (have|just) (drawn|put|added)|here'?s (a|an|the|your) (diagram|practice|question|graph|sketch|picture|example)|(it'?s|is|are) (now )?(up )?on the (white)?board|take a look at the (board|diagram|graph)|let me (draw|show|sketch|put|pull up)|i'?m (preparing|drawing|putting|creating|sketching|generating)|i'?ll (draw|put|sketch|create|prepare)|as you can see)\b/i;
 // What the tutor said it would do, and the tools that actually do it.
 const PROMISES = [
   ["practice", /\b((i'?ll|i will|let me|i'?m going to|i can|let'?s) (give|set|write|pose|put up|ask|try)( you)? (a|an|another|one more|some)( \w+)? (question|problem)|here'?s (a|an|another|your)( \w+)? (question|problem)|try this (one|question|problem)|(question|problem) is (now )?(up )?on the (white)?board)\b/i, /^(pose_problem|ask_practice_question|create_practice_set|create_similar_question|check_understanding)$/],
-  ["diagram", /\b((let me|i'?ll|i will|i'?m going to|i can|let'?s) (draw|sketch|plot|graph|illustrate|show you (a|an|the|this on a) (diagram|graph|picture|sketch))|i'?ve (just )?(drawn|sketched|plotted)|i (have|just) (drawn|sketched|plotted)|i'?m (drawing|sketching|plotting)|here'?s (a|an|the|your) (diagram|graph|sketch|picture)|take a look at the (diagram|graph)|as you can see)\b/i, /^(draw_|show_demo|pose_problem|replace_diagram)/],
 ];
+// Talk about the board. "I'll sketch it" needs a drawing this turn; "as you can see" needs something to be there.
+const SAYS_WILL = /\b((let me|i'?ll|i will|i'?m going to|let'?s) (just |now |quickly )?(draw|sketch|plot|graph|illustrate|((put|pop|write|show)( \w+){1,6} on the (white)?board))|i'?m (just |now )?(drawing|sketching|plotting))\b/i;
+const SAYS_DID = /\b((i'?ve|i have) (just |now |already )?(drawn|sketched|plotted|illustrated|(put|popped|written|added|placed)\b[^.?!]*\b(board|diagram|drawing|graph|sketch|question))|take a look at the (board|diagram|graph|sketch|picture)|(looking at|look at|see|shown|up|now|it'?s) (on |at )?the (white)?board|here'?s (a|an|the|your|our) (\w+ )?(diagram|graph|sketch|picture|drawing)|there'?s (a|the|your|our) (\w+ ){0,2}(diagram|graph|sketch|triangle|picture|drawing)|as you can see|i see my [^.?!]*(drawing|diagram))\b/i;
+const OFFERS = /\b(would you like|do you want|want me to|shall i|should i|if you('d)? (like|want|prefer)|if it (would )?helps?)\b/i;
+const sentencesOf = (t) => String(t).match(/[^.!?]+[.!?]+(?=\s|$)|[^.!?]+$/g) || [];
+const drewSomething = (turn) => turn.tools.some((n) => /^(draw_|show_demo|pose_problem|replace_diagram)/.test(n));
+const nothingUp = () => board.isEmpty() && ![...figures.values()].some((f) => f.state !== "failed") && !$("tutor-demo"); // a drawing still being made counts
+function falseClaim(sentence, turn) {
+  if (OFFERS.test(sentence)) return false;
+  const will = sentence.match(SAYS_WILL)?.[0];
+  if (will && !(/draw|sketch|plot|graph|illustrat/i.test(will) ? drewSomething(turn) : turn.tools.some((n) => BOARD_TOOLS.test(n)))) return true; // a written note isn't a drawing
+  if (!SAYS_DID.test(sentence)) return false;
+  if (unmet(turn)) return true;
+  return !turn.tools.some((n) => BOARD_TOOLS.test(n)) && (nothingUp() || turn.refused.length > 0);
+}
+// The student clearly asked for something on the board and it isn't there yet.
+const unmet = (turn) => Boolean(turn?.firm && turn.expect && !turn.tools.some((n) => SATISFIES[turn.expect].test(n)));
 const HOW = {
   practice: "Call pose_problem now with the question, its diagram where one helps, the answer and the steps.", diagram: "Call draw_diagram (or draw_graph, or show_demo) now with the exact values you have been talking about.", fix: "Call check_board to see what is really on the board and the problem it belongs to, find the mismatch, then call replace_diagram with corrected values.", missing: "Call check_board to see what is really on the board, then put the missing thing there with the right tool.", simpler: "Call replace_diagram with a simpler specification that keeps the same values.", working: "Call show_working for the current problem, or write the steps on the board with write and write_math.",
 };
-const blankTurn = (request = "", expect = null) => ({ request, expect, tools: [], nudges: 0, leaked: false });
+const blankTurn = (request = "", expect = null, firm = false) => ({ request, expect, firm, tools: [], refused: [], nudges: 0, leaked: false });
 function noteRequest(text) {
   if (/^\s*\[app:/.test(text)) return;
-  const hit = INTENTS.find(([, re]) => re.test(text));
-  state.turn = blankTurn(String(text).slice(0, 300), hit ? hit[0] : null);
+  let expect = INTENTS.find(([, re]) => re.test(text))?.[0] || null;
+  const firm = expect === "practice" || expect === "simpler" || (expect === "diagram" && FIRM.test(text));
+  if (expect === "diagram" && !firm && !nothingUp()) expect = null; // "what does the red line on the graph mean?" is a question, not a request for another graph
+  state.turn = blankTurn(String(text).slice(0, 300), expect, firm);
 }
 function afterTurn(said, t) {
   const turn = state.turn || (state.turn = blankTurn());
   const acted = turn.tools.some((n) => BOARD_TOOLS.test(n)), met = turn.expect ? turn.tools.some((n) => SATISFIES[turn.expect].test(n)) : true;
-  // A promise is kept only by the kind of tool that does it: writing a note does not count as drawing.
-  const broken = PROMISES.find(([, re, does]) => re.test(said) && !turn.tools.some((n) => does.test(n)));
-  const promised = Boolean(broken) || (!acted && PROMISE.test(said)), leaked = turn.leaked;
+  // A promise is kept only by the kind of tool that does it: writing a note does not count as a practice question.
+  const broken = PROMISES.find(([, re, does]) => re.test(said) && !turn.tools.some((n) => does.test(n)))?.[0] || (sentencesOf(said).some((x) => falseClaim(x, turn)) ? "diagram" : "");
+  const promised = Boolean(broken), leaked = turn.leaked && !acted;
   turn.leaked = false;
   if (met && !promised && !leaked) { turn.expect = null; turn.tools = []; turn.owed = null; return; }
-  turn.owed = (!met && turn.expect) || broken?.[0] || turn.owed || "diagram";
+  turn.owed = (!met && turn.expect) || broken || turn.owed || "diagram";
   if (turn.nudges >= 1) {
     // It was told once already and still did nothing. The app does it itself rather than leave the student waiting.
     const owed = turn.owed, request = turn.request;
@@ -2157,12 +2189,17 @@ function afterTurn(said, t) {
 // The tutor promised a diagram or a question twice over and made neither. The server writes the
 // specification with a model that must answer in that form; it then goes through the same checks as any other.
 async function rescue(owed, request, said) {
-  const gaveUp = () => addNote(`${settings.name || "Atlas"} said it would put something on the board but didn't, so nothing was added. Ask again, or type exactly what you want to see.`, true);
-  if (!/^(diagram|practice)$/.test(owed) || state.rescues >= 4) return gaveUp();
+  const gaveUp = () => {
+    addNote(`${settings.name || "Atlas"} said it would put something on the board but didn't, so nothing was added. Ask again, or type exactly what you want to see.`, true);
+    tellTutor(`[app: Nothing could be put on the board for "${safe(request).slice(0, 160)}", and the student has been told so. Do not try again and do not say anything is on the board. Help them in words now, in two or three short sentences.]`);
+  };
+  if (!/^(diagram|practice)$/.test(owed) || state.rescues >= 8) return gaveUp();
   state.rescues = (state.rescues || 0) + 1;
+  const t = live, mine = (gate.rescue = {});
   try {
     const r = await practice.api("rescue", { want: owed, request: String(request || "").slice(0, 300), said: String(said || "").slice(-700), course: state.course ? courseLine(state.course) : "", recent: String(state.session.notes || "").slice(-1200), grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) : "" });
     let out = null;
+    if (live !== t || !state.connected || gate.rescue !== mine) return; // the lesson ended, the student moved on, or the tutor has put it up after all
     if (owed === "practice" && r.question) out = runTool("pose_problem", { ...r, replace_current: true });
     else if (r.diagram_json) { const sp = readSpec(r.diagram_json); if (!sp.error) out = runTool("draw_diagram", { ...sp.spec, title: r.title || sp.spec.title }); }
     testing?.log("app-drew", { by: "rescue", args: r, response: out });
@@ -2187,7 +2224,7 @@ function assistHear(text) {
 }
 function assistCheck() {
   clearTimeout(assist.wait);
-  const words = assist.said.trim(), promised = PROMISES.some(([k, re]) => k === "diagram" && re.test(words));
+  const words = assist.said.trim(), promised = sentencesOf(words).some((x) => !OFFERS.test(x) && (SAYS_WILL.test(x) || SAYS_DID.test(x)));
   if (!promised && !(words.length >= ASSIST.minChars && (words.match(/[.!?](\s|$)/g) || []).length >= 2)) return;
   if (!assistReady()) {
     // Busy for now (something still drawing, or the last one was moments ago): look again shortly, unless the tutor has drawn it
@@ -2211,11 +2248,11 @@ function boardSummary() {
 async function runAssist() {
   clearTimeout(assist.wait);
   assist.busy = true; assist.graced = false; assist.last = Date.now(); assist.count++;
-  const said = assist.said, turnThen = state.turn;
+  const said = assist.said, turnThen = state.turn, lesson = state.session;
   assist.said = "";
   try {
     const r = await practice.api("board", { said, request: state.turn?.request || "", course: state.course ? courseLine(state.course) : "", grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) : "", board: boardSummary() });
-    if (!state.connected || !r || r.action === "none") return;
+    if (!state.connected || state.session !== lesson || !r || r.action === "none") return;
     if (state.turn === turnThen && state.turn?.tools?.some((n) => BOARD_TOOLS.test(n))) return; // the tutor drew it while the assistant was thinking
     let out = null;
     if (r.action === "diagram") { const sp = readSpec(r.diagram_json); if (!sp.error) out = runTool("draw_diagram", { ...sp.spec, title: r.title || sp.spec.title }); }
@@ -2324,6 +2361,8 @@ function runTool(name, args) {
       // gets the reason and must correct it or explain in words.
       // Some kinds send their fields as one JSON object in a string.
       if (args.spec_json != null && args.spec_json !== "") { let o = args.spec_json; if (typeof o === "string") { try { o = JSON.parse(o.replace(/^```(json)?|```$/g, "").trim()); } catch { return { ok: false, drawn: false, problems: ["spec_json was not valid JSON."], note: "Nothing was drawn. Send spec_json as one valid JSON object and call draw_diagram again." }; } } if (!o || typeof o !== "object" || Array.isArray(o)) return { ok: false, drawn: false, problems: ["spec_json must be one JSON object."], note: "Nothing was drawn. Send spec_json as one JSON object." }; const { spec_json: _drop, ...rest } = args; args = { ...o, ...rest, kind: args.kind || o.kind }; }
+      // "A right triangle with legs 3 and 4": the student has said where the right angle is, even if the tutor left it out.
+      if (args.kind === "triangle" && args.right_angle == null && /\blegs\b[^.?!]{0,16}\d/i.test(state.turn?.request || "")) args = { ...args, right_angle: true };
       // A practice question the student is still working on: nothing that equals its answer goes on the board.
       const waiting = openPractice();
       if (!waiting && state.turn?.expect === "practice" && !state.turn.tools.includes("pose_problem")) return { ok: false, drawn: false, note: "Nothing was drawn. A practice question and its diagram go up together with pose_problem (put the diagram in diagram_json), so the answer can be kept hidden until the student tries. Call pose_problem now." };
@@ -2344,7 +2383,7 @@ function runTool(name, args) {
     case "recommend_videos": showVideos(args); return { ok: true, note: "The app is finding the videos now. You'll get a note when they're in the chat." };
     default:
       if (practice.handles(name)) return practice[name](args);
-      return { ok: false, error: `Unknown tool ${name}` };
+      return { ok: false, error: `There is no tool called ${name}.`, note: "Nothing happened, and nothing needed to. Carry on: speak to the student, or call one of the tools you were given." };
   }
 }
 
@@ -2385,9 +2424,9 @@ function checkedKindFor(args) {
 // explore…" three times over). So when it has already said something this turn, what comes straight after a tool
 // result is held back for a moment. If it only repeats what was already said, its voice and text are dropped;
 // otherwise it plays as normal, at most ECHO_WAIT later.
-const ECHO_WAIT = 1200, ECHO_SURE = 30, ECHO_MAX = 3500; // ms to hold back; characters of repeat that prove it's a repeat; longest hold
+const ECHO_WAIT = 1200, ECHO_SURE = 24, ECHO_MAX = 3500; // ms to hold back; characters of repeat that prove it's a repeat; longest hold
 const echo = { mode: "off", buf: "", held: [], timer: 0, said: "", since: 0 };
-const plainWords = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const plainWords = (x) => String(x).toLowerCase().replace(/[^a-z0-9]+/g, ""); // no spaces: a repeat can arrive with its words run together
 function echoStop() { clearTimeout(echo.timer); echo.timer = 0; echo.mode = "off"; echo.buf = ""; echo.held = []; echo.since = 0; }
 function echoTurnOver() { echoRelease(); echoStop(); echo.said = ""; }
 // Speech still held from an earlier drawing is played first, never thrown away.
@@ -2396,8 +2435,8 @@ function echoRelease() {
   if (echo.mode !== "check") return;
   const held = echo.held, text = echo.buf;
   echoStop();
-  for (const a of held) playTutorAudio(a);
-  if (text) showTutorText(text);
+  for (const a of held) hearAudio(a);
+  if (text) hearText(text);
 }
 function echoTimer() { if (!echo.timer) echo.timer = setTimeout(echoRelease, ECHO_WAIT); }
 // While the text keeps matching what was already said, keep waiting (up to ECHO_MAX) until it's long enough to be sure.
@@ -2412,7 +2451,9 @@ function showTutorText(text) {
   endStudentMsg();
   hideThinking();
   echo.said += text;
-  if (!state.tutorMsg) { state.tutorMsg = addMsg("tutor"); state.tutorMsg.raw = ""; }
+  gate.spoke = true;
+  if (!state.tutorMsg) { state.tutorMsg = addMsg("tutor"); Object.assign(state.tutorMsg, { raw: "", marks: [], checked: 0 }); }
+  state.tutorMsg.marks.push([state.tutorMsg.raw.length, voice.next]); // where in the sound these words begin
   state.tutorMsg.raw += text;
   const spoken = cleanSpeech(state.tutorMsg.raw);
   if (spoken.leaked) (state.turn || (state.turn = blankTurn())).leaked = true;
@@ -2423,6 +2464,7 @@ function showTutorText(text) {
   try { const words = cleanSpeech(text).text; pointHear(words); assistHear(words); } catch (err) { console.error("[point]", err); }
   state.awaiting = false;
   scrollChat();
+  checkSpeech();
 }
 function playTutorAudio(b64) {
   endStudentMsg();
@@ -2430,6 +2472,166 @@ function playTutorAudio(b64) {
   state.awaiting = false;
   // If sound fails, the lesson carries on in writing.
   try { voice.play(b64); } catch (err) { if (!state.voiceFailed) { state.voiceFailed = true; console.error("[voice]", err); addNote("The voice isn't working on this device right now. The lesson carries on in writing here.", true); } }
+}
+
+// ----- what the student gets to hear -----
+// The live model often starts talking before it has drawn anything: it quotes numbers it made up, or says "there it is"
+// about a drawing the app then refuses. So the start of every reply waits a moment.
+//   - Most replies are let through as soon as there are enough words to see they are meant for the student.
+//   - When the student asked for something on the board, nothing is heard until it is really there. A model that starts
+//     talking first is stopped at once and told to put it up; if it still doesn't, the app draws it (rescue, above).
+//   - Private planning, invented app messages and "I've drawn it" with nothing drawn are cut before their sound plays.
+const PRIVATE_TALK = /(thinking|thought) process\s*:|\*\*\s*(analy[sz]e|identify|recall|formulate|refine|draft|examine|synthesi[sz]e)\b|\[\s*app\s*:|\bcall:\s*[a-z_]{3,}|\bself-correction\b|\b(default_api|tool_code)\b/i;
+const GATE = { peek: 16, peekMs: 900, board: 24, boardMs: 2500, dropMs: 1500, silentMs: 900, quietMs: 15000 };
+// making: words are still arriving. turnOpen: the server hasn't closed that turn yet (it stays open while it plays).
+// drop: throw away what arrives until the interruption takes hold. skipEnd: the next "turn over" is the stopped one's.
+const gate = { mode: "hold", items: [], text: "", timer: 0, drop: false, dropTimer: 0, calls: [], skipEnd: false, keepVoice: false, making: false, turnOpen: false, spoke: false, quiet: 0, silent: 0, rescue: null };
+function gateReset() {
+  for (const k of ["timer", "dropTimer", "quiet", "silent"]) { clearTimeout(gate[k]); gate[k] = 0; }
+  Object.assign(gate, { mode: "hold", items: [], text: "", drop: false, calls: [], skipEnd: false, keepVoice: false, making: false, turnOpen: false, spoke: false, rescue: null });
+}
+// Something was just sent to the tutor. If it was in the middle of a reply, the rest of that reply is no longer wanted.
+function gateSent() {
+  clearTimeout(gate.timer); clearTimeout(gate.silent);
+  if (gate.making) { gate.drop = true; clearTimeout(gate.dropTimer); gate.dropTimer = setTimeout(gateResume, GATE.dropMs); }
+  if (gate.turnOpen) gate.skipEnd = true;
+  Object.assign(gate, { mode: "hold", items: [], text: "", timer: 0, making: false, turnOpen: false, keepVoice: false, spoke: false, rescue: null });
+  gateWatch();
+}
+// The interruption never came (it had already finished, or it was waiting on a tool): carry on listening.
+function gateResume() {
+  clearTimeout(gate.dropTimer);
+  gate.drop = false;
+  for (const calls of gate.calls.splice(0)) live?.emit("tool-calls", calls);
+}
+// If nothing at all comes back, the student isn't left looking at three dots.
+function gateWatch() { clearTimeout(gate.quiet); gate.quiet = setTimeout(() => { if (state.connected && state.awaiting && !gate.spoke) stopTutor("silent"); }, GATE.quietMs); }
+function gateHeard() { clearTimeout(gate.quiet); clearTimeout(gate.silent); gate.making = gate.turnOpen = true; gate.skipEnd = false; }
+function hearText(text) {
+  if (gate.mode === "mute") return;
+  if (gate.mode === "open") return showTutorText(text);
+  endStudentMsg(); // what was said out loud is complete: note what it asked for before judging the reply
+  gate.items.push({ text }); gate.text += text;
+  gateJudge();
+}
+function hearAudio(b64) {
+  if (gate.mode === "mute") return;
+  if (gate.mode === "open") return playTutorAudio(b64);
+  endStudentMsg();
+  gate.items.push({ audio: b64 });
+  if (!gate.timer) gate.timer = setTimeout(() => gateJudge(true), unmet(state.turn) ? GATE.boardMs : GATE.peekMs);
+}
+function gateJudge(late) {
+  const text = gate.text.trim();
+  if (PRIVATE_TALK.test(text)) return stopTutor("private");
+  if (unmet(state.turn)) { if (late || text.length >= (state.turn.nudges ? 140 : GATE.board)) { if (!state.turn.nudges || !/\?/.test(text)) stopTutor("board"); } return; }
+  if (late || text.length >= GATE.peek) gateOpen();
+}
+function gateOpen() {
+  clearTimeout(gate.timer); gate.timer = 0;
+  const items = gate.items; gate.items = []; gate.text = ""; gate.mode = "open";
+  for (const it of items) { if (gate.mode !== "open") break; if (it.text != null) showTutorText(it.text); else playTutorAudio(it.audio); }
+}
+// The reply is finished. Decides about anything still held, and notices when there was nothing.
+// Returns true when the tutor has been sent back to do it properly, so this turn isn't over.
+function gateEnd() {
+  gate.making = false;
+  clearTimeout(gate.quiet);
+  if (gate.mode === "mute") return state.awaiting;
+  if (gate.mode === "hold" && gate.items.length) {
+    const text = gate.text.trim(), turn = state.turn;
+    if (PRIVATE_TALK.test(text)) { stopTutor("private"); return true; }
+    // Told once already, it may still need to ask which thing the student means.
+    if (unmet(turn) && !(turn.nudges && /\?\s*$/.test(text) && text.length < 220 && !sentencesOf(text).some((x) => falseClaim(x, turn)))) { stopTutor("board"); return true; }
+    gateOpen();
+    if (gate.mode !== "open") return true; // something in it had to be taken back
+  }
+  if (!gate.spoke && state.awaiting) { clearTimeout(gate.silent); gate.silent = setTimeout(() => { if (state.connected && state.awaiting && !gate.spoke && !gate.making) stopTutor("silent"); }, GATE.silentMs); return true; }
+  return false;
+}
+// Runs on everything already let through, sentence by sentence. The words arrive seconds before their sound, so a
+// sentence that shouldn't be heard can still be taken back.
+function checkSpeech() {
+  const m = state.tutorMsg;
+  if (!m || gate.mode !== "open") return;
+  const p = m.raw.search(PRIVATE_TALK);
+  if (p >= 0) return stopTutor("private", p);
+  const turn = state.turn;
+  if (!turn || turn.nudges > 1) return;
+  for (;;) {
+    const rest = m.raw.slice(m.checked), end = rest.search(/[.!?](\s|$)/);
+    if (end < 0) return;
+    const sentence = rest.slice(0, end + 1), from = m.checked;
+    m.checked += end + 1;
+    if (falseClaim(sentence, turn)) return stopTutor("claim", from);
+  }
+}
+// Stops the tutor mid-reply, takes back what the student hasn't heard, and tells it what to do instead.
+function stopTutor(why, at = 0) {
+  endStudentMsg(); // what was said out loud, if it hasn't been noted yet
+  const t = live, turn = state.turn || (state.turn = blankTurn()), m = state.tutorMsg;
+  if (!t || !state.connected) return;
+  let heard = "";
+  const cut = m ? m.raw.slice(at) : gate.text;
+  if (m) {
+    heard = m.raw.slice(0, at).trimEnd();
+    const mark = m.marks.filter(([i]) => i <= at).at(-1);
+    if (mark) voice.cutFrom(mark[1]);
+    testing?.log("unsaid", { chars: m.raw.length - at });
+    m.raw = m.raw.slice(0, at); m.checked = Math.min(m.checked, at);
+    m.body.textContent = cleanSpeech(m.raw).text;
+    if (!m.body.textContent.trim()) { m.el.remove(); state.tutorMsg = null; }
+  }
+  testing?.log("held", { why, text: cut.slice(0, 600) });
+  echoStop(); echo.said = heard;
+  clearTimeout(gate.timer); clearTimeout(gate.silent); clearTimeout(gate.quiet); clearTimeout(state.promiseTimer); clearTimeout(assist.wait);
+  Object.assign(gate, { mode: "mute", items: [], text: "", timer: 0 });
+  assist.said = ""; assist.graced = false; state.saidSoFar = ""; turn.leaked = false;
+  // A command read out after a finished answer: dropping the rest is enough.
+  if (why === "private" && heard.length > 60 && !/\[\s*app/i.test(cut)) return;
+  const owed = unmet(turn) ? turn.expect : why === "claim" ? "diagram" : null;
+  state.awaiting = true; showThinking();
+  if (turn.nudges >= (owed ? 1 : 2)) {
+    if (owed) { state.turn = Object.assign(blankTurn(turn.request), { nudges: 1 }); rescue(owed, turn.request, `${heard} ${cut}`); return; }
+    state.awaiting = false; hideThinking();
+    addNote(`${settings.name || "Atlas"} didn't answer that. Ask again, or say it another way.`, true);
+    return;
+  }
+  turn.nudges++; turn.tools = [];
+  const last = turn.refused.at(-1);
+  const say = [
+    heard ? `The student heard you only as far as: "${safe(heard.slice(-120))}". Nothing after that was heard, so carry on from there.` : "The student has heard nothing from you yet.",
+    why === "silent" ? `They are waiting for an answer to: "${safe(turn.request).slice(0, 200)}".` : why === "private" ? "You were reading your private planning or an app message out loud. Nothing went wrong in the app. Never do that: say only the words meant for the student." : owed && why === "claim" ? "You spoke about something on the board that is not there." : "",
+    last && owed ? `The last thing you sent to the board was refused: ${safe(last).slice(0, 260)}` : "",
+    owed ? `${HOW[owed] || HOW.diagram} Do that first, before you say a single word. When the tool answers, speak, using only the values it returned.${turn.expect === "diagram" ? " If you truly cannot tell what to draw, ask the student one short question instead." : ""}` : "Give your answer now, out loud, in two or three short sentences that end with a question.",
+  ];
+  t.sendText(`[app: ${say.filter(Boolean).join(" ")}]`);
+  gate.keepVoice = Boolean(heard); // what was already right goes on playing
+}
+// "six point six metres", "one hundred and sixty": the numbers in something spoken.
+const NUMBER_WORDS = Object.fromEntries("zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ").map((w, i) => [w, i]).concat("twenty thirty forty fifty sixty seventy eighty ninety".split(" ").map((w, i) => [w, (i + 2) * 10])));
+function spokenNumbers(text) {
+  const out = (String(text).match(/\d+(\.\d+)?/g) || []).map(Number), words = String(text).toLowerCase().replace(/-/g, " ").match(/[a-z]+/g) || [];
+  let n = null, dec = null;
+  const end = () => { if (n != null) out.push(dec ? Number(`${n}.${dec}`) : n); n = null; dec = null; };
+  words.forEach((w, i) => {
+    const v = NUMBER_WORDS[w];
+    if (dec != null) { if (v != null && v < 10) { dec += v; return; } end(); }
+    if (v != null) { if (n != null && !(n % 100 === 0 || (n % 10 === 0 && n % 100 >= 20 && v < 10))) end(); n = (n || 0) + v; }
+    else if (w === "hundred" && n) n *= 100;
+    else if (w === "thousand" && n) n *= 1000;
+    else if (w === "point" && n != null && NUMBER_WORDS[words[i + 1]] < 10) dec = "";
+    else if (!(w === "and" && n >= 100 && NUMBER_WORDS[words[i + 1]] != null)) end();
+  });
+  end();
+  return out;
+}
+// Was what it said before the tool answered true? Only if it is whole sentences and every number in it is one the
+// student gave or the app worked out.
+function sayable(text, calls, responses, request) {
+  if (!/[.!?]["')]*\s*$/.test(text) || PRIVATE_TALK.test(text)) return false;
+  const known = [...spokenNumbers(request), ...calls.flatMap((c) => deepNumbers(c.args || {})), ...responses.flatMap((r) => deepNumbers(r.response || {}))];
+  return spokenNumbers(text).filter((n) => n > 12 || !Number.isInteger(n)).every((n) => known.some((k) => Math.abs(k - n) <= Math.max(0.051, Math.abs(k) * 0.015)));
 }
 
 // ----- the session -----
@@ -2440,13 +2642,17 @@ function wire(t) {
       hideThinking();
       state.studentMsg = addMsg("student", "", "said out loud");
       state.studentMsg.el.classList.add("live");
+      if (!gate.items.length) Object.assign(gate, { mode: "hold", text: "" });
+      gate.spoke = false;
     }
     state.studentMsg.body.textContent += e.detail;
     state.awaiting = true;
     scrollChat();
   });
   t.addEventListener("tutor-text", (e) => {
-    if (echo.mode === "off") return showTutorText(e.detail);
+    if (gate.drop) return;
+    gateHeard();
+    if (echo.mode === "off") return hearText(e.detail);
     echo.buf += e.detail;
     const said = plainWords(echo.said), now = plainWords(echo.buf);
     if (!now || said.includes(now)) {
@@ -2461,15 +2667,31 @@ function wire(t) {
     // since the last repeated words is played rather than lost.
     const held = echo.held;
     echoStop();
-    for (const a of held) playTutorAudio(a);
-    showTutorText(e.detail);
+    for (const a of held) hearAudio(a);
+    hearText(e.detail);
   });
   t.addEventListener("audio", (e) => {
+    if (gate.drop) return;
+    gateHeard();
     if (echo.mode === "drop") { echo.held.push(e.detail); return; }
     if (echo.mode === "check") { echo.held.push(e.detail); echoTimer(); return; }
-    playTutorAudio(e.detail);
+    hearAudio(e.detail);
+  });
+  t.addEventListener("reply-complete", () => {
+    if (gate.drop) return gateResume(); // it had finished before the message reached it
+    echoRelease();
+    gateEnd();
   });
   t.addEventListener("interrupted", () => {
+    if (gate.drop || gate.skipEnd) {
+      // The app stopped it (or passed on something the student did). The rest of the old reply is gone; the new one comes next.
+      clearTimeout(gate.dropTimer);
+      const keep = gate.keepVoice;
+      Object.assign(gate, { drop: false, calls: [], skipEnd: true, keepVoice: false });
+      if (!keep) { voice.stop(); for (const tm of pace.timers) clearTimeout(tm); pace.timers.clear(); board.skip(); echoStop(); echo.said = ""; endTutorMsg(); }
+      return;
+    }
+    gateReset();
     echoStop();
     echo.said = "";
     voice.stop();
@@ -2481,6 +2703,12 @@ function wire(t) {
     endTutorMsg();
   });
   t.addEventListener("turn-complete", () => {
+    if (gate.drop) gateResume();
+    if (gate.skipEnd) { gate.skipEnd = false; return; } // the end of the reply that was stopped
+    gate.turnOpen = false;
+    echoRelease();
+    if (gateEnd()) return; // it is being told what to do instead: the turn isn't over
+    Object.assign(gate, { mode: "hold", items: [], text: "" }); // ready for the next reply
     echoTurnOver();
     testing?.log("turn-end", {});
     endStudentMsg();
@@ -2507,6 +2735,9 @@ function wire(t) {
     }
   });
   t.addEventListener("tool-calls", (e) => {
+    if (gate.drop) { gate.calls.push(e.detail); return; } // asked for by a reply that is being stopped; the server cancels it
+    gateHeard();
+    echoRelease();
     endStudentMsg(); // the tutor has started acting, so the student's request is complete: note it before counting what the tutor does
     const responses = e.detail.map((fc) => {
       let response;
@@ -2515,7 +2746,9 @@ function wire(t) {
       try { response = takeOver(fc) || runTool(fc.name, fc.args); } catch (err) { console.error("[tool]", fc.name, err); response = { ok: false, error: String(err?.message || err), note: "That tool failed inside the app. Nothing was changed on the board. Carry on in words or try once more." }; }
       // Only what really reached the board counts as a kept promise: a diagram sent back for failing its checks
       // isn't there, so "there it is" afterwards is still a broken promise and gets caught.
-      if (response?.ok !== false && response?.drawn !== false && response?.shown !== false && response?.written !== false) turn.tools.push(fc.name);
+      const done = response?.ok !== false && response?.drawn !== false && response?.shown !== false && response?.written !== false;
+      if (done) turn.tools.push(fc.name);
+      else if (BOARD_TOOLS.test(fc.name)) turn.refused.push(`${fc.name}${fc.args?.kind ? ` ${fc.args.kind}` : ""}: ${[...(response.problems || []), response.note || response.error || ""].join(" ")}`);
       if (fc.name === "write" && fc.args?.text) remember(`\n[board] ${fc.args.text}\n`);
       if (fc.name === "write_math" && fc.args?.latex) remember(`\n[board] \\(${fc.args.latex}\\)\n`);
       if (fc.name === "walk_through_question" && response.id) addChip(`Question ${response.number} is on the board`, response.id);
@@ -2524,6 +2757,16 @@ function wire(t) {
       testing?.log("tool", { name: fc.name, args: fc.args, response });
       return { id: fc.id, name: fc.name, response };
     });
+    // Anything it said before the board had answered: heard now if it was right, thrown away if it wasn't.
+    const early = gate.mode === "hold" ? gate.text.trim() : "", refused = responses.some((r) => BOARD_TOOLS.test(r.name) && (r.response?.ok === false || r.response?.drawn === false));
+    if (gate.rescue && drewSomething(state.turn)) gate.rescue = null; // it put it up after all, so the app needn't
+    if (early && !refused && !unmet(state.turn) && sayable(early, e.detail, responses, state.turn.request)) gateOpen();
+    else if (early || refused) {
+      testing?.log("held", { why: refused ? "refused" : "too early", text: early.slice(0, 600) });
+      responses[0].response = { ...responses[0].response, student_has_heard: `${gate.spoke ? "Only what you said before this reply." : "Nothing yet."} ${early ? "What you said before this tool call was not played. " : ""}${refused ? "What was refused is not on the board: correct it and call again before you speak." : "Begin your answer now, using only the values returned here."}` };
+    }
+    if (!gate.rescue) { clearTimeout(gate.timer); Object.assign(gate, { mode: "hold", items: [], text: "", timer: 0 }); }
+    gate.making = false; // it is waiting for this answer
     t.sendToolResponses(responses);
     echoWatch(); // what comes next may be the whole reply over again
   });
@@ -2550,6 +2793,7 @@ async function reconnect() {
   state.reconnecting = true;
   state.reconnects++;
   voice.stop();
+  gateReset();
   addNote("Reconnecting…");
   try {
     await current.connect();
@@ -2620,6 +2864,7 @@ async function startSession(firstRequest = "") {
 function endSession(byUser = true) {
   const t = live;
   live = null;
+  gateReset(); echoStop(); echo.said = "";
   if (byUser) t?.close();
   mic.stop();
   voice.stop();
@@ -2689,6 +2934,7 @@ $("tutor-composer").addEventListener("submit", async (e) => {
     ui.input.value = "";
     autosize();
     addMsg("student", text, "typed");
+    noteRequest(text); // the first thing asked for counts like any other
     learner.stats.typed++;
     await startSession(request);
     if (!state.connected) { ui.input.value = text; autosize(); }
@@ -3528,7 +3774,7 @@ window.tutor = {
   tool: (name, args) => runTool(name, args),
   figures, problems, cleanSpeech, pace, assist,
   // For tests: a stand-in for the live connection, so the handling of speech, tool calls and turns can be driven.
-  _sim() { const t = new EventTarget(); t.sent = []; t.responses = []; t.sendText = (x) => t.sent.push(x); t.sendToolResponses = (r) => t.responses.push(...r); t.close = () => {}; t.instant = true; t.emit = (type, detail) => t.dispatchEvent(new CustomEvent(type, { detail })); wire(t); live = t; state.connected = true; return t; },
+  _sim() { const t = new EventTarget(); t.sent = []; t.responses = []; t.sendText = (x) => { t.sent.push(x); gateSent(); }; t.sendToolResponses = (r) => { t.responses.push(...r); gateWatch(); }; t.close = () => {}; t.instant = true; t.emit = (type, detail) => t.dispatchEvent(new CustomEvent(type, { detail })); wire(t); live = t; state.connected = true; return t; },
   start: startSession, end: endSession,
   // The developers' tutor test (tutor-test.js). Each lesson starts as a new student with a clean board.
   test: {

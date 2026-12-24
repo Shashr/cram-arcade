@@ -97,7 +97,7 @@ export function counts(lesson) {
   const s = lesson.events.findIndex((e) => e.type === "student"), first = lesson.events.slice(s).find((e) => e.type === "said");
   return {
     draws: draws.length, refused: draws.filter((e) => failed(e.response)).length,
-    nudges: lesson.events.filter((e) => e.type === "nudge").length, backup: lesson.events.filter((e) => e.type === "app-drew").length,
+    nudges: lesson.events.filter((e) => e.type === "nudge").length, backup: lesson.events.filter((e) => e.type === "app-drew").length, held: lesson.events.filter((e) => e.type === "held").length,
     ...boardTiming(lesson),
     words: lesson.events.filter((e) => e.type === "said").reduce((n, e) => n + e.text.split(/\s+/).filter(Boolean).length, 0),
     firstWordMs: s >= 0 && first ? first.at - lesson.events[s].at : null,
@@ -173,5 +173,5 @@ export function tutorScore(lessons, verdicts) {
   const waiting = lessons.reduce((k, l) => k + l.review.problems.filter((p) => !verdicts[`${l.id}.${p.id}`]).length, 0);
   const sum = (key) => lessons.reduce((k, l) => k + (l.counts?.[key] || 0), 0);
   const firsts = lessons.map((l) => l.counts?.firstWordMs).filter((x) => x != null).sort((a, b) => a - b);
-  return { n, good, share: n ? good / n : 0, low, high, waiting, types, draws: sum("draws"), refused: sum("refused"), nudges: sum("nudges"), backup: sum("backup"), withBoard: sum("withBoard"), talkedFirst: sum("talkedFirst"), firstWordMs: firsts.length ? firsts[Math.floor(firsts.length / 2)] : null };
+  return { n, good, share: n ? good / n : 0, low, high, waiting, types, draws: sum("draws"), refused: sum("refused"), nudges: sum("nudges"), backup: sum("backup"), held: sum("held"), withBoard: sum("withBoard"), talkedFirst: sum("talkedFirst"), firstWordMs: firsts.length ? firsts[Math.floor(firsts.length / 2)] : null };
 }

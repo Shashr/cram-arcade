@@ -675,6 +675,34 @@ test("a label that had to be moved still sits nearest the thing it names", () =>
   const d = good("triangle", { sides: [2, 9, 10] }), at = (s) => d.items.find((i) => i.s === s), dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
   ok(dist(at("54.9°"), at("B")) < dist(at("54.9°"), at("C")) && dist(at("114.6°"), at("C")) < dist(at("114.6°"), at("B")), "the angle labels at B and C are the wrong way round");
 });
+test("ordinary ways of writing something down are understood, and unclear ones are sent back rather than guessed", () => {
+  const no = (kind, spec) => { const d = D.build(kind, spec); ok(!d.ok, `${kind} ${JSON.stringify(spec)} should be sent back`); return d.errors[0]; };
+  // a right triangle by its legs; two bare sides could be a leg and the hypotenuse, so they are not guessed at
+  for (const spec of [{ sides: [3, 4, 0], angles: [0, 0, 90] }, { sides: [3, 4, 0], angles: [90, 0, 0] }, { sides: [3, 4, 0], right_angle: true }, { sides: [3, 4, 0], title: "Legs 3 and 4" }]) ok(good("triangle", spec).facts.sides.join() === "3,4,5", JSON.stringify(spec));
+  ok(good("triangle", { sides: [5, 4, 0], angles: [90, 0, 0] }).facts.sides.join() === "5,4,3", "a 90 opposite the longer side makes it the hypotenuse");
+  ok(/angles \[0, 0, 90\]/.test(no("triangle", { sides: [5, 3, 0], title: "Right triangle with hypotenuse 5" })), "the way to fix it should be named");
+  // DNA with its ends written on
+  ok(good("dna", { sequence: "3' TAC GGA TTC 5'", process: "transcription" }).facts.mRNA_5_to_3 === "AUGCCUAAG", "3′ first is the template");
+  ok(good("dna", { sequence: "5'-ATGCCT-3'", process: "transcription" }).facts.mRNA_5_to_3 === "AUGCCU", "5′ first is the coding strand");
+  no("dna", { sequence: "5' ATG 3'", strand: "template" });
+  // a formula alone, and atoms written other ways
+  const co2 = good("molecule", { formula: "CO₂" }).facts;
+  ok(co2.shape_around_central_atom.shape === "linear" && co2.valence_electrons === 16 && good("molecule", { title: "Lewis structure of water" }).facts.shape_around_central_atom.shape === "bent", "common molecules from their name or formula");
+  for (const formula of "H2 O2 N2 F2 Cl2 Br2 HCl HF HBr H2O H2S CO2 CS2 HCN NH3 PH3 PCl3 NF3 BF3 CH4 CCl4 CF4 CH2O PCl5 SF6 SF4 C2H6 C2H4 C2H2 H2O2".split(" ")) good("molecule", { formula });
+  ok(good("molecule", { atoms: ["C", "O", "O"], bonds: [{ a: 1, b: 2, order: 2 }, { a: 1, b: 3, order: 2 }] }).ok, "atoms as plain symbols");
+  no("molecule", { atoms: [{}, {}], title: "Nitrate ion" });
+  // every common arrow
+  for (const arrow of ["->", "-->", "→", "⟶", "=>", "=", "\\rightarrow", "<=>", "<->", "⇌", "⇄", "\\rightleftharpoons"]) ok(good("reaction", { equation: `N2 + 3H2 ${arrow} 2NH3` }).facts.balanced, arrow);
+  ok(D.build("reaction", { equation: "N2 + 3H2 ⇄ 2NH3" }).items.some((i) => /⇌/.test(i.s || "")) && !D.build("reaction", { equation: "N2 + 3H2 → 2NH3" }).items.some((i) => /⇌/.test(i.s || "")), "a reversible arrow stays reversible");
+});
+test("a price control on the side of equilibrium where it does nothing is drawn as doing nothing", () => {
+  const M = { demand: { a: 100, b: 5 }, supply: { c: 20, d: 5 } }; // equilibrium at 8
+  const hi = good("market", { ...M, price_ceiling: 12 }), lo = good("market", { ...M, price_floor: 5 });
+  ok(hi.facts.shortage === 0 && /none/.test(hi.facts.effect) && hi.items.some((i) => /no effect/.test(i.s || "")) && !hi.items.some((i) => /^shortage/.test(i.s || "")), "a ceiling above equilibrium");
+  ok(lo.facts.surplus === 0 && /none/.test(lo.facts.effect), "a floor below it");
+  ok(good("market", { ...M, price_ceiling: 5 }).facts.shortage === 30, "a ceiling that binds still makes a shortage");
+  ok(/Use price_ceiling/.test(D.build("market", { ...M, price_floor: 12, title: "Price ceiling" }).errors[0]) && /off the diagram/.test(D.build("market", { ...M, price_floor: 80 }).errors[0]), "a mix-up or an impossible price is sent back");
+});
 test("the same specification always gives the same drawing", () => {
   for (const [kind, spec] of Object.entries(SAMPLES)) ok(JSON.stringify(D.build(kind, spec)) === JSON.stringify(D.build(kind, spec)), `${kind} changed between two builds`);
 });

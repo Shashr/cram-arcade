@@ -73,7 +73,7 @@ await test("2 (and Part 2). a question and a diagram that disagree are never sho
   const bad = await call(p, "pose_problem", { topic: "Chemistry", question: "Balance the equation for making water.", answer: "2H2 + O2 -> 2H2O", steps: ["a", "b"], diagram_json: JSON.stringify({ kind: "reaction", equation: "H2 + O2 -> H2O" }) });
   ok(bad.published === false && /not balanced/.test(bad.problems[0]), "an invalid diagram must stop the whole problem");
   const noWork = await call(p, "pose_problem", { topic: "Algebra", question: "Solve 2x + 3 = 11.", answer: "x = 4" });
-  ok(noWork.published === false && /two steps/.test(noWork.note), "a problem with no working must be refused");
+  ok(noWork.published === false && /working in steps/.test(noWork.note), "a problem with no working must be refused");
   await p.waitForTimeout(400);
   const after = await p.evaluate(() => ({ cards: document.querySelectorAll(".t-problem").length, figs: document.querySelectorAll("#tutor-board .board-checked").length }));
   ok(after.cards === before.cards && after.figs === before.figs, "something was shown for a refused problem");
@@ -266,29 +266,30 @@ await test("2g. the board assistant draws what the tutor explains without drawin
 });
 
 await test("10. drawing instructions read aloud never reach the chat, and the tutor is told to use the tool", async () => {
-  await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "Can you draw me a vector diagram?"); T.emit("tutor-text", 'Sure, here is the diagram. x=5. y=15. shape="arrow" color="blue" x2=40 y2=30. '); T.emit("tutor-text", 'draw_sketch(title="Vectors") {"shape": "box", "x": 10, "y": 20} <svg><path d="M0 0"/></svg> It shows the two vectors.'); });
+  await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "Tell me about vectors."); T.emit("tutor-text", 'Sure, a vector has a size and a direction. x=5. y=15. shape="arrow" color="blue" x2=40 y2=30. '); T.emit("tutor-text", 'draw_sketch(title="Vectors") {"shape": "box", "x": 10, "y": 20} <svg><path d="M0 0"/></svg> It shows the two vectors.'); });
   const shown = await p.evaluate(() => [...document.querySelectorAll(".t-msg.tutor .t-body")].at(-1).textContent);
-  ok(!/shape|color=|x2|y2|x=5|y=15|draw_sketch|svg|path|\{|"/.test(shown) && /here is the diagram/.test(shown) && /It shows the two vectors/.test(shown), `the chat shows: ${shown}`);
+  ok(!/shape|color=|x2|y2|x=5|y=15|draw_sketch|svg|path|\{|"/.test(shown) && /a size and a direction/.test(shown) && /It shows the two vectors/.test(shown), `the chat shows: ${shown}`);
   await p.evaluate(() => T.emit("turn-complete"));
   const told = await p.evaluate(() => T.sent.at(-1) || "");
-  ok(/read drawing instructions out loud/.test(told) && /Call draw_diagram/.test(told), `the tutor should be told: ${told}`);
+  ok(/not there|read drawing instructions out loud/.test(told) && /Call draw_diagram/.test(told), `the tutor should be told: ${told}`);
   ok(await p.evaluate(() => { const c = window.tutor.cleanSpeech; return c("So x = 5 and y = 15, which means the slope is 3.").text === "So x = 5 and y = 15, which means the slope is 3." && !c("The vector a = [2, 5] has magnitude 5.39.").leaked; }), "ordinary maths must not be stripped from speech");
 });
 
 await test("Part 1. a promise with no action is caught: one firm reminder, then an honest note, never silence", async () => {
   // (the app's own rescue is switched off here; tests/practice.mjs covers it making the question itself)
-  await p.evaluate(() => { window.tutor.state.rescues = 4; T.sent.length = 0; T.emit("student-text", "Give me a practice question with a visual example."); T.emit("tutor-text", "I'm preparing a practice question for you. "); T.emit("turn-complete"); });
+  await p.evaluate(() => { window.tutor.state.rescues = 8; T.sent.length = 0; T.emit("student-text", "Give me a practice question with a visual example."); T.emit("tutor-text", "I'm preparing a practice question for you. "); T.emit("turn-complete"); });
   let told = await p.evaluate(() => T.sent.slice());
-  ok(told.length === 1 && /Give me a practice question/.test(told[0]) && /Call pose_problem now/.test(told[0]) && /Do not apologise/.test(told[0]), `first time: ${told}`);
+  ok(told.length === 1 && /heard nothing from you/.test(told[0]) && /Call pose_problem now/.test(told[0]) && /before you say a single word/.test(told[0]), `first time: ${told}`);
+  ok(!(await p.evaluate(() => document.getElementById("tutor-chat").innerText)).includes("I'm preparing a practice question"), "the student must not hear about a question that isn't there");
   await p.evaluate(() => { T.emit("tutor-text", "Sorry about that, it should be there now. "); T.emit("turn-complete"); });
   const note = await p.evaluate(() => ({ sent: T.sent.length, note: [...document.querySelectorAll(".t-note.err")].at(-1)?.textContent || "" }));
-  ok(note.sent === 1 && /didn't, so nothing was added/.test(note.note), `second time the student is told plainly: ${JSON.stringify(note)}`);
+  ok(note.sent === 2 && /Help them in words/.test(await p.evaluate(() => T.sent.at(-1))) && /didn't, so nothing was added/.test(note.note), `second time the student is told plainly: ${JSON.stringify(note)}`);
   await p.evaluate(() => { window.tutor.state.rescues = 0; });
   // when the tool is called, nothing is flagged
   await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "Give me a practice question."); T.emit("tool-calls", [{ id: "x", name: "pose_problem", args: { topic: "Algebra", question: "Solve x + 2 = 9.", answer: "x = 7", steps: ["x = 9 − 2", "x = 7"] } }]); T.emit("tutor-text", "Here's a practice question for you. "); T.emit("turn-complete"); });
   ok(await p.evaluate(() => T.sent.length === 0), "a kept promise must not be nagged");
   // a drawing the app turned away isn't on the board, so "here's the diagram" after it is still a broken promise
-  await p.evaluate(() => { window.tutor.state.rescues = 4; T.sent.length = 0; T.emit("student-text", "Can you draw it?"); T.emit("tool-calls", [{ id: "y", name: "draw_scene", args: { title: "Ripples", characters: [] } }]); T.emit("tutor-text", "Here's a diagram of the ripples. "); T.emit("turn-complete"); });
+  await p.evaluate(() => { window.tutor.state.rescues = 8; T.sent.length = 0; T.emit("student-text", "Can you draw it?"); T.emit("tool-calls", [{ id: "y", name: "draw_scene", args: { title: "Ripples", characters: [] } }]); T.emit("tutor-text", "Here's a diagram of the ripples. "); T.emit("turn-complete"); });
   ok(await p.evaluate(() => T.sent.length === 1 && /Call draw_diagram/.test(T.sent[0])), `a refused drawing doesn't count as drawn: ${await p.evaluate(() => T.sent)}`);
   await p.evaluate(() => { window.tutor.state.turn = null; window.tutor.state.rescues = 0; });
   await p.evaluate(() => { T.sent.length = 0; T.emit("student-text", "What is the capital of France?"); T.emit("tutor-text", "Paris. "); T.emit("turn-complete"); });

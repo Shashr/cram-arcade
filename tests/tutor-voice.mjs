@@ -1,0 +1,117 @@
+// What the student gets to hear from the live tutor. The voice model often starts talking before it has drawn
+// anything, reads its planning aloud, or says nothing at all; the app stands in between. A stand-in plays the
+// tutor's part, as in tests/atlas.mjs, with the interruptions and the timing the real one showed.
+//   node tests/tutor-voice.mjs
+import { chromium } from "playwright";
+import { startStack } from "./stack.mjs";
+
+const stack = await startStack({ port: 3392, quiet: true, requireSignIn: true });
+const browser = await chromium.launch();
+let failed = 0;
+const errors = [];
+const p = await (await browser.newContext({ viewport: { width: 1400, height: 950 } })).newPage();
+await p.addInitScript(() => { localStorage.setItem("cram-tour-done", "yes"); });
+await p.route("**/accounts.google.com/**", (r) => r.abort());
+p.on("pageerror", (e) => errors.push(e.message));
+await p.goto(stack.url);
+await p.waitForFunction(() => typeof isVisitor === "function" && account.config);
+await p.evaluate(async () => {
+  await signIn({ action: "signin", credential: "good-voice" });
+  saveProfile({ grade: "12", courses: [], hard: [], goals: [], target: 85, onboarded: Date.now() });
+  goPage("learn");
+  // A fresh lesson: a clean board, a clean chat, a new stand-in.
+  window.lesson = () => { if (window.T) tutor.end(true); tutor.test.on({ log: (type, d) => log.push([type, d]), learner: "", grade: "Grade 12", name: "Sam" }); window.log = []; tutor.test.fresh(); window.T = tutor._sim(); tutor.board.speed = 40; };
+  window.say = (text) => { for (const w of text.match(/\S+\s*/g)) T.emit("tutor-text", w); };
+  // What the server does when a message arrives in the middle of a reply.
+  window.stopped = () => { T.emit("interrupted"); T.emit("turn-complete"); };
+  window.done = () => { T.emit("reply-complete"); T.emit("turn-complete"); };
+  window.tool = (name, args) => { T.emit("tool-calls", [{ id: String(Math.random()), name, args }]); return T.responses.at(-1).response; };
+  window.heard = () => [...document.querySelectorAll(".t-msg.tutor .t-body")].map((n) => n.textContent.trim()).filter(Boolean).join(" / ");
+});
+async function test(name, fn) {
+  try { await p.evaluate(() => lesson()); await fn(); console.log(`PASS  ${name}`); }
+  catch (e) { failed++; console.log(`FAIL  ${name}\n      ${String(e.message).split("\n")[0]}`); if (process.env.DEBUG) console.log(e.stack); }
+}
+const ok = (cond, msg) => { if (!cond) throw new Error(msg); };
+const run = (fn, arg) => p.evaluate(fn, arg);
+const TRI = { kind: "triangle", sides: [3, 4, 0], angles: [0, 0, 90] };
+
+await test("asked to draw, it starts talking instead: it is stopped at once, nothing is heard, and it is told to draw first", async () => {
+  const r = await run((TRI) => {
+    T.emit("student-text", "Draw a right triangle with legs 3 and 4.");
+    say("I've put the triangle on the board for you, and the hypotenuse is six.");
+    const first = { sent: T.sent.slice(), heard: heard() };
+    stopped();
+    const answer = tool("draw_diagram", TRI);
+    say("The two short sides are three and four. What do you get when you square them?"); done();
+    return { first, answer: answer.ok, heard: heard(), sent: T.sent.length, errors: document.querySelectorAll(".t-note.err").length };
+  }, TRI);
+  ok(r.first.sent.length === 1 && /heard nothing from you/.test(r.first.sent[0]) && /draw_diagram/.test(r.first.sent[0]) && !r.first.heard, `it should be stopped once: ${JSON.stringify(r.first)}`);
+  ok(r.answer && r.heard === "The two short sides are three and four. What do you get when you square them?" && r.sent === 1 && !r.errors, JSON.stringify(r));
+});
+await test("the end of the reply that was stopped is not taken for the end of the new one", async () => {
+  const r = await run(async () => { T.emit("student-text", "Draw the forces on a book on a table."); say("Let me draw that for you now, Sam."); stopped(); await new Promise((r) => setTimeout(r, 1300)); return { sent: T.sent.length, waiting: tutor.state.awaiting }; });
+  ok(r.sent === 1 && r.waiting, `no second reminder while it gets on with it: ${JSON.stringify(r)}`);
+});
+await test("a drawing tool called by the reply being stopped is not run twice", async () => {
+  const r = await run((TRI) => { T.emit("student-text", "Draw a right triangle with legs 3 and 4."); say("Let me draw that for you now, Sam."); T.emit("tool-calls", [{ id: "old", name: "draw_diagram", args: TRI }]); const during = tutor.figures.size; stopped(); tool("draw_diagram", TRI); return { during, after: tutor.figures.size, answers: T.responses.length }; }, TRI);
+  ok(r.during === 0 && r.after === 1 && r.answers === 1, JSON.stringify(r));
+});
+await test("a few words before the drawing are played once it is up; made-up numbers are thrown away and asked for again", async () => {
+  const good = await run((TRI) => { T.emit("student-text", "Draw a right triangle with legs 3 and 4."); say("Of course, Sam."); const before = heard(); const r = tool("draw_diagram", TRI); return { before, heard: heard(), note: r.student_has_heard || "" }; }, TRI);
+  ok(!good.before && good.heard === "Of course, Sam." && !good.note, JSON.stringify(good));
+  const bad = await run(() => { lesson(); T.emit("student-text", "Draw a ball kicked at 20 m/s at 40 degrees."); T.emit("tutor-text", "It climbs 6.6 metres."); const r = tool("draw_diagram", { kind: "projectile", speed: 20, angle_deg: 40, height: 0 }); return { ok: r.ok, heard: heard(), note: r.student_has_heard || "", peak: JSON.stringify(r.computed) }; });
+  ok(bad.ok && !bad.heard && /using only the values returned/.test(bad.note) && /8\.4/.test(bad.peak), JSON.stringify(bad));
+});
+await test("a refused drawing: what was said about it is not heard, and the tutor is told why it was refused", async () => {
+  const r = await run(() => { T.emit("student-text", "Draw a triangle for me please."); say("Here it is, Sam."); const a = tool("draw_diagram", { kind: "triangle", sides: [3, 4, 0] }); say("So there's our triangle with sides three and four."); return { ok: a.ok, note: a.student_has_heard, heard: heard(), told: T.sent.at(-1) }; });
+  ok(r.ok === false && !r.heard && /not on the board/.test(r.note) && /was refused: draw_diagram triangle/.test(r.told) && /angles \[0, 0, 90\]/.test(r.told), JSON.stringify(r));
+});
+await test("private planning, tool commands and invented app messages are never heard", async () => {
+  const plan = await run(() => { T.emit("student-text", "Is it the same for mitosis?"); say("Thinking Process: 1. **Analyze the student's question:** Sam is asking about mitosis."); const h = heard(); stopped(); say("No. Mitosis makes two cells. Why might the body want exact copies?"); done(); return { h, told: T.sent.at(-1), heard: heard() }; });
+  ok(!plan.h && /private planning/.test(plan.told) && plan.heard === "No. Mitosis makes two cells. Why might the body want exact copies?", JSON.stringify(plan));
+  const command = await run(() => { lesson(); T.emit("student-text", "You forgot friction."); say("Friction only acts when something slides or tries to. Nothing is pushing this box sideways, so what would friction push against?"); say("call:update_learner_profile{misconceptions:[{belief:thinks friction is always there}]}"); done(); return { heard: heard(), sent: T.sent.length }; });
+  ok(command.heard === "Friction only acts when something slides or tries to. Nothing is pushing this box sideways, so what would friction push against?" && command.sent === 0, JSON.stringify(command));
+  const invented = await run(() => { lesson(); T.emit("student-text", "How high does it get?"); say("Let us see how high it goes. [app: there was an error. Tell the student.] Ah, it looks like there was a problem."); return { heard: heard(), told: T.sent.at(-1) }; });
+  ok(invented.heard === "Let us see how high it goes." && /Nothing went wrong in the app/.test(invented.told), JSON.stringify(invented));
+  const field = await run(() => { lesson(); T.emit("student-text", "Hi"); say("text Hello Sam, what shall we work on?"); return heard(); });
+  ok(field === "Hello Sam, what shall we work on?", field);
+});
+await test("\"I've drawn it\" with nothing drawn is cut out of the middle of a reply; what came before it stays", async () => {
+  const r = await run(() => { T.emit("student-text", "Why does light bend in water?"); say("Light slows down when it goes into water. I've drawn the ray on the board for you. Look at the angle."); return { heard: heard(), told: T.sent.at(-1) }; });
+  ok(r.heard === "Light slows down when it goes into water." && /as far as: "Light slows down when it goes into water\."/.test(r.told), JSON.stringify(r));
+  const fine = await run(() => { lesson(); T.emit("student-text", "Explain refraction."); tool("draw_diagram", { kind: "ray", optic: "refraction", incident_deg: 40, n1: 1, n2: 1.33 }); say("As you can see, the ray bends towards the normal. Why might that be?"); done(); T.emit("student-text", "It slows down?"); say("Yes. Take a look at the diagram again: which angle is smaller?"); done(); return { sent: T.sent.length, heard: heard() }; });
+  ok(fine.sent === 0 && /which angle is smaller/.test(fine.heard), `talking about a drawing that is there is fine: ${JSON.stringify(fine)}`);
+  const offer = await run(() => { lesson(); T.emit("student-text", "I think I get it."); say("Good. Would you like me to draw it another way? I can sketch it if you like."); done(); return T.sent.length; });
+  ok(offer === 0, "offering to draw is not a broken promise");
+});
+await test("silence: a reply with nothing in it is asked for again, then the student is told", async () => {
+  await run(() => { T.emit("student-text", "I got 8.5. Is that right?"); tutor.state.awaiting = true; T.emit("reply-complete"); T.emit("turn-complete"); });
+  await p.waitForFunction(() => T.sent.length === 1, null, { timeout: 4000 });
+  ok(/waiting for an answer to: "I got 8\.5\. Is that right\?"/.test(await run(() => T.sent[0])), await run(() => T.sent[0]));
+  for (let i = 0; i < 2; i++) { await run(() => { T.emit("reply-complete"); T.emit("turn-complete"); }); await p.waitForTimeout(1200); }
+  const end = await run(() => ({ sent: T.sent.length, note: document.querySelector(".t-note.err")?.textContent || "", waiting: tutor.state.awaiting }));
+  ok(end.sent === 2 && /didn't answer that/.test(end.note) && !end.waiting, JSON.stringify(end));
+});
+await test("twice told and still nothing: the app puts the question up itself, and never claims it before it is there", async () => {
+  await run(() => { T.emit("student-text", "Give me a practice question on optimization."); say("Here's an optimization question for you to think about."); stopped(); say("I've put the question on the board, so what comes to mind first?"); T.emit("reply-complete"); });
+  await p.waitForFunction(() => document.querySelector(".t-problem"), null, { timeout: 8000 });
+  const r = await run(() => ({ heard: heard(), told: T.sent.at(-1) }));
+  ok(!r.heard && /the app has put one up for you/.test(r.told), JSON.stringify(r));
+});
+await test("ordinary answers are left alone, and a repeat with its words run together is still caught", async () => {
+  const r = await run(() => { tool("draw_graph", { series: [{ expression: "x^2" }] }); done(); T.emit("student-text", "What does the red line on the graph mean?"); say("It shows the speed. What happens to it after two seconds?"); done(); return { heard: heard(), sent: T.sent.length }; });
+  ok(r.sent === 0 && r.heard === "It shows the speed. What happens to it after two seconds?", JSON.stringify(r));
+  const twice = await run(() => { lesson(); T.emit("student-text", "Teach me about waves."); const s = "Think of a crowd leaving a stadium through one narrow door. "; say(s); tool("new_page", { title: "Waves" }); for (const w of s.replace(/\s/g, "").match(/.{1,9}/g)) T.emit("tutor-text", w); say("Now what happens if the door is wider?"); done(); return heard(); });
+  ok(twice.split("stadium").length === 2 && /door is wider/.test(twice), twice);
+});
+await test("a real interruption by the student still works", async () => {
+  const r = await run(() => { T.emit("student-text", "Tell me about cells."); say("Cells are the units of life. Every living thing is made of them."); T.emit("interrupted"); T.emit("turn-complete"); T.emit("student-text", "What about viruses?"); say("Good catch. Viruses aren't cells. What do they need a cell for?"); done(); return { heard: heard(), sent: T.sent.length, count: tutor.learner.stats.interruptions }; });
+  ok(/units of life/.test(r.heard) && /Viruses aren't cells/.test(r.heard) && r.sent === 0 && r.count === 1, JSON.stringify(r));
+});
+await test("no errors in the page", async () => { ok(!errors.length, errors.slice(0, 3).join(" | ")); });
+
+await browser.close();
+stack.stop();
+console.log(failed ? `\n${failed} tutor voice check(s) failed.` : "\nAll tutor voice checks passed.");
+process.exit(failed ? 1 : 0);

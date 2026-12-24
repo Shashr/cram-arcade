@@ -41,6 +41,12 @@ function log(type, data) {
     if (/^\s*\[app:/.test(data.text) && !/^\s*\[app: The session has started/.test(data.text)) events.push({ at: now - began, type: "nudge", text: data.text });
     return;
   }
+  // The app took back words before they were heard: they aren't part of the lesson.
+  if (type === "unsaid") {
+    let left = data.chars;
+    for (let i = events.length - 1; i >= 0 && left > 0 && events[i].type !== "student"; i--) if (events[i].type === "said") { const n = Math.min(left, events[i].text.length); events[i].text = events[i].text.slice(0, events[i].text.length - n); left -= n; if (!events[i].text) events.splice(i, 1); }
+    return;
+  }
   if (type === "turn-end") { waitingFor = false; events.push({ at: now - began, type }); return; }
   const prev = events.at(-1);
   if (type === "said" && prev?.type === "said") { prev.text += data.text; return; }

@@ -254,7 +254,7 @@ function paintTutorRun() {
     tile("Lessons with nothing wrong", s.n ? `${s.good} of ${s.n}` : "–", s.n ? (s.waiting ? `${s.waiting} problem${s.waiting === 1 ? "" : "s"} still to check, counted as real until then` : `the real rate is likely ${range(s)}`) : "nothing checked yet"),
     tile("Drawings the app refused", s.draws ? `${s.refused} of ${s.draws}` : "–", "the tutor got the details wrong, so nothing was shown"),
     tile("Talked before drawing", s.withBoard ? `${s.talkedFirst} of ${s.withBoard}` : "–", "answers where the talking started before anything was on the board"),
-    tile("Reminders and rescues", s.n ? String(s.nudges + s.backup) : "–", s.n ? `${s.nudges} reminders, ${s.backup} drawn by the app instead. First word after ${s.firstWordMs != null ? `${(s.firstWordMs / 1000).toFixed(1)} s` : "–"}` : ""),
+    tile("Reminders and rescues", s.n ? String(s.nudges + s.backup) : "–", s.n ? `${s.nudges} reminders, ${s.backup} drawn by the app instead.${s.held ? ` ${s.held} times the app kept something from being heard.` : ""} First word after ${s.firstWordMs != null ? `${(s.firstWordMs / 1000).toFixed(1)} s` : "–"}` : ""),
   );
   paintTypes();
   $("tt-lessons").replaceChildren(...lessons.map(lessonRow));
