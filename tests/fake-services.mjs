@@ -8,6 +8,9 @@
 import http from "node:http";
 import crypto from "node:crypto";
 
+const rescueReply = (prompt) => /give a practice question/.test(prompt)
+          ? { topic: "Refraction", question: "Light goes from air (n = 1.00) into glass (n = 1.50) at 40.0° to the normal. Find the angle of refraction.", given: ["n₁ = 1.00", "n₂ = 1.50", "i = 40.0°"], find: "the angle of refraction", formula: "n₁ sin i = n₂ sin R", steps: [{ title: "Substitute", work: "1.00 × sin 40.0° = 1.50 × sin R" }, { title: "Solve for R", work: "sin R = 0.4285, so R = 25.4°" }], answer: "R = 25.4°", answer_values: [25.4], hints: ["Use Snell's law.", "Put in both indices and the angle of incidence."], check: "It bends towards the normal.", diagram_json: JSON.stringify({ kind: "ray", optic: "refraction", incident_deg: 40, n1: 1, n2: 1.5 }) }
+          : { title: "Refraction into water", diagram_json: JSON.stringify({ kind: "ray", optic: "refraction", incident_deg: 30, n1: 1, n2: 1.33 }) };
 export function startFakeClaude(port) {
   const calls = [];
   const ctl = { checkerDown: false }; // true: the accuracy test's checking model answers with an error
@@ -19,6 +22,10 @@ export function startFakeClaude(port) {
     calls.push({ url: req.url, maxTokens: request.max_tokens, grade: /The student is in ([^.]+)\./.exec(JSON.stringify(request.messages || ""))?.[1] || "" });
     res.setHeader("content-type", "application/json");
     if (req.url === "/v1/messages/count_tokens") return res.end(JSON.stringify({ input_tokens: 800 }));
+    if (request.tool_choice?.name === "put_it_up") {
+      // The live tutor's backup: the one diagram or question it promised and did not make.
+      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "put_it_up", input: rescueReply(request.messages[0].content) }], stop_reason: "tool_use", usage: { input_tokens: 9000, output_tokens: 600 } }));
+    }
     if (request.tool_choice?.name === "quick_answer") {
       // Quick help: a short answer; it proposes a lesson when the student says they don't understand.
       const message = request.messages[0].content, q = (message.split("<question>")[1] || "").split("</question>")[0];
@@ -238,9 +245,7 @@ export function startFakeGemini(port) {
           : { action: "none" };
       } else if (schema.diagram_json) {
         // The rescue: the one diagram or question the live tutor promised and did not make.
-        out = /give a practice question/.test(prompt)
-          ? { topic: "Refraction", question: "Light goes from air (n = 1.00) into glass (n = 1.50) at 40.0° to the normal. Find the angle of refraction.", given: ["n₁ = 1.00", "n₂ = 1.50", "i = 40.0°"], find: "the angle of refraction", formula: "n₁ sin i = n₂ sin R", steps: [{ title: "Substitute", work: "1.00 × sin 40.0° = 1.50 × sin R" }, { title: "Solve for R", work: "sin R = 0.4285, so R = 25.4°" }], answer: "R = 25.4°", answer_values: [25.4], hints: ["Use Snell's law.", "Put in both indices and the angle of incidence."], check: "It bends towards the normal.", diagram_json: JSON.stringify({ kind: "ray", optic: "refraction", incident_deg: 40, n1: 1, n2: 1.5 }) }
-          : { title: "Refraction into water", diagram_json: JSON.stringify({ kind: "ray", optic: "refraction", incident_deg: 30, n1: 1, n2: 1.33 }) };
+        out = rescueReply(prompt);
       } else if (schema.correct) {
         const answer = (prompt.split("<student_answer>")[1] || "").split("</student_answer>")[0];
         const key = (prompt.split("<answer_key>")[1] || "").split("</answer_key>")[0];

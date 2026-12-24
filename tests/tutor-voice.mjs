@@ -105,6 +105,14 @@ await test("ordinary answers are left alone, and a repeat with its words run tog
   const twice = await run(() => { lesson(); T.emit("student-text", "Teach me about waves."); const s = "Think of a crowd leaving a stadium through one narrow door. "; say(s); tool("new_page", { title: "Waves" }); for (const w of s.replace(/\s/g, "").match(/.{1,9}/g)) T.emit("tutor-text", w); say("Now what happens if the door is wider?"); done(); return heard(); });
   ok(twice.split("stadium").length === 2 && /door is wider/.test(twice), twice);
 });
+await test("a graph hands back where it crosses the axes, and a spot that isn't on the board can't be 'circled'", async () => {
+  const r = await run(() => { T.emit("student-text", "Graph y = (x + 1)/(x - 2)."); const g = tool("draw_graph", { series: [{ expression: "(x+1)/(x-2)" }] }), bad = tool("highlight", { target_id: `${g.id}.x_intercept_1`, style: "circle" }), fine = tool("highlight", { target_id: g.id, style: "box" }); return { facts: g.computed[0], bad, fine }; });
+  ok(r.facts.x_intercepts.join() === "-1" && r.facts.y_intercept === -0.5 && r.facts.vertical_asymptotes.join() === "2" && r.bad.ok === false && /Nothing was marked/.test(r.bad.note) && r.fine.ok, JSON.stringify(r));
+});
+await test("a question sent with hints but no working is still put up, with the hints as its working", async () => {
+  const r = await run(() => { T.emit("student-text", "Give me a practice question on optimization."); const a = tool("pose_problem", { topic: "Optimization", question: "You have 80 m of fencing for a rectangular pen. What is the largest area?", answer: "400 m²", answer_values: [400], hints: ["Write the width in terms of the length.", "Write the area with one variable.", "Set the derivative to zero."] }); const none = tool("pose_problem", { replace_current: true, topic: "Optimization", question: "You have 60 m of fencing. What is the largest area?", answer: "225 m²" }); return { ok: a.ok, none: none.ok, chat: document.querySelector(".t-problem")?.innerText || "" }; });
+  ok(r.ok && !r.none && /80 m of fencing/.test(r.chat) && !/400/.test(r.chat), JSON.stringify(r));
+});
 await test("a real interruption by the student still works", async () => {
   const r = await run(() => { T.emit("student-text", "Tell me about cells."); say("Cells are the units of life. Every living thing is made of them."); T.emit("interrupted"); T.emit("turn-complete"); T.emit("student-text", "What about viruses?"); say("Good catch. Viruses aren't cells. What do they need a cell for?"); done(); return { heard: heard(), sent: T.sent.length, count: tutor.learner.stats.interruptions }; });
   ok(/units of life/.test(r.heard) && /Viruses aren't cells/.test(r.heard) && r.sent === 0 && r.count === 1, JSON.stringify(r));

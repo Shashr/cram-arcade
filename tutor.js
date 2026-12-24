@@ -1789,6 +1789,8 @@ function poseProblem(args) {
   const steps = (auto?.steps || (Array.isArray(args.steps) ? args.steps : typeof args.steps === "string" ? args.steps.split(/\n+|(?<=[.;])\s+(?=[A-Z0-9])/) : [])).map((st) => (typeof st === "string" ? { title: "", work: st } : { title: String(st?.title || "").slice(0, 60), work: String(st?.work || st?.text || "") })).filter((st) => st.work.trim());
   const answer = String(auto?.answer || args.answer || "").trim();
   if (!answer) return { ok: false, published: false, stage: "content", note: "Nothing was shown: every problem needs its answer. Call pose_problem again with answer and steps." };
+  // The hints walk through the method: when the working was left out, they and the answer are the working.
+  if (!steps.length && Array.isArray(args.hints)) steps.push(...args.hints.map((h) => String(h || "").trim()).filter(Boolean).map((work) => ({ title: "", work })));
   if (!steps.length) return { ok: false, published: false, stage: "content", note: "Nothing was shown: give the working in steps (what each step does, and its actual calculation), so the student can be shown how the answer is reached. Call pose_problem again with steps." };
   const corrected = Boolean(auto && args.answer && !numbersMatch(args.answer, auto.answerValues));
   const practising = args.mode !== "worked_example";
@@ -2307,7 +2309,16 @@ function runTool(name, args) {
       if (h.done) return { ok: true, shown: false, note: "Every hint has been shown. Encourage the student to try an answer; if they ask for the solution, call show_working." };
       return { ok: true, shown: true, hint: h.text, number: h.number, of: h.of, note: "The hint is in the chat under the question. Say it in your own words. Do not add the answer or the finished calculation." };
     }
-    case "draw_graph": return { ok: true, id: board.diagram("graph", args) };
+    case "draw_graph": {
+      // The app works out what the curve does, so the tutor never has to estimate it.
+      const facts = (Array.isArray(args.series) ? args.series : []).filter((s) => s?.expression).slice(0, 3).map((s) => {
+        const d = window.diagrams.build("function_graph", { functions: [{ expression: String(s.expression) }], x_min: num(args.x_min, -10), x_max: num(args.x_max, 10), features: true });
+        if (!d.ok) return null;
+        const { function: name, y_intercept, x_intercepts } = d.facts.curves[0], a = d.facts.analysis || {};
+        return { function: name, y_intercept, x_intercepts, turning_points: a.turning_points, vertical_asymptotes: a.vertical_asymptotes, holes: a.holes, end_behaviour: a.end_behaviour };
+      }).filter(Boolean);
+      return { ok: true, id: board.diagram("graph", args), ...(facts.length ? { [openPractice() ? "private_values_do_not_say" : "computed"]: facts, note: "Worked out for the part of the x-axis shown. Use these values when you talk about the graph, never your own." } : {}) };
+    }
     case "draw_force_diagram": return { ok: true, id: board.diagram("force", args) };
     case "draw_circuit": return { ok: true, id: board.diagram("circuit", args) };
     case "draw_magnet_coil": return { ok: true, id: board.diagram("magnet_coil", args) };
@@ -2376,7 +2387,13 @@ function runTool(name, args) {
       if (pb?.hide) return { ok: true, id, state: "validated; it draws step by step as you speak", drawn: built.kind, hidden_from_student: pb.hide, private_values_do_not_say: pb.open.facts, note: "It is drawn with the answer left off, because the student has not answered the practice problem yet. Do not say the hidden values." };
       return { ok: true, id, state: "validated; it draws step by step as you speak", drawn: built.kind, computed: built.facts, shown_as: built.caption, note: "Explain it part by part, in the order it appears. Use these computed values when you talk about the diagram; they are what is on the board. You will be told if drawing fails." };
     }
-    case "highlight": board.highlight(args); return { ok: true };
+    case "highlight": {
+      // Ids are handed out before the drawing is finished, so they are checked by their number, not by what is up yet.
+      const id = String(args.target_id || ""), m = id.match(/^[a-z]+(\d+)$/i);
+      if (id && !board.items[id] && !(m && Number(m[1]) <= board.count)) return { ok: false, marked: false, note: `Nothing was marked: there is no "${safe(id).slice(0, 40)}" on the board. Only a whole item can be marked, by the id its tool returned${/^([a-z]+\d+)/i.test(id) ? ` (${id.match(/^([a-z]+\d+)/i)[1]})` : ""}. To show one point on a graph, draw it with an annotation there. To point at a labelled part, just say its label. Do not say you have circled anything.` };
+      board.highlight(args);
+      return { ok: true };
+    }
     case "check_understanding": renderCheck(args); return { ok: true, shown: true, note: "Wait for the student to answer before moving on." };
     case "update_learner_profile": applyProfileUpdate(args); return { ok: true };
     case "ask_which_topics": renderTopicPick(args); return { ok: true, shown: true, note: "Wait for the student to pick, or to say it out loud." };
@@ -2482,7 +2499,7 @@ function playTutorAudio(b64) {
 //     talking first is stopped at once and told to put it up; if it still doesn't, the app draws it (rescue, above).
 //   - Private planning, invented app messages and "I've drawn it" with nothing drawn are cut before their sound plays.
 const PRIVATE_TALK = /(thinking|thought) process\s*:|\*\*\s*(analy[sz]e|identify|recall|formulate|refine|draft|examine|synthesi[sz]e)\b|\[\s*app\s*:|\bcall:\s*[a-z_]{3,}|\bself-correction\b|\b(default_api|tool_code)\b/i;
-const GATE = { peek: 16, peekMs: 900, board: 24, boardMs: 2500, dropMs: 1500, silentMs: 900, quietMs: 15000 };
+const GATE = { peek: 16, peekMs: 900, board: 24, boardMs: 2500, dropMs: 1500, silentMs: 900, quietMs: 7000 };
 // making: words are still arriving. turnOpen: the server hasn't closed that turn yet (it stays open while it plays).
 // drop: throw away what arrives until the interruption takes hold. skipEnd: the next "turn over" is the stopped one's.
 const gate = { mode: "hold", items: [], text: "", timer: 0, drop: false, dropTimer: 0, calls: [], skipEnd: false, keepVoice: false, making: false, turnOpen: false, spoke: false, quiet: 0, silent: 0, rescue: null };

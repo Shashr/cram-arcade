@@ -1900,7 +1900,13 @@ function functionGraph(spec) {
     const zeros = []; for (let k = 1; k < xs.length && zeros.length < 60; k++) { const a = c.ys[k - 1], b = c.ys[k]; if (!Number.isFinite(a) || !Number.isFinite(b) || Math.abs(b - a) > jump) continue; if (Math.abs(a) < 1e-12) zeros.push(xs[k - 1]); else if (a * b < 0) { let lo = xs[k - 1], hi = xs[k]; for (let t = 0; t < 50; t++) { const m = (lo + hi) / 2; if (c.fn(lo) * c.fn(m) <= 0) hi = m; else lo = m; } zeros.push((lo + hi) / 2); } }
     if (Math.abs(c.ys[N]) < 1e-9) zeros.push(x1);
     const uniq = zeros.filter((z, k) => k === 0 || Math.abs(z - zeros[k - 1]) > (x1 - x0) / 200).slice(0, 14);
-    const fin = c.ys.filter(Number.isFinite), show = (v) => (usePi ? piStr(v) : Number(fmt(v, 3))), hi = Math.max(...fin), lo = Math.min(...fin), breaks = c.ys.some((y, k) => k && Number.isFinite(y) && Number.isFinite(c.ys[k - 1]) && Math.abs(y - c.ys[k - 1]) > jump);
+    const fin = c.ys.filter(Number.isFinite), show = (v) => (usePi ? piStr(v) : Number(fmt(v, 3))), hi = Math.max(...fin), lo = Math.min(...fin), breaks = c.ys.some((y, k) => {
+      if (!k || !Number.isFinite(y) || !Number.isFinite(c.ys[k - 1]) || Math.abs(y - c.ys[k - 1]) <= jump) return false;
+      // A steep curve (2^x) is not a broken one: zoom in on the jump, and if it closes up there was no break.
+      let a = xs[k - 1], b = xs[k], fa = c.ys[k - 1], fb = y; const first = Math.abs(fb - fa);
+      for (let t = 0; t < 40; t++) { const m = (a + b) / 2, fm = c.fn(m); if (!Number.isFinite(fm)) return true; if (Math.abs(fm - fa) > Math.abs(fb - fm)) { b = m; fb = fm; } else { a = m; fa = fm; } }
+      return Math.abs(fb - fa) > first * 0.01;
+    });
     facts.push({ function: c.label, ...(x0 <= 0 && x1 >= 0 && Number.isFinite(c.fn(0)) ? { y_intercept: Number(fmt(c.fn(0), 4)) } : {}), x_intercepts: uniq.map(show), highest_in_view: hi > y1 ? "rises beyond the top of the window" : Number(fmt(hi, 4)), lowest_in_view: lo < y0 ? "falls beyond the bottom of the window" : Number(fmt(lo, 4)), ...(breaks ? { breaks: "the curve has breaks (vertical asymptotes) where the function is undefined" } : {}), ...(twin ? { identical_to: twin.label } : {}) });
   });
   // ----- calculus and curve analysis, worked out from the first function -----
