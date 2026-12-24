@@ -136,6 +136,7 @@ export const TUTOR_CASES = [
 export const TUTOR_QUICK = ["phys-incline", "func-rational", "calc-chain", "calc-practice", "bio-transcription", "econ-tax", "any-switch", "any-pushback"];
 // Who the tutor thinks it is teaching. Made up, and the same every time.
 export const TUTOR_STUDENT = {
+  name: "Sam",
   grade: "Grade 12",
   learner: "Name: Sam. Grade 12 at an Ontario high school (OSSD).\nSessions so far: 0. Quick checks: 0/0 correct. Typed messages: 0, spoken: 0. Times they interrupted you: 0.\nPreferences: visual preference unknown yet; pace normal.",
 };

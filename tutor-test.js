@@ -13,6 +13,7 @@ const runId = new URLSearchParams(location.search).get("tutor-test");
 const make = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const QUIET = Number(window.TUTOR_TEST_QUIET) || 5000; // this long with nothing happening means the tutor has finished
+const SPOKEN = QUIET * 2.4; // the tutor has answered, and then nothing at all for this long: it has finished, even if it never said so
 const LONGEST = 120_000; // the longest one answer may take
 
 const panel = make("aside", "tt-panel"), line = make("p", "tt-line", "Getting the lessons…"), bar = make("div", "tt-bar"), fill = make("i"), stopBtn = make("button", "btn btn-small", "Stop after this lesson");
@@ -47,6 +48,7 @@ function log(type, data) {
   let copy; try { copy = JSON.parse(JSON.stringify(data)); } catch { copy = {}; }
   events.push({ at: now - began, type, ...copy });
 }
+const heard = () => { const i = events.findLastIndex((e) => e.type === "student"); return events.slice(i + 1).some((e) => e.type === "said" && e.text.trim()); };
 // Waits until the tutor has said its piece and nothing is still arriving or being drawn.
 async function settled() {
   const from = Date.now();
@@ -55,7 +57,8 @@ async function settled() {
     if (!tutor.state.connected && !tutor.state.connecting && !tutor.state.reconnecting) return "ended";
     const quiet = Date.now() - lastAt;
     if (!waitingFor && quiet > QUIET && !tutor.test.busy()) return "";
-    if (waitingFor && quiet > 45_000) return "silent";
+    if (quiet > SPOKEN && heard()) return ""; // the live model doesn't always send the end of its turn after a tool call
+    if (quiet > 45_000) return "silent";
   }
   return "too long";
 }
@@ -75,7 +78,7 @@ async function teach(lesson) {
     type(text);
     await sleep(300);
     ended = await settled();
-    if (ended === "ended" || ended === "silent") break;
+    if (ended === "ended" || ended === "silent") { events.push({ at: Date.now() - began, type: "stopped", text: ended === "ended" ? "the connection to the tutor closed" : "the tutor went silent" }); break; }
   }
   tutor.end(true);
   await sleep(1200);
@@ -88,7 +91,7 @@ if (status !== 200) return finish(data.error || "Couldn't get the lessons.");
 if (!data.current && data.lessons.length) return finish("The tutor has changed since this run began, so it can't be finished. Start a new one.");
 for (const d of document.querySelectorAll("dialog[open]")) d.close();
 goPage("learn");
-tutor.test.on({ log, learner: data.student.learner, grade: data.student.grade });
+tutor.test.on({ log, learner: data.student.learner, grade: data.student.grade, name: data.student.name });
 tutor.board.speed = 40; // the drawing itself is instant; only what is drawn matters here
 
 const saving = [], failed = [];

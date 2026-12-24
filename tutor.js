@@ -1134,6 +1134,7 @@ function recordCheck(skill, correct) {
   saveLearner();
 }
 function studentName() {
+  if (testing) return testing.name;
   const full = (typeof account !== "undefined" && account.profile?.name) || player.name || "";
   return String(full).trim().split(/\s+/)[0].slice(0, 30);
 }

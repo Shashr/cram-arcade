@@ -270,6 +270,8 @@ await step("the tutor test teaches in the real Learn page, records it, checks it
   const runs = (await get("?view=tutor-runs", dev)).data.runs, r = (await get(`?view=tutor-run&id=${runs[0].id}`, dev)).data;
   check(runs.length === 1 && runs[0].done === 8 && r.lessons.every((l) => l.done && /STUDENT TYPES/.test(l.transcript) && /TUTOR SAYS/.test(l.transcript)), JSON.stringify(runs[0]));
   check(stack.gemini.tokens.length === sessions + 8, "each lesson is a new session with the tutor");
+  const said = JSON.stringify(stack.gemini.live.at(-1).sent);
+  check(/Greet Sam/.test(said) && !/Greet Dev/i.test(said), "the tutor should be told to greet the pretend student, never the developer");
   const setup = JSON.stringify(stack.gemini.tokens.at(-1));
   check(/Name: Sam\./.test(setup) && !/Name: Dev/.test(setup), "the tutor should think it is teaching the pretend student");
   const reviews = stack.aiCalls.filter((c2) => c2.tutorReview);
