@@ -2336,7 +2336,12 @@ function runTool(name, args) {
       return { ok: true, id: board.diagram("graph", args), ...(facts.length ? { [openPractice() ? "private_values_do_not_say" : "computed"]: facts, note: "Worked out for the part of the x-axis shown. Use these values when you talk about the graph, never your own." } : {}) };
     }
     case "draw_force_diagram": return { ok: true, id: board.diagram("force", args) };
-    case "draw_circuit": return { ok: true, id: board.diagram("circuit", args) };
+    case "draw_circuit": {
+      // This one can only draw a single loop. Parallel branches drawn as a loop would be a wrong diagram.
+      const about = [args.title, state.turn?.request, state.session.topics.at(-1), ...(Array.isArray(args.components) ? args.components : []).map((c) => c?.label)].join(" ");
+      if (/\bparallel\b/i.test(about)) return { ok: false, drawn: false, note: 'Nothing was drawn: draw_circuit only draws one series loop. For parallel branches call draw_diagram with kind "circuit", voltage, and layout such as "R1=4 | R2=8" (| is parallel, + is series). It works out every current and voltage for you. (For the same parts in series, use it too, with +.)' };
+      return { ok: true, id: board.diagram("circuit", args) };
+    }
     case "draw_magnet_coil": return { ok: true, id: board.diagram("magnet_coil", args) };
     case "draw_field_loop": return { ok: true, id: board.diagram("field_loop", args) };
     case "draw_scene": {

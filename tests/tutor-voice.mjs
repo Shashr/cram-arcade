@@ -125,6 +125,10 @@ await test("a practice graph is left out when it isn't the question's function, 
   const other = await pose("-0.5*x^2 + 6*x", "72", 72), shows = await pose("x*(24 - 2*x)", "x = 6", 6), fine = await pose("x*(24 - 2*x)", "A(1) = 22", 22);
   ok(other.ok && /different function/.test(other.diagram) && shows.ok && /shown the answer/.test(shows.diagram) && fine.ok && /function_graph/.test(fine.diagram), JSON.stringify({ other, shows, fine }));
 });
+await test("resistors in parallel are never drawn as a series loop", async () => {
+  const r = await run(() => { const parts = [{ type: "battery", label: "12 V" }, { type: "resistor", label: "4 Ω" }, { type: "resistor", label: "8 Ω" }]; T.emit("student-text", "Draw a battery with two resistors in series."); const series = tool("draw_circuit", { components: parts }); T.emit("turn-complete"); T.emit("student-text", "What if they were in parallel instead?"); const parallel = tool("draw_circuit", { components: parts }), right = tool("draw_diagram", { kind: "circuit", voltage: 12, layout: "R1=4 | R2=8" }); return { series: series.ok, parallel, right: right.ok, facts: JSON.stringify(right.computed) }; });
+  ok(r.series && r.parallel.ok === false && /R1=4 \| R2=8/.test(r.parallel.note) && r.right && /4\.5/.test(r.facts), JSON.stringify(r).slice(0, 400));
+});
 await test("a real interruption by the student still works", async () => {
   const r = await run(() => { T.emit("student-text", "Tell me about cells."); say("Cells are the units of life. Every living thing is made of them."); T.emit("interrupted"); T.emit("turn-complete"); T.emit("student-text", "What about viruses?"); say("Good catch. Viruses aren't cells. What do they need a cell for?"); done(); return { heard: heard(), sent: T.sent.length, count: tutor.learner.stats.interruptions }; });
   ok(/units of life/.test(r.heard) && /Viruses aren't cells/.test(r.heard) && r.sent === 0 && r.count === 1, JSON.stringify(r));
