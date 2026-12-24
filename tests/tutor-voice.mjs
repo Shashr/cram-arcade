@@ -129,6 +129,10 @@ await test("resistors in parallel are never drawn as a series loop", async () =>
   const r = await run(() => { const parts = [{ type: "battery", label: "12 V" }, { type: "resistor", label: "4 Ω" }, { type: "resistor", label: "8 Ω" }]; T.emit("student-text", "Draw a battery with two resistors in series."); const series = tool("draw_circuit", { components: parts }); T.emit("turn-complete"); T.emit("student-text", "What if they were in parallel instead?"); const parallel = tool("draw_circuit", { components: parts }), right = tool("draw_diagram", { kind: "circuit", voltage: 12, layout: "R1=4 | R2=8" }); return { series: series.ok, parallel, right: right.ok, facts: JSON.stringify(right.computed) }; });
   ok(r.series && r.parallel.ok === false && /R1=4 \| R2=8/.test(r.parallel.note) && r.right && /4\.5/.test(r.facts), JSON.stringify(r).slice(0, 400));
 });
+await test("'give me one like that to try' is a request for a question; a slow answer is not cut off", async () => {
+  const r = await run(async () => { T.emit("student-text", "Give me one like that to try."); say("Sure, how about this one for you to try."); const told = T.sent.at(-1) || ""; stopped(); tutor.state.awaiting = true; const n = T.sent.length; await new Promise((r) => setTimeout(r, 8500)); return { told, more: T.sent.length - n }; });
+  ok(/Call pose_problem now/.test(r.told) && r.more === 0, JSON.stringify(r));
+});
 await test("a real interruption by the student still works", async () => {
   const r = await run(() => { T.emit("student-text", "Tell me about cells."); say("Cells are the units of life. Every living thing is made of them."); T.emit("interrupted"); T.emit("turn-complete"); T.emit("student-text", "What about viruses?"); say("Good catch. Viruses aren't cells. What do they need a cell for?"); done(); return { heard: heard(), sent: T.sent.length, count: tutor.learner.stats.interruptions }; });
   ok(/units of life/.test(r.heard) && /Viruses aren't cells/.test(r.heard) && r.sent === 0 && r.count === 1, JSON.stringify(r));

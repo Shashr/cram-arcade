@@ -2133,7 +2133,7 @@ function cleanSpeech(raw) {
 const INTENTS = [
   ["fix", /((diagram|drawing|graph|picture|board|figure)[^.?!]*(wrong|incorrect|not right|mistake|doesn'?t match|does not match|isn'?t right))|(that'?s|that is|it'?s) (wrong|incorrect|not right)|doesn'?t match the question/i],
   ["missing", /(nothing|didn'?t|did not|hasn'?t|not)[^.?!]*(appear|show|shown|showed|drawn|there|display)|where is (it|the)|i (can'?t|cannot|don'?t) see/i],
-  ["practice", /\b((practice|practise)\s+(question|problem|one)|(another|one more|a new|a different|next)\s+(question|problem|one)|(give|ask|set|write) me (a|an|another|some)\s+(\w+\s+)?(question|problem)|quiz me|test me)\b/i],
+  ["practice", /\b((practice|practise)\s+(question|problem|one)|(another|one more|a new|a different|next)\s+(question|problem|one)|(give|ask|set|write) me (a|an|another|some)\s+(\w+\s+)?(question|problem)|(give|show|get) me (one|another|some|something)( more)? (like (that|this|it)|to (try|do|solve)|i can try)|quiz me|test me)\b/i],
   ["working", /show (me )?(the |your |all (the )?)?(work|working|steps|solution|answer)|step[- ]by[- ]step|every step|how did you get|(tell|give) me the (answer|solution)|what(('| i)s| was) the answer|i give up/i],
   ["simpler", /(make|draw) (it|that|the diagram) (simpler|easier|clearer|cleaner)|simplify the (diagram|drawing)/i],
   ["diagram", /\b(draw|sketch|diagram|graph|plot|visual|illustrate|picture)\b|show me /i],
@@ -2521,9 +2521,10 @@ function playTutorAudio(b64) {
 //     talking first is stopped at once and told to put it up; if it still doesn't, the app draws it (rescue, above).
 //   - Private planning, invented app messages and "I've drawn it" with nothing drawn are cut before their sound plays.
 const PRIVATE_TALK = /(thinking|thought) process\s*:|\*\*\s*(analy[sz]e|identify|recall|formulate|refine|draft|examine|synthesi[sz]e)\b|\[\s*app\s*:|\bcall:\s*[a-z_]{3,}|\bself-correction\b|\b(default_api|tool_code)\b/i;
-const GATE = { peek: 16, peekMs: 900, board: 24, boardMs: 2500, dropMs: 1500, silentMs: 900, quietMs: 7000 };
+const GATE = { peek: 16, peekMs: 900, board: 24, boardMs: 2500, dropMs: 1500, silentMs: 900, quietMs: 13000 };
 // making: words are still arriving. turnOpen: the server hasn't closed that turn yet (it stays open while it plays).
 // drop: throw away what arrives until the interruption takes hold. skipEnd: the next "turn over" is the stopped one's.
+// quietMs is long on purpose: writing a whole practice question can take it 7 seconds, and stopping it starts it over.
 const gate = { mode: "hold", items: [], text: "", timer: 0, drop: false, dropTimer: 0, calls: [], skipEnd: false, keepVoice: false, making: false, turnOpen: false, spoke: false, quiet: 0, silent: 0, rescue: null };
 function gateReset() {
   for (const k of ["timer", "dropTimer", "quiet", "silent"]) { clearTimeout(gate[k]); gate[k] = 0; }
