@@ -271,10 +271,10 @@ function lessonRow(l) {
   if (l.summary) body.append(el("p", "ck-line", l.summary));
   for (const p of l.problems) {
     const box = el("div", `tt-problem${p.verdict === "not" ? " is-off" : ""}`);
-    box.append(el("p", "ck-why", tutorRun.types[p.type] || "Problem"), el("p", "tt-quote", p.type === "said" || p.type === "board" || p.type === "gave-away" ? `“${p.text}”` : p.text));
+    box.append(el("p", "ck-why", tutorRun.types[p.type] || "Problem"), el("p", "tt-quote", p.type === "said" || p.type === "board" || p.type === "gave-away" || p.type === "leak" ? `“${p.text}”` : p.text));
     if (p.why) box.append(el("p", "ck-line", p.type === "said" || p.type === "board" ? `What's true: ${p.why}` : p.why));
-    if (p.sure) box.append(el("p", "ck-line", "Seen in the recording itself, so there's nothing to decide."));
-    else {
+    if (p.sure) box.append(el("p", "ck-line", "Seen in the recording itself, not by the AI checker."));
+    {
       const acts = el("div", "ck-acts"), v = (value, text) => button(`ck-verdict${p.verdict === value ? " is-on" : ""}`, text, async () => {
         const next = p.verdict === value ? "" : value, { status, data } = await api({ action: "tutor-verdict", id: tutorRun.run.id, problem: `${l.id}.${p.id}`, verdict: next });
         if (status !== 200) { say("tt-status", data.error || "That wasn't saved. Try again.", true); return; }

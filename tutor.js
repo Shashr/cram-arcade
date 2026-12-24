@@ -1580,6 +1580,7 @@ function setPaused(on) {
 const figures = new Map(); // board id → { id, tool, kind, title, spec, computed, state, problemId }
 function trackFigure(id, info) { figures.set(id, { id, state: "drawing", at: Date.now(), ...info }); if (figures.size > 30) figures.delete(figures.keys().next().value); return id; }
 board.onFigure = (id, outcome, a, kind, err) => {
+  if (testing && !figures.has(id) && !board.items[id]) return; // a drawing from the lesson before, finishing late
   testing?.log("figure", { id, outcome, error: err ? String(err.message || err).slice(0, 200) : "" });
   const f = figures.get(id) || figures.get(trackFigure(id, { tool: kind, kind, title: a?.title || "" }));
   f.state = outcome;
@@ -3535,6 +3536,8 @@ window.tutor = {
     fresh() {
       if (!testing) return;
       learner = blankLearner(); store = blankPractice();
+      clearTimeout(assist.wait);
+      Object.assign(assist, { said: "", fig: null, last: 0, count: 0, graced: false });
       figures.clear(); problems.clear(); pointing.last.clear();
       Object.assign(state, { lastSession: null, turn: null, problem: null, pending: null, rescues: 0, saidSoFar: "", turnsSinceCheck: 0, nudged: false, wrongInRow: 0 });
       setCourse(null);

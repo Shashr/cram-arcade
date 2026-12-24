@@ -71,6 +71,9 @@ function type(text) {
   document.getElementById("tutor-composer").requestSubmit(); // exactly as if a student had typed it and pressed Send
 }
 async function teach(lesson) {
+  // Whatever the last lesson left half drawn is finished first, so it can't turn up in this one.
+  tutor.board.skip();
+  for (let i = 0; i < 50 && tutor.test.busy(); i++) await sleep(200);
   tutor.test.fresh();
   events = []; began = Date.now();
   let ended = "";

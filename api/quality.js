@@ -31,7 +31,7 @@ import { SET_PROMPT, buildPrompt, requestSet, setSize } from "./generate.js";
 import { PRACTICE_PROMPT, requestQuestions } from "./practice.js";
 import { TUTOR_MODEL, TUTOR_PROMPT } from "./tutor.js";
 import { TUTOR_CASES, TUTOR_CASES_VERSION, TUTOR_QUICK, TUTOR_STUDENT } from "./_tutorcases.js";
-import { cleanLesson, counts, reviewLesson, transcript, tutorScore, TUTOR_TYPES } from "./_tutoreval.js";
+import { cleanLesson, counts, leakProblem, reviewLesson, transcript, tutorScore, TUTOR_TYPES } from "./_tutoreval.js";
 import { CASES, CASES_VERSION, QUICK } from "./_evalcases.js";
 import { CHECK_MODEL, EVAL, checkItems, chunksFor, itemsFrom, needsPerson, score, setMaterial, slimItems, worstCaseMicro } from "./_evals.js";
 
@@ -185,6 +185,8 @@ async function loadTutorRun(id) {
   if (!run) return null;
   const lessons = {}, verdicts = {};
   for (const [k, v] of Object.entries(all)) { if (k.startsWith("l:")) lessons[k.slice(2)] = parse(v); else if (k.startsWith("v:")) verdicts[k.slice(2)] = v; }
+  // Looked for when a run is opened, so runs from before this check get it too.
+  for (const l of Object.values(lessons)) { const leak = l?.review && l.recording && leakProblem(l.recording); if (leak) l.review.problems.push(leak); }
   const done = run.lessons.filter((x) => lessons[x]?.review).map((x) => ({ id: x, subject: TUTOR_CASES.find((c) => c.id === x)?.subject || "", ...lessons[x] }));
   return { run, lessons, verdicts, done, cost: Number(all.cost || 0), score: tutorScore(done, verdicts) };
 }

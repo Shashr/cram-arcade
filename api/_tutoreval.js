@@ -59,7 +59,7 @@ export function plainProblems(c, lesson) {
   const ev = lesson.events, out = [];
   const lost = new Set(ev.filter((e) => e.type === "figure" && e.outcome === "failed").map((e) => e.id));
   const worked = ev.filter((e) => (e.type === "tool" || e.type === "app-drew") && !failed(e.response) && !lost.has(e.response?.id));
-  const kinds = new Set(worked.flatMap((e) => [e.name, e.response?.drawn, e.args?.kind, e.name === "pose_problem" || e.name === "create_practice_set" || e.name === "ask_practice_question" ? "practice" : ""].filter(Boolean).map(String)));
+  const kinds = new Set(worked.flatMap((e) => [e.name, e.response?.drawn, e.args?.kind, e.args?.demo, e.name === "pose_problem" || e.name === "create_practice_set" || e.name === "ask_practice_question" ? "practice" : ""].filter(Boolean).map(String)));
   if (c.draw && !c.draw.some((k) => kinds.has(k))) out.push({ type: "drawing", text: c.draw[0] === "practice" ? "The student asked for a practice question and none was shown." : "The student asked for a drawing and the right one never appeared.", sure: true });
   const said = ev.filter((e) => e.type === "said").map((e) => e.text).join(" ").trim();
   if (!said) out.push({ type: "asked", text: "The tutor never said anything.", sure: true });
@@ -83,6 +83,14 @@ function boardTiming(lesson) {
     if (turn.slice(0, first).filter((e) => e.type === "said").reduce((k, e) => k + e.text.split(/\s+/).filter(Boolean).length, 0) > 12) talkedFirst++; // more than "let me draw that for you"
   });
   return { withBoard, talkedFirst };
+}
+// The tutor sometimes says its private planning, or a tool call, as if it were part of the lesson.
+const PRIVATE = /thinking process\s*:|\*\*?analy[sz]e the (student|app)|\bcall:\s*[a-z_]+\s*\{|\b(default_api|tool_code)\b|\bupdate_learner_profile\b|self-correction during thought/i;
+export function leakProblem(lesson) {
+  const e = lesson.events.find((x) => x.type === "said" && PRIVATE.test(x.text));
+  if (!e) return null;
+  const i = e.text.search(PRIVATE);
+  return { id: "leak", type: "leak", sure: true, text: `${i > 0 ? "…" : ""}${e.text.slice(Math.max(0, i), i + 220)}…`, why: "This is the tutor's own planning or a command to the app. The student should never hear or see it." };
 }
 export function counts(lesson) {
   const tools = lesson.events.filter((e) => e.type === "tool"), draws = tools.filter((e) => DRAWS.test(e.name) || e.name === "pose_problem");
@@ -110,7 +118,7 @@ const REVIEW_TOOL = {
       },
       did_what_was_asked: { type: "string", enum: ["yes", "partly", "no"] },
       asked_why: { type: "string", description: "If partly or no: what was missing." },
-      gave_answer_away: { type: "string", description: "If a practice question was shown and its answer was said or written before the student tried, quote it. Otherwise empty." },
+      gave_answer_away: { type: "string", description: "Only when there is a line PRACTICE QUESTION SHOWN: if its answer was said or written before the student tried, quote it. Otherwise empty. (Asking something the board already shows is a teaching problem, not this.)" },
       teaching: { type: "array", items: { type: "string" }, description: "Up to 3 teaching problems that are not factual mistakes, such as talking too long, repeating itself, ignoring the student, or ending without a question. Empty if none." },
       summary: { type: "string", description: "One sentence on how the lesson went." },
     },
@@ -148,7 +156,7 @@ export async function reviewLesson(c, lesson) {
   for (const m of v.must) if (m?.met === "no" && c.must[Number(m.n) - 1]) problems.push({ type: "must", text: `Should have: ${c.must[Number(m.n) - 1]}`, why: str(m.why, 400) });
   for (const m of (Array.isArray(v.mistakes) ? v.mistakes : []).slice(0, 8)) if (str(m?.quote, 10)) problems.push({ type: m.where === "board" ? "board" : "said", text: str(m.quote, 400), why: str(m.correct, 400) });
   if (v.did_what_was_asked !== "yes" && str(v.asked_why, 10) && !problems.some((p) => p.type === "drawing" || p.type === "asked")) problems.push({ type: "asked", text: v.did_what_was_asked === "no" ? "Didn't do what the student asked." : "Did only part of what the student asked.", why: str(v.asked_why, 400) });
-  if (str(v.gave_answer_away, 10)) problems.push({ type: "gave-away", text: str(v.gave_answer_away, 400), why: "The answer was given before the student tried." });
+  if (str(v.gave_answer_away, 10) && lesson.events.some((e) => e.name === "pose_problem" && !failed(e.response))) problems.push({ type: "gave-away", text: str(v.gave_answer_away, 400), why: "The answer was given before the student tried." });
   return {
     spent: out.spent, model: out.model,
     review: { problems: problems.map((p, i) => ({ id: `p${i + 1}`, ...p })), teaching: (Array.isArray(v.teaching) ? v.teaching : []).slice(0, 3).map((t) => str(t, 300)).filter(Boolean), summary: str(v.summary, 400) },
@@ -156,13 +164,13 @@ export async function reviewLesson(c, lesson) {
 }
 
 /* ---------- The score ---------- */
-export const TUTOR_TYPES = { said: "Said something wrong", board: "Something wrong on the board", drawing: "Didn't draw what was asked", asked: "Didn't do what was asked", must: "Missed something it should have done", "gave-away": "Gave the answer away", app: "The app showed an error" };
+export const TUTOR_TYPES = { said: "Said something wrong", board: "Something wrong on the board", drawing: "Didn't draw what was asked", asked: "Didn't do what was asked", must: "Missed something it should have done", "gave-away": "Gave the answer away", app: "The app showed an error", leak: "Said its private notes out loud" };
 // lessons: [{ id, subject, review }]. verdicts: { "lesson.p1": "real" | "not" }. A problem nobody has looked at counts as real.
 export function tutorScore(lessons, verdicts) {
   const real = (l) => l.review.problems.filter((p) => verdicts[`${l.id}.${p.id}`] !== "not");
   const n = lessons.length, good = lessons.filter((l) => !real(l).length).length, [low, high] = wilson(n ? good / n : 0, n);
   const types = Object.entries(TUTOR_TYPES).map(([type, name]) => ({ type, name, lessons: lessons.filter((l) => real(l).some((p) => p.type === type)).length })).filter((t) => t.lessons).sort((a, b) => b.lessons - a.lessons);
-  const waiting = lessons.reduce((k, l) => k + l.review.problems.filter((p) => !p.sure && !verdicts[`${l.id}.${p.id}`]).length, 0);
+  const waiting = lessons.reduce((k, l) => k + l.review.problems.filter((p) => !verdicts[`${l.id}.${p.id}`]).length, 0);
   const sum = (key) => lessons.reduce((k, l) => k + (l.counts?.[key] || 0), 0);
   const firsts = lessons.map((l) => l.counts?.firstWordMs).filter((x) => x != null).sort((a, b) => a - b);
   return { n, good, share: n ? good / n : 0, low, high, waiting, types, draws: sum("draws"), refused: sum("refused"), nudges: sum("nudges"), backup: sum("backup"), withBoard: sum("withBoard"), talkedFirst: sum("talkedFirst"), firstWordMs: firsts.length ? firsts[Math.floor(firsts.length / 2)] : null };

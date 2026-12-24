@@ -241,8 +241,10 @@ await step("the tutor test's rules: what a recording shows by itself, what the r
   const broke = ev([{ at: 0, type: "student", text: "x" }, { at: 1, type: "said", text: "ok" }, { at: 2, type: "tool", name: "draw_diagram", args: { kind: "vectors" }, response: { ok: true, id: "f1" } }, { at: 3, type: "figure", id: "f1", outcome: "failed" }]);
   check(plainProblems(c, broke).some((p) => p.type === "drawing"), "a drawing that broke while being drawn isn't there");
   check(reviewPrompt(c, good).includes(c.facts), "the reader gets the answer key");
+  const { leakProblem } = await import("../api/_tutoreval.js");
+  check(!leakProblem(good) && leakProblem(ev([{ at: 0, type: "said", text: "Sure. Thinking Process: 1. **Analyze the student's question:** Sam asks" }])) && leakProblem(ev([{ at: 0, type: "said", text: "Does that make sense?call:update_learner_profile{misconceptions:[]}" }])) && !leakProblem(ev([{ at: 0, type: "said", text: "Let's call it u, and think about the process of photosynthesis." }])), "private planning and tool calls said out loud are caught, ordinary speech isn't");
   const L = (id, problems) => ({ id, review: { problems }, counts: {} }), four = [L("a", []), L("b", [{ id: "p1", type: "said" }]), L("c", [{ id: "p1", type: "board" }]), L("d", [{ id: "p1", type: "drawing", sure: true }])];
-  check(tutorScore(four, {}).good === 1 && tutorScore(four, {}).waiting === 2 && tutorScore(four, { "b.p1": "not", "c.p1": "real" }).good === 2 && tutorScore(four, { "b.p1": "not", "c.p1": "real" }).waiting === 0, "unchecked problems count as real until a person says otherwise");
+  check(tutorScore(four, {}).good === 1 && tutorScore(four, {}).waiting === 3 && tutorScore(four, { "b.p1": "not", "c.p1": "real" }).good === 2 && tutorScore(four, { "b.p1": "not", "c.p1": "real" }).waiting === 1, "unchecked problems count as real until a person says otherwise");
   check(!/Shashank|@/.test(JSON.stringify(TUTOR_STUDENT)), "the pretend student is made up");
 });
 
