@@ -1762,6 +1762,29 @@ function problemCard(p) {
   host.dataset.phase = p.phase;
   scrollChat();
 }
+// The tutor writes a question's answer before its working, so the key is sometimes wrong. Claude works the question out
+// without seeing the key. If it disagrees it tries once more, and only two separate workings that agree replace the key.
+const sameValues = (a, b) => { const has = (x, y) => x.every((v) => y.some((n) => Math.abs(n - v) <= Math.max(0.011, Math.abs(v) * 0.015))); return a.length > 0 && b.length > 0 && (has(a, b) || has(b, a)); };
+async function checkKey(p) {
+  const key = () => (p.answerValues || lone(p.answer)).map(Number).filter(Number.isFinite), open = () => p.state === "published" && !p.status;
+  if (p.mode !== "practice" || p.validation.answer !== "given by the tutor" || !key().length) return;
+  const solve = () => practice.api("solve", { question: p.question, given: p.given, find: p.find, grade: p.grade });
+  try {
+    const a = await solve();
+    if (!open() || !a.answer_values?.length) return;
+    if (sameValues(key(), a.answer_values)) { p.validation.answer = "checked"; if (a.steps.length > p.steps.length) p.steps = a.steps; return; }
+    const b = await solve();
+    if (!open() || !b.answer_values?.length) return;
+    if (sameValues(key(), b.answer_values)) { p.validation.answer = "checked"; return; }
+    if (!sameValues(a.answer_values, b.answer_values)) { p.validation.answer = "unsure"; return; }
+    testing?.log("key-fixed", { text: `${p.answer} -> ${b.answer}` });
+    Object.assign(p, { answer: b.answer, answerValues: b.answer_values, steps: b.steps, check: "", secrets: b.answer_values.filter((v) => !lone(p.question).some((g) => Math.abs(g - v) < 1e-9)) });
+    p.validation.answer = "corrected";
+    if (!p.hintsUsed) p.hints = hintsFor(p, p.hints);
+    // The diagram left off the old answer, so it may be showing the real one.
+    if (p.figureId && p.diagram && board.items[p.figureId]) { const pb = practiceBuild(p.diagram.spec, p.answerValues, `${p.question} ${p.given.join(" ")}`); if (pb.hide && pb.shown) { p.hide = pb.hide; board.replace(p.figureId, "checked", { size: "large", _built: pb.shown }); } }
+  } catch (err) { console.info("[key]", err?.message || err); } // unchecked, as before
+}
 function poseProblem(args) {
   const question = String(args.question || "").trim();
   if (question.length < 8) return { ok: false, published: false, note: "Nothing was shown: give the full question text." };
@@ -1795,6 +1818,11 @@ function poseProblem(args) {
   const practising = args.mode !== "worked_example";
   const listed = (Array.isArray(args.answer_values) ? args.answer_values : []).map(Number).filter(Number.isFinite).slice(0, 6);
   const answers = auto?.answerValues?.map(Number).filter(Number.isFinite) || (listed.length ? listed : lone(answer).slice(0, 6));
+  // The app has solved the triangle itself: an answer that isn't anywhere in it is a slip in the tutor's arithmetic.
+  if (built?.kind === "triangle" && answers.length && practising) {
+    const known = deepNumbers(built.facts), sides = built.facts.sides.map(Number), worked = [...known, sides.reduce((t, x) => t + x, 0), ...sides.map((x) => (2 * Number(built.facts.area)) / x)];
+    if (!answers.every((v) => worked.some((n) => Math.abs(n - v) <= Math.max(0.06, Math.abs(n) * 0.012)))) return { ok: false, published: false, stage: "answer", note: `Nothing was shown: your answer, ${answer}, does not fit your own diagram. The app works that triangle out as sides a, b, c = ${sides.join(", ")}, angles A, B, C = ${built.facts.angles_deg.join("°, ")}° and area ${built.facts.area}. Correct the answer and the steps and call pose_problem again.` };
+  }
   // What the student sees before answering: the same diagram with the answer left off.
   let hide = null, noDiagram = "";
   // A graph is only shown with a question that gives its function, and only if the answer can't be read straight off it.
@@ -2807,10 +2835,17 @@ function wire(t) {
       testing?.log("held", { why: refused ? "refused" : "too early", text: early.slice(0, 600) });
       responses[0].response = { ...responses[0].response, student_has_heard: `${gate.spoke ? "Only what you said before this reply." : "Nothing yet."} ${early ? "What you said before this tool call was not played. " : ""}${refused ? "What was refused is not on the board: correct it and call again before you speak." : "Begin your answer now, using only the values returned here."}` };
     }
+    const posed = responses.find((r) => r.name === "pose_problem" && r.response?.published), problem = posed && problems.get(posed.response.problem_id), checking = problem && checkKey(problem);
     if (!gate.rescue) { clearTimeout(gate.timer); Object.assign(gate, { mode: "hold", items: [], text: "", timer: 0 }); }
     gate.making = false; // it is waiting for this answer
-    t.sendToolResponses(responses);
-    echoWatch(); // what comes next may be the whole reply over again
+    const answerBack = () => { t.sendToolResponses(responses); echoWatch(); }; // what comes next may be the whole reply over again
+    if (!checking || t.instant) return answerBack();
+    // The question is already on screen to read. The tutor waits a moment for its key to be checked, then reads it out.
+    Promise.race([checking, new Promise((r) => setTimeout(r, 6000))]).then(() => {
+      if (live !== t || !state.connected) return;
+      posed.response = { ...posed.response, answer_key_private: problem.answer, ...(problem.validation.answer === "corrected" ? { your_answer_was_wrong: `It was worked out again twice: the answer is ${problem.answer}. That is the answer in use, and the working has been replaced to match.` } : problem.validation.answer === "unsure" ? { answer_unsure: "Checks of this answer disagreed. Work it out yourself, step by step, before you judge what the student says." } : {}) };
+      answerBack();
+    });
   });
   t.addEventListener("usage", (e) => setUsage(e.detail));
   t.addEventListener("go-away", () => reconnect());

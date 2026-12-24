@@ -133,6 +133,17 @@ await test("'give me one like that to try' is a request for a question; a slow a
   const r = await run(async () => { T.emit("student-text", "Give me one like that to try."); say("Sure, how about this one for you to try."); const told = T.sent.at(-1) || ""; stopped(); tutor.state.awaiting = true; const n = T.sent.length; await new Promise((r) => setTimeout(r, 8500)); return { told, more: T.sent.length - n }; });
   ok(/Call pose_problem now/.test(r.told) && r.more === 0, JSON.stringify(r));
 });
+await test("a wrong answer key is caught: by the app's own triangle, and by working the question out again before the tutor speaks", async () => {
+  const tri = await run(() => { T.emit("student-text", "Give me a practice question on the sine law."); const args = { topic: "Sine law", question: "In triangle ABC, b = 15 cm, A = 50° and C = 108°. Find side c.", answer: "19.5 cm", answer_values: [19.5], hints: ["Which sides and angles are opposite each other?"], diagram_json: JSON.stringify({ kind: "triangle", sides: [0, 15, 0], angles: [50, 0, 108] }) }; const bad = tool("pose_problem", args), shown = Boolean(document.querySelector(".t-problem")), good = tool("pose_problem", { ...args, answer: "38.1 cm", answer_values: [38.1] }); return { bad: bad.ok, note: bad.note, shown, good: good.ok }; });
+  ok(tri.bad === false && !tri.shown && /38\.08/.test(tri.note) && tri.good, JSON.stringify(tri));
+  await run(() => { lesson(); T.instant = false; T.emit("student-text", "Give me a practice question."); T.emit("tool-calls", [{ id: "k", name: "pose_problem", args: { topic: "Money", question: "One pen costs $4. What is the cost of 3 pens?", answer: "$14", answer_values: [14], hints: ["Multiply."] } }]); });
+  ok(await run(() => T.responses.length === 0 && /3 pens/.test(document.querySelector(".t-problem").innerText)), "the question shows straight away; the tutor waits");
+  await p.waitForFunction(() => T.responses.length === 1, null, { timeout: 7000 });
+  const r = await run(() => T.responses[0].response);
+  ok(r.answer_key_private === "$12" && /answer is \$12/.test(r.your_answer_was_wrong), JSON.stringify(r));
+  await p.fill(".t-problem input", "12"); await p.click(".t-problem button[type=submit]");
+  ok(await run(() => /^Correct/.test(document.querySelector(".pq-feedback").textContent) && /3 × 4 = 12/.test(document.querySelector(".pq-working").textContent)), "a right answer must be marked right, with the corrected working");
+});
 await test("a real interruption by the student still works", async () => {
   const r = await run(() => { T.emit("student-text", "Tell me about cells."); say("Cells are the units of life. Every living thing is made of them."); T.emit("interrupted"); T.emit("turn-complete"); T.emit("student-text", "What about viruses?"); say("Good catch. Viruses aren't cells. What do they need a cell for?"); done(); return { heard: heard(), sent: T.sent.length, count: tutor.learner.stats.interruptions }; });
   ok(/units of life/.test(r.heard) && /Viruses aren't cells/.test(r.heard) && r.sent === 0 && r.count === 1, JSON.stringify(r));

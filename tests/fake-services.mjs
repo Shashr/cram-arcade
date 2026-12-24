@@ -26,6 +26,16 @@ export function startFakeClaude(port) {
       // The live tutor's backup: the one diagram or question it promised and did not make.
       return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "put_it_up", input: rescueReply(request.messages[0].content) }], stop_reason: "tool_use", usage: { input_tokens: 9000, output_tokens: 600 } }));
     }
+    if (request.tool_choice?.name === "work_it_out") {
+      // Solving a practice question to check its key. Only the ones a test is about have an answer here.
+      const q = request.messages[0].content, known = /cost of 3 pens/.test(q) ? { steps: [{ title: "Multiply", work: "3 × 4 = 12" }], answer: "$12", answer_values: [12] } : { steps: [], answer: "", answer_values: [] };
+      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "work_it_out", input: known }], stop_reason: "tool_use", usage: { input_tokens: 400, output_tokens: 200 } }));
+    }
+    if (request.tool_choice?.name === "mark") {
+      const prompt = request.messages[0].content, answer = (prompt.split("<student_answer>")[1] || "").split("</student_answer>")[0], key = (prompt.split("<answer_key>")[1] || "").split("</answer_key>")[0];
+      const right = /because/i.test(answer) || (key && answer.toLowerCase().includes(key.toLowerCase().replace(/ g$/, "")));
+      return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "mark", input: { correct: Boolean(right), feedback: right ? "Yes, that's it. Nicely reasoned." : "Not yet: check how many hours there are, then multiply." } }], stop_reason: "tool_use", usage: { input_tokens: 500, output_tokens: 60 } }));
+    }
     if (request.tool_choice?.name === "quick_answer") {
       // Quick help: a short answer; it proposes a lesson when the student says they don't understand.
       const message = request.messages[0].content, q = (message.split("<question>")[1] || "").split("</question>")[0];
