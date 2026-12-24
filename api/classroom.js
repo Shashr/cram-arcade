@@ -16,6 +16,7 @@
 
 import crypto from "node:crypto";
 import { db } from "./_db.js";
+import { TRACE_ID } from "./_trace.js";
 import { cors } from "./_cors.js";
 import { tooMany, SLOW_DOWN } from "./_ratelimit.js";
 import { clientIp } from "./_aiguard.js";
@@ -100,7 +101,9 @@ function cleanSet(set) {
     .slice(0, 30);
   const title = clean(set.title, 80);
   if (!title || cards.length < 4) return null;
-  const out = { title, cards, quiz };
+  // An AI set keeps the id of what wrote it, so a student's report can be traced (see _trace.js).
+  const from = TRACE_ID.test(String(set.trace?.id || "")) ? { trace: { id: set.trace.id, model: clean(set.trace.model, 80), at: Number(set.trace.at) || 0 } } : {};
+  const out = { title, cards, quiz, ...from, ...(set.edited === true ? { edited: true } : {}) };
   return JSON.stringify(out).length <= MAX_SET_BYTES ? out : null;
 }
 

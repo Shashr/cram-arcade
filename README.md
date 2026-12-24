@@ -196,6 +196,8 @@ Optional. Without it, everything still works on one device, and tests can be add
 Passwords are stored only as salted scrypt hashes. There is no email service, so a
 forgotten password is reset with the recovery code shown once at sign-up.
 
+**Answer checks.** `/checks.html` runs the accuracy test and lists problems students report. How it works, what it costs and its settings are in [docs/accuracy.md](docs/accuracy.md).
+
 **Developer dashboard.** `/admin.html` shows usage totals (no names, emails or study
 material). It only answers for a Google account with a verified address listed in
 `ADMIN_EMAILS` (comma-separated) in Vercel's Environment Variables. Email-and-password

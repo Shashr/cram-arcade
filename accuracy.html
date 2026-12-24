@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How accurate is the AI? · Study Saga</title>
+  <meta name="description" content="How often Study Saga's AI-written answers are right, how we test it, and what to do when one is wrong.">
+  <link rel="preload" href="fonts/bungee-400.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <meta name="theme-color" content="#2a1a63">
+</head>
+<body>
+  <main class="wrap doc-wrap">
+    <a class="doc-back" href="/">‹ Back to Study Saga</a>
+    <article class="panel doc acc-doc">
+      <h1>How accurate is the AI?</h1>
+      <p class="doc-lead">AI writes your study sets and practice questions, and AI makes mistakes. So we test ours, and show the result here.</p>
+
+      <section class="acc-result" id="acc-result" aria-live="polite"><p>Loading the latest result…</p></section>
+      <section id="acc-subjects" hidden>
+        <h2>By subject</h2>
+        <p>The dot is how it scored. The line is the range the real figure is likely to be in: fewer answers tested means a longer line.</p>
+        <div class="acc-chart" id="acc-chart"></div>
+      </section>
+
+      <h2>How we test it</h2>
+      <ol>
+        <li><strong>We make real sets.</strong> The app writes sets and practice questions for a fixed list of 42 topics and pages of notes across seven high-school subjects, using the same AI and instructions it uses for you.</li>
+        <li><strong>A second, stronger AI answers every question.</strong> It never sees which answer ours marked as right.</li>
+        <li><strong>A person settles it.</strong> One of us checks every question where the two disagree, plus a random one in ten where they agree, because two AIs can make the same mistake.</li>
+        <li><strong>We count it strictly.</strong> A question that's confusing or has two right answers counts as wrong, even if the marked answer is fine.</li>
+      </ol>
+      <p>We only publish a result once at least 200 answers have been tested and every check is finished. If we change the AI model or the instructions we give it, the old result is marked as out of date until we test again.</p>
+
+      <h2>What the number doesn't cover</h2>
+      <ul>
+        <li>It's how the AI did on our test, not a promise about the set in front of you.</li>
+        <li>It covers questions with one short answer. It doesn't cover the voice tutor, Quick help, or how the AI marks your written answers.</li>
+        <li>If your notes have a mistake in them, a set made from those notes can have it too.</li>
+      </ul>
+
+      <h2>If you find a mistake</h2>
+      <p>Press <strong>Report a problem</strong> under the answer. You'll find it on flashcards, quiz and practice questions, exam reviews and Quick help. We save the question, its answer and your note, but not who sent it.</p>
+      <p>Every set the AI writes has an id, shown under its list of terms. It tells us which AI model and which version of our instructions wrote it, so one wrong answer can lead us to others like it.</p>
+      <p>When it matters, check with your textbook or your teacher.</p>
+    </article>
+  </main>
+  <script src="accuracy.js"></script>
+</body>
+</html>

@@ -75,6 +75,9 @@
     },
     "api/tutor.js": {
       "maxDuration": 60
+    },
+    "api/quality.js": {
+      "maxDuration": 300
     }
   },
   "crons": [

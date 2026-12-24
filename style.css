@@ -4499,3 +4499,62 @@ body.reduce-motion .board-flow { animation: none; }
 }
 @media (prefers-reduced-motion: reduce) { .helper-panel { animation: none; } .helper-fab { transition: none; } }
 @media print { .helper { display: none; } }
+
+/* ---------- Report a problem, and where a set came from (report.js) ---------- */
+.report-btn { justify-self: center; min-height: 44px; padding: 8px 12px; font: inherit; font-size: 0.88rem; color: var(--carpet-muted); background: none; border: 0; border-radius: 10px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+.report-btn:active { color: #ffffff; }
+.report-btn:disabled { color: var(--good); text-decoration: none; cursor: default; }
+@media (hover: hover) and (pointer: fine) { .report-btn:not(:disabled):hover { color: #ffffff; } }
+.q-feedback .report-btn, .review-body .report-btn { justify-self: start; margin-left: -12px; }
+.quiz-card > .report-btn { display: block; margin: 4px auto -10px; }
+.report-btn.in-help { align-self: flex-start; min-height: 32px; margin: -6px 0 0 2px; padding: 4px 8px; font-size: 0.8rem; }
+.card-report { display: flex; justify-content: center; min-height: 44px; }
+.card-report:empty { display: none; }
+.terms-origin { margin: 6px auto 14px; max-width: 60ch; font-size: 0.86rem; line-height: 1.5; color: var(--carpet-muted); }
+.trace-id { font-variant-numeric: tabular-nums; letter-spacing: 0.02em; white-space: nowrap; user-select: all; -webkit-user-select: all; color: var(--carpet-text); }
+.set-ready-text a { color: var(--yellow); }
+
+.report-dialog { width: min(480px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+.report-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.report-dialog h2 { margin: 4px 0 14px; }
+.report-about { display: grid; gap: 10px; margin: 0 0 18px; padding-left: 14px; border-left: 3px solid var(--line); border-color: color-mix(in srgb, var(--carpet-muted) 45%, transparent); }
+.report-about dt { font-size: 0.8rem; color: var(--carpet-muted); }
+.report-about dd { margin: 2px 0 0; max-height: 6.2em; overflow-y: auto; overflow-wrap: anywhere; line-height: 1.45; color: var(--text); }
+.report-reasons { display: grid; gap: 2px; margin: 0 0 14px; padding: 0; border: 0; }
+.report-reasons label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 10px; margin: 0 -10px; border-radius: 10px; cursor: pointer; touch-action: manipulation; }
+.report-reasons label[hidden] { display: none; }
+.report-reasons label:has(input:checked) { background: var(--panel-2); }
+.report-reasons label:has(input:focus-visible) { outline: 2px solid var(--yellow); outline-offset: -2px; }
+.report-reasons input { flex: none; width: 20px; height: 20px; margin: 0; accent-color: var(--yellow); outline: none; }
+.report-note-label { display: block; margin-bottom: 6px; font-size: 0.92rem; font-weight: 700; }
+.report-dialog .text-input { width: 100%; font-size: 16px; resize: vertical; }
+.report-dialog .report-fine { margin: 10px 0 14px; font-size: 0.84rem; line-height: 1.5; }
+.report-dialog .status { margin: 0 0 12px; }
+.report-dialog .status:empty { display: none; }
+@media print { .report-btn, .card-report { display: none; } }
+
+/* ---------- The public accuracy page (accuracy.html) ---------- */
+.acc-result { display: grid; gap: 8px 28px; align-items: center; margin: 24px 0 8px; padding: 22px 0; border-top: 2px solid color-mix(in srgb, var(--carpet-muted) 30%, transparent); border-bottom: 2px solid color-mix(in srgb, var(--carpet-muted) 30%, transparent); }
+.acc-result p { margin: 0; }
+.acc-result.has-result { grid-template-columns: auto minmax(0, 1fr); }
+.acc-none { font-size: 1.35rem; color: #ffffff; }
+.doc .acc-number { font-family: "Bungee", var(--body); font-size: clamp(3.4rem, 13vw, 5.6rem); line-height: 1; color: var(--yellow); }
+.acc-says { display: grid; gap: 6px; }
+.doc .acc-main { font-size: 1.2rem; line-height: 1.4; color: #ffffff; }
+.acc-old { grid-column: 1 / -1; padding: 10px 14px; border-radius: 10px; color: #ffe3a8; background: color-mix(in srgb, var(--yellow) 12%, transparent); }
+.acc-chart { display: grid; gap: 12px; margin: 16px 0 8px; }
+.acc-row { display: grid; grid-template-columns: minmax(0, 10.5rem) minmax(0, 1fr) 6.2rem; gap: 14px; align-items: center; font-size: 0.95rem; }
+.acc-track { position: relative; height: 20px; }
+.acc-track::before { content: ""; position: absolute; inset: 9.5px 0 auto; height: 1px; background: color-mix(in srgb, var(--carpet-muted) 28%, transparent); }
+.acc-range { position: absolute; top: 8px; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--learn) 60%, var(--panel)); }
+.acc-dot { position: absolute; top: 4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--learn); box-shadow: 0 0 0 2px var(--panel); }
+.acc-value { font-variant-numeric: tabular-nums; }
+.acc-value small { color: var(--carpet-muted); font-size: 0.86rem; }
+.acc-scale { font-size: 0.8rem; color: var(--carpet-muted); }
+.acc-ticks { display: flex; justify-content: space-between; }
+@media (max-width: 560px) {
+  .acc-result.has-result { grid-template-columns: 1fr; }
+  .acc-row { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; }
+  .acc-track, .acc-ticks { grid-column: 1 / -1; grid-row: 2; }
+  .acc-chart { gap: 16px; }
+}

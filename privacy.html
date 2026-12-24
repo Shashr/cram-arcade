@@ -15,7 +15,7 @@
     <a class="doc-back" href="/">‹ Back to Study Saga</a>
     <article class="panel doc">
       <h1>Privacy Policy</h1>
-      <p class="doc-date">Last updated December 21, 2026</p>
+      <p class="doc-date">Last updated December 24, 2026</p>
       <p>Study Saga was called Cram Arcade until December 2026. Only the name changed: your account, what we collect and how we handle it are the same, and the website address is still cram-arcade.vercel.app.</p>
 
       <h2>Who we are</h2>
@@ -65,6 +65,16 @@
             <td data-label="What we store">Your nickname, nameplate, random player ID, tickets earned in the crew, weekly tickets and boss wins</td>
             <td data-label="How long">Until you leave, or the crew has had no activity for 180 days</td>
           </tr>
+          <tr>
+            <th scope="row">Reporting a problem</th>
+            <td data-label="What we store">The question, its choices, answer and explanation, what you said was wrong, your note if you write one, and the id of the set it came from. Not your name, email, account or device. For a Quick help answer, that includes the question you typed.</td>
+            <td data-label="How long">400 days</td>
+          </tr>
+          <tr>
+            <th scope="row">Anything the AI writes for you</th>
+            <td data-label="What we store">A short record under a random id: which AI model and which version of our instructions wrote it, when, how big it is, and whether it was made from a topic, notes, a file or a set. Never the topic, notes or file themselves, and never who asked. It lets us find out what went wrong when an answer is reported.</td>
+            <td data-label="How long">400 days (30 days for Quick help)</td>
+          </tr>
         </tbody>
       </table>
       <p>What you type in written answers is never sent to your teacher. We never see or store your Google or Microsoft password.</p>
@@ -82,12 +92,12 @@
       <p>So we can see which parts of Study Saga are used and which aren't, the app also keeps daily totals for everyone together: for example tutoring sessions started, practice sessions, mock exams, game rounds, study sets made, pages opened, main buttons pressed, sign-ups, and first visits by people who aren't signed in (counted only by day and by the site they came from). It also counts how many different accounts were active, stored as scrambled codes that can't be turned back into an account and are deleted after 61 days. These totals never include your name, email, study sets, answers or marks. (What the developers can see for each account is described under "Who can see your account" above.) Your grade and the subjects you picked from the built-in list are added to a tally when you finish setting up (a subject you typed in yourself is counted only as "Other"). To measure whether Study Saga helps, when you type in a mark and already have an earlier mark in the same subject, only the difference in points is added to a running total (for example "+5"); the marks themselves, the test and the subject are not sent. The scrambled code also records the first day you used the app and the first day you studied, so we can see what share of students come back and get going; those two dates are all it's stored with.</p>
 
       <h3>Where it's stored</h3>
-      <p>Your account, your synced study sets and progress, your streak, and your classes and crews are kept in a Supabase database on Amazon Web Services in Montreal, Canada. The usage counts described above, the daily AI limits and the record of ended sign-ins are kept with Upstash (a Redis database) on Amazon Web Services in Virginia, United States. Vercel hosts the app, and its servers, also in the United States, handle each request on its way to those databases.</p>
+      <p>Your account, your synced study sets and progress, your streak, and your classes and crews are kept in a Supabase database on Amazon Web Services in Montreal, Canada. The usage counts described above, the daily AI limits, problem reports, the records of what the AI wrote and the record of ended sign-ins are kept with Upstash (a Redis database) on Amazon Web Services in Virginia, United States. Vercel hosts the app, and its servers, also in the United States, handle each request on its way to those databases.</p>
       <p>Accounts, classes and crews were moved from Upstash to the Canadian database in December 2026. A backup copy from that move is still held in the Upstash database as a safeguard, and will be deleted once the move has proved stable.</p>
       <p>Everything travels over encrypted HTTPS/TLS connections, and only the app's owners can open the databases. Sign-ins are signed tokens that last 60 days.</p>
 
       <h2>How we use it and who else sees it</h2>
-      <p>We use your information only to run the features you choose: syncing your progress, showing leaderboards and teacher dashboards, making AI study material, and keeping the app safe from abuse. We don't sell or rent it, show ads, or use it to build profiles. We share it only with the services below, and only for that feature.</p>
+      <p>We use your information only to run the features you choose: syncing your progress, showing leaderboards and teacher dashboards, making AI study material, fixing mistakes that are reported, and keeping the app safe from abuse. Our accuracy test uses topics and notes we wrote ourselves, never yours. We don't sell or rent it, show ads, or use it to build profiles. We share it only with the services below, and only for that feature.</p>
       <table class="doc-table">
         <thead>
           <tr><th scope="col">Service</th><th scope="col">When it's used</th><th scope="col">What it receives</th></tr>
@@ -96,7 +106,7 @@
           <tr>
             <th scope="row">Anthropic (Claude)</th>
             <td data-label="When it's used">"Make it with AI", practice sessions, mock exams, and Quick help (the chat in the corner)</td>
-            <td data-label="What it receives">The notes or topic you enter and any PDFs or photos you attach; a set's terms and facts to write practice questions; your written answers, with their questions and marking points, to be marked. Word documents are read on your device and only their text is sent. For Quick help: the question you type, the last few messages of that chat, your grade, the name of the study set or course you have open, and which page you are on. Study Saga does not keep Quick help chats: they are gone when you close or reload the page.</td>
+            <td data-label="What it receives">The notes or topic you enter and any PDFs or photos you attach; a set's terms and facts to write practice questions; your written answers, with their questions and marking points, to be marked. Word documents are read on your device and only their text is sent. For Quick help: the question you type, the last few messages of that chat, your grade, the name of the study set or course you have open, and which page you are on. Study Saga does not keep Quick help chats: they are gone when you close or reload the page, unless you report an answer, which saves that one question and answer.</td>
           </tr>
           <tr>
             <th scope="row">Google (Gemini)</th>

@@ -10,6 +10,7 @@ import crypto from "node:crypto";
 
 export function startFakeClaude(port) {
   const calls = [];
+  const ctl = { checkerDown: false }; // true: the accuracy test's checking model answers with an error
   const server = http.createServer(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
@@ -26,6 +27,25 @@ export function startFakeClaude(port) {
         ? { answer: "Factoring means writing an expression as a product. For x² + 5x + 6, find two numbers that multiply to 6 and add to 5.", suggest_lesson: true, lesson_topic: "Factoring quadratics", lesson_reason: "This takes a few steps, and a lesson will walk you through them." }
         : { answer: /photosynthesis/i.test(q) ? "Photosynthesis is how plants use light to turn carbon dioxide and water into glucose and oxygen." : "Here is a short answer.", suggest_lesson: false };
       return res.end(JSON.stringify({ content: [{ type: "tool_use", id: "t1", name: "quick_answer", input }], stop_reason: "tool_use", usage: { input_tokens: 700, output_tokens: 90 } }));
+    }
+    // The accuracy test's checker: a different model that can't be forced to use a tool. It answers B to
+    // everything (which is what the fake sets mark as right), except where a test tells it to differ.
+    if (/^save_(answers|verdicts)$/.test(request.tools?.[0]?.name || "")) {
+      const prompt = request.messages[0].content, cards = request.tools[0].name === "save_verdicts";
+      Object.assign(calls.at(-1), { check: prompt, model: request.model, choice: request.tool_choice?.type });
+      if (request.tool_choice?.type !== "auto") { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "tool_choice: only auto and none are supported" } })); }
+      if (ctl.checkerDown) { res.statusCode = 400; return res.end(JSON.stringify({ type: "error", error: { type: "invalid_request_error", message: "model not available" } })); }
+      const parts = [...prompt.matchAll(cards ? /<card n="(\d+)">([\s\S]*?)<\/card>/g : /<question n="(\d+)" type="([^"]*)">([\s\S]*?)<\/question>/g)];
+      const rows = parts.map((m) => {
+        const n = Number(m[1]);
+        if (cards) return { n, verdict: /Term 3\b/.test(m[2]) ? "wrong" : "right", reason: "Checked against the topic." };
+        const type = m[2], q = m[3];
+        if (/Question 2\?/.test(q)) return { n, problem: "none", answer: "C", reason: "C is the better choice." };
+        if (/Question 5\?/.test(q)) return { n, problem: "several_right", answer: "B", reason: "B and D both work." };
+        const answer = type === "multiple choice" ? "B" : type === "true or false" ? "true" : /^calculation/.test(type) ? "12 g" : /release/.test(q) ? "oxygen gas" : "carbon";
+        return { n, problem: "none", answer, reason: "Worked out from scratch." };
+      });
+      return res.end(JSON.stringify({ model: "fake-checker", content: [{ type: "thinking", thinking: "" }, { type: "tool_use", id: "t1", name: request.tools[0].name, input: { [cards ? "verdicts" : "answers"]: rows } }], stop_reason: "tool_use", usage: { input_tokens: 1200, output_tokens: 1500 } }));
     }
     if (request.tool_choice?.name === "question_bank") {
       // One of every format, at whatever level was asked for, so tests can try each kind.
@@ -76,7 +96,7 @@ export function startFakeClaude(port) {
       usage: { input_tokens: 900, output_tokens: 1400 },
     }));
   });
-  return new Promise((resolve) => server.listen(port, () => resolve({ server, calls })));
+  return new Promise((resolve) => server.listen(port, () => resolve({ server, calls, ctl })));
 }
 
 export function startFakeGoogle(port, clientId) {

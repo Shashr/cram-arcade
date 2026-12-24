@@ -521,7 +521,7 @@ async function start() {
   let width = innerWidth, timer = 0;
   addEventListener("resize", () => { if (innerWidth === width) return; width = innerWidth; clearTimeout(timer); timer = setTimeout(() => render(current), 150); });
   // The section links follow the scroll.
-  const links = [...document.querySelectorAll(".ad-nav a")];
+  const links = [...document.querySelectorAll('.ad-nav a[href^="#"]')]; // only the links to sections of this page
   const seen = new Map();
   const spy = new IntersectionObserver((entries) => {
     for (const e of entries) seen.set(e.target.id, e.isIntersecting);

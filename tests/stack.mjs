@@ -59,7 +59,7 @@ export async function startStack({ port = 3000, quiet = false, requireSignIn = f
     await new Promise((r) => setTimeout(r, 100));
   }
   const stop = () => { app.kill(); ai.server.close(); google.server.close(); gemini.server.close(); sbase?.server.close(); };
-  return { url: `http://localhost:${port}`, aiCalls: ai.calls, gemini, supabase: sbase, stop };
+  return { url: `http://localhost:${port}`, aiCalls: ai.calls, aiCtl: ai.ctl, gemini, supabase: sbase, stop };
 }
 
 // `node tests/stack.mjs` (npm run dev): keep it running until you press Ctrl+C.

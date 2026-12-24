@@ -16,9 +16,10 @@ import practice from "./api/practice.js";
 import admin from "./api/admin.js";
 import board from "./api/board.js";
 import ping from "./api/ping.js";
+import quality from "./api/quality.js";
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const apis = { "/api/ping": ping, "/api/generate": generate, "/api/crew": crew, "/api/account": account, "/api/config": config, "/api/classroom": classroom, "/api/tutor": tutor, "/api/practice": practice, "/api/admin": admin, "/api/board": board };
+const apis = { "/api/ping": ping, "/api/quality": quality, "/api/generate": generate, "/api/crew": crew, "/api/account": account, "/api/config": config, "/api/classroom": classroom, "/api/tutor": tutor, "/api/practice": practice, "/api/admin": admin, "/api/board": board };
 
 const types = {
   ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",

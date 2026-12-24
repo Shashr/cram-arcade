@@ -536,6 +536,7 @@ function renderTerms() {
     return li;
   }));
   $("terms-foot").hidden = !canEditSet();
+  window.paintOrigin?.();
 }
 // The example set and sets a teacher assigned can't be changed by the student.
 function canEditSet(kind = state.kind, set = state.set) {
@@ -546,6 +547,8 @@ function showSetReady(note = "") {
   const set = state.set;
   $("set-ready-title").textContent = "Your set is ready and saved to your Library";
   $("set-ready-meta").textContent = `${set.cards.length} flashcards${set.quiz?.length ? ` and ${set.quiz.length} quiz questions` : ""}.${state.kind === "ai" ? " AI can make mistakes, so give the terms a quick check." : ""}${note ? ` ${note}` : ""}`;
+  $("set-ready-accuracy").hidden = true;
+  if (state.kind === "ai") window.accuracyNote?.($("set-ready-accuracy"));
   $("set-ready").hidden = false;
 }
 $("set-ready-x").addEventListener("click", () => { $("set-ready").hidden = true; });
@@ -689,6 +692,7 @@ function saveSet(set, kind, extra = {}) {
   list.unshift({
     title: set.title, cards: set.cards, quiz: set.quiz, kind,
     ...(tidySubject(set.subject) || old?.subject ? { subject: tidySubject(set.subject) || old.subject } : {}),
+    ...(set.trace?.id ? { trace: set.trace } : {}), // which AI model and instructions wrote it (report.js)
     ...(old?.bank ? { bank: old.bank } : {}), ...(old?.pinned ? { pinned: true } : {}),
     ...extra, savedAt: Date.now(),
   });
@@ -3832,11 +3836,11 @@ function loadSet(set, kind) {
   state.learning.clear();
   state.deckAwarded = false;
   state.cardsFed = false;
+  state.kind = kind; // first: whether the set can be edited or reported depends on it
   renderTerms();
   $("set-ready").hidden = true;
   $("view-cards").querySelector(".game-feedback")?.remove();
   state.classCode = set.classCode || null; // results from class sets go to the teacher
-  state.kind = kind;
   $("set-title").textContent = set.title;
   // A plain line under the title says where the set came from and how big it is.
   const source = kind === "class" ? `From ${set.className || "your class"}` : KIND_LABELS[kind] || "Study set";
@@ -3880,6 +3884,7 @@ function renderCard(direction = 0) {
   $("known-count").textContent = state.known.size;
   $("learning-count").textContent = state.learning.size;
   if (direction) replay(fc, direction > 0 ? "enter-right" : "enter-left", 320);
+  window.paintCardReport?.();
 }
 function moveCard(step) {
   state.index = (state.index + step + state.order.length) % state.order.length;
@@ -3984,22 +3989,23 @@ function gameQuestions() {
     const order = shuffle(q.options.map((_, n) => n));
     return { options: order.map((n) => q.options[n]), answer: order.indexOf(q.answer) };
   };
-  for (const q of cardQuestions(set.cards)) out.push({ kind: "card", tier: 0, prompt: q.question, ...mix(q), explain: "" });
+  // `src` is what a question was made from, so a mistake in it can be reported (report.js).
+  for (const q of cardQuestions(set.cards)) out.push({ kind: "card", tier: 0, prompt: q.question, ...mix(q), explain: "", src: { kind: "card", c: set.cards.find((c) => c.front === q.question) || { front: q.question, back: q.options[q.answer] } } });
   for (const q of set.quiz.filter((x) => !x.fromCard)) {
-    out.push({ kind: "quiz", tier: 1, prompt: q.question, ...mix(q), explain: q.explanation || "" });
+    out.push({ kind: "quiz", tier: 1, prompt: q.question, ...mix(q), explain: q.explanation || "", src: { kind: "quiz", q } });
     const right = q.options[q.answer];
     // Only when the question stands on its own without the options ("Which of these..." doesn't).
-    if (typeable(right) && !/which of|of these|of the following|below/i.test(q.question)) out.push({ kind: "type", tier: 3, typed: true, prompt: q.question, accept: [right], explain: q.explanation || "" });
+    if (typeable(right) && !/which of|of these|of the following|below/i.test(q.question)) out.push({ kind: "type", tier: 3, typed: true, prompt: q.question, accept: [right], explain: q.explanation || "", src: { kind: "quiz", q } });
   }
   for (const c of set.cards) {
     // Not when the definition gives the term away by containing it.
     const gives = String(c.back).toLowerCase().includes(String(c.front).trim().toLowerCase());
-    if (typeable(c.front) && String(c.back).length >= 8 && !gives) out.push({ kind: "type", tier: 2, typed: true, prompt: `Which term is this? “${c.back}”`, accept: [c.front], explain: `${c.front}: ${c.back}` });
-    else if (typeable(c.back)) out.push({ kind: "type", tier: 2, typed: true, prompt: c.front, accept: [c.back], explain: `${c.front}: ${c.back}` });
+    if (typeable(c.front) && String(c.back).length >= 8 && !gives) out.push({ kind: "type", tier: 2, typed: true, prompt: `Which term is this? “${c.back}”`, accept: [c.front], explain: `${c.front}: ${c.back}`, src: { kind: "card", c } });
+    else if (typeable(c.back)) out.push({ kind: "type", tier: 2, typed: true, prompt: c.front, accept: [c.back], explain: `${c.front}: ${c.back}`, src: { kind: "card", c } });
   }
   for (const q of Array.isArray(set.bank) ? set.bank : []) {
-    if (q.format === "mc" && ["thinking", "application"].includes(q.cat) && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer)) out.push({ kind: "hard", tier: 2, prompt: q.prompt, ...mix(q), explain: q.explanation || "" });
-    if ((q.format === "short" || q.format === "blank") && Array.isArray(q.accept) && q.accept.length && typeable(q.accept[0])) out.push({ kind: "type", tier: 3, typed: true, prompt: q.prompt, accept: q.accept, explain: q.explanation || "" });
+    if (q.format === "mc" && ["thinking", "application"].includes(q.cat) && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer)) out.push({ kind: "hard", tier: 2, prompt: q.prompt, ...mix(q), explain: q.explanation || "", src: { kind: "practice", q } });
+    if ((q.format === "short" || q.format === "blank") && Array.isArray(q.accept) && q.accept.length && typeable(q.accept[0])) out.push({ kind: "type", tier: 3, typed: true, prompt: q.prompt, accept: q.accept, explain: q.explanation || "", src: { kind: "practice", q } });
   }
   return shuffle(out);
 }
@@ -4159,6 +4165,8 @@ function answer(choice, card) {
   next.textContent = quiz.i + 1 < quizLength() ? "Next question" : "See my score";
   next.addEventListener("click", () => { quiz.i++; renderQuestion(); });
   card.append(next);
+  const report = window.reportGameQuestion?.(q);
+  if (report) card.append(report);
   next.focus();
 }
 

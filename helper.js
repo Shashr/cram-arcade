@@ -64,7 +64,7 @@ async function ask(text) {
   if (!question || busy) return;
   if (typeof needAccount === "function" && !needAccount("ask the AI helper")) return;
   log.querySelector(".helper-intro")?.remove();
-  log.querySelectorAll(".helper-offer").forEach((n) => n.remove()); // an offer not taken goes when the next question is asked
+  log.querySelectorAll(".helper-offer, .report-btn:not(:disabled)").forEach((n) => n.remove()); // an offer not taken goes when the next question is asked
   busy = true; form.classList.add("is-busy"); input.value = "";
   bubble("student", question);
   const wait = bubble("helper", "Thinking…"); wait.classList.add("is-waiting");
@@ -80,6 +80,7 @@ async function ask(text) {
     }
     wait.classList.remove("is-waiting");
     wait.textContent = data.answer;
+    if (window.reportButton) { const r = window.reportButton({ kind: "help", question, answer: data.answer, trace: data.trace || "" }); r.classList.add("in-help"); wait.after(r); }
     turns.push({ role: "student", text: question }, { role: "helper", text: data.answer });
     if (turns.length > 12) turns.splice(0, turns.length - 12);
     if (data.lesson?.topic) offerLesson(data.lesson, question, data.answer);

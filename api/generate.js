@@ -7,6 +7,7 @@ import { liveSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
 import { planOf } from "./_plans.js";
 import { count, seen, studied } from "./_analytics.js";
+import { trace, promptVersion } from "./_trace.js";
 import { LIMITS, AI_ENABLED, costMicro, originAllowed, clientIp, whoIs, usageFor, reserve, settle, chargeExtra } from "./_aiguard.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
@@ -230,6 +231,51 @@ export function parseStudySet(raw, subjects = SUBJECTS) {
   return { title: String(data.title || "Study set").trim().slice(0, 80), cards, quiz, ...(subject ? { subject } : {}), ...(gaps ? { gaps } : {}) };
 }
 
+// The version of the instructions behind a set (see _trace.js): every shape of the prompt, and the form.
+export const SET_PROMPT = promptVersion(
+  ...SIZES.flatMap((want) => [buildPrompt("sample", 0, { cards: 10, quiz: 6, want }), buildPrompt("sample", 1, { cards: 30, quiz: 15, want }, "11")]),
+  STUDY_SET_TOOL,
+);
+export const aiHeaders = () => ({
+  "content-type": "application/json",
+  "x-api-key": process.env.ANTHROPIC_API_KEY,
+  "anthropic-version": "2023-06-01",
+});
+// Asks Claude for the set; if the reply is unusable, tries once more before giving up. The accuracy
+// test (quality.js) calls this same function, so what it measures is what students get.
+// Returns { set, model, spent } with set null when nothing usable came back.
+export async function requestSet({ messages, size, subjects = SUBJECTS, chosen = "" }) {
+  let spent = 0, set = null, model = MODEL;
+  for (let attempt = 1; attempt <= ATTEMPTS && !set; attempt++) {
+    const response = await fetch(`${API}/v1/messages`, {
+      method: "POST",
+      headers: aiHeaders(),
+      body: JSON.stringify({
+        model: MODEL, max_tokens: outputTokensFor(size), messages,
+        tools: [{ ...STUDY_SET_TOOL, input_schema: { ...STUDY_SET_TOOL.input_schema, properties: { ...STUDY_SET_TOOL.input_schema.properties, subject: { type: "string", enum: subjects } } } }],
+        tool_choice: { type: "tool", name: "study_set" },
+      }),
+    }).catch((err) => { console.error("Anthropic request failed", err.message); return null; });
+    if (!response) break;
+    if (!response.ok) {
+      console.error("Anthropic API error", response.status, (await response.text()).slice(0, 300));
+      if (response.status < 500) break;
+      continue;
+    }
+    const data = await response.json();
+    model = data.model || MODEL;
+    spent += costMicro(data.usage?.input_tokens || 0, data.usage?.output_tokens || 0);
+    try {
+      const tool = (data.content || []).find((b) => b.type === "tool_use" && b.name === "study_set");
+      set = parseStudySet(tool ? tool.input : (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""), subjects);
+      if (chosen) set.subject = chosen; // the student's own choice always wins
+    } catch (err) {
+      console.error(`Attempt ${attempt}: unusable reply (stop: ${data.stop_reason})`, err.message);
+    }
+  }
+  return { set, model, spent };
+}
+
 const LIMIT_MESSAGES = {
   person: (who) => who.signedIn
     ? `You've used all ${who.limit} AI study sets for today. You get more at midnight, and "Type my own" has no limit.`
@@ -284,11 +330,7 @@ export default async function handler(req, res) {
     return res.status(429).json({ error: LIMIT_MESSAGES[r.reason](who), ...(u || {}) });
   }
 
-  const headers = {
-    "content-type": "application/json",
-    "x-api-key": process.env.ANTHROPIC_API_KEY,
-    "anthropic-version": "2023-06-01",
-  };
+  const headers = aiHeaders();
   // Size the set to the material: typed text is about 4 characters per token; files are
   // measured exactly below. The prompt is rebuilt once we know.
   const want = SIZES.includes(req.body?.size) ? req.body.size : "standard";
@@ -299,7 +341,7 @@ export default async function handler(req, res) {
   let messages = buildMessages();
   let spent = 0; // what the AI calls really cost, in millionths of a dollar
   let setsUsed = 1; // big files count as 2 or 3
-  let set = null;
+  let set = null, model = MODEL;
   try {
     // Long files are expensive: check their size first (counting tokens is free).
     if (blocks.length) {
@@ -321,32 +363,8 @@ export default async function handler(req, res) {
         return res.status(429).json({ error: `That file is about ${pages} pages, so it uses ${setsUsed} of your AI sets, but you have ${u ? u.left : "fewer"} left today. Upload a shorter part (up to about 4 pages uses 1 set), or try again tomorrow.`, ...(u || {}) });
       }
     }
-    // Ask for the set; if the reply is unusable, try once more before giving up.
-    for (let attempt = 1; attempt <= ATTEMPTS && !set; attempt++) {
-      const response = await fetch(`${API}/v1/messages`, {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          model: MODEL, max_tokens: outputTokensFor(size), messages,
-          tools: [{ ...STUDY_SET_TOOL, input_schema: { ...STUDY_SET_TOOL.input_schema, properties: { ...STUDY_SET_TOOL.input_schema.properties, subject: { type: "string", enum: subjects } } } }],
-          tool_choice: { type: "tool", name: "study_set" },
-        }),
-      });
-      if (!response.ok) {
-        console.error("Anthropic API error", response.status, (await response.text()).slice(0, 300));
-        if (response.status < 500) break;
-        continue;
-      }
-      const data = await response.json();
-      spent += costMicro(data.usage?.input_tokens || 0, data.usage?.output_tokens || 0);
-      try {
-        const tool = (data.content || []).find((b) => b.type === "tool_use" && b.name === "study_set");
-        set = parseStudySet(tool ? tool.input : (data.content || []).filter((b) => b.type === "text").map((b) => b.text).join(""), subjects);
-        if (chosen) set.subject = chosen; // the student's own choice always wins
-      } catch (err) {
-        console.error(`Attempt ${attempt}: unusable reply (stop: ${data.stop_reason})`, err.message);
-      }
-    }
+    const out = await requestSet({ messages, size, subjects, chosen });
+    ({ set, model, spent } = out);
   } catch (err) {
     console.error(err);
   }
@@ -357,5 +375,8 @@ export default async function handler(req, res) {
   if (!set) {
     return res.status(502).json({ error: "Couldn't build a study set from that. Try again, or reword it. (This one didn't count toward your limit.)", ...(u || {}) });
   }
-  return res.status(200).json({ ...set, ...(u || {}), setsUsed, size: want, asked: size.cards });
+  // Where this set came from: kept on the server by id, and sent along with the set.
+  const from = blocks.length ? "file" : text.length > 400 ? "notes" : "topic";
+  const origin = await trace("S", { model, prompt: SET_PROMPT, from, size: want, cards: set.cards.length, quiz: set.quiz.length });
+  return res.status(200).json({ ...set, trace: origin, ...(u || {}), setsUsed, size: want, asked: size.cards });
 }

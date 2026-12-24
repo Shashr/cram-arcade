@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#0c0a1d">
+  <title>Answer checks · Study Saga</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body class="admin-page">
+  <header class="ad-top">
+    <div class="ad-top-in">
+      <a class="ad-brand" href="/" aria-label="Back to Study Saga">
+        <img src="icons/favicon-32.png" alt="" width="20" height="20">
+        <span class="ad-brand-name">Study Saga</span>
+        <span class="ad-brand-sep" aria-hidden="true">/</span>
+        <span class="ad-brand-area">Answer checks</span>
+      </a>
+      <nav class="ad-nav" aria-label="Sections">
+        <a href="#test">Accuracy test</a>
+        <a href="#reports">Reports</a>
+        <a href="#trace">Look up a set</a>
+      </nav>
+      <a class="ad-back" href="admin.html">Dashboard</a>
+    </div>
+  </header>
+
+  <main class="ad-shell admin" id="checks">
+    <div class="ad-hero">
+      <h1 class="ad-title">Are the answers right?</h1>
+      <p class="ad-intro">Test how often the AI's answers are right, check what students report, and look up what wrote any set.</p>
+    </div>
+    <p class="status" id="ck-status" role="status">Loading…</p>
+
+    <div id="ck-body" class="ck-body" hidden>
+      <section class="ad-group" id="test" aria-labelledby="ck-test-title">
+        <header class="ad-group-head"><h2 class="ad-group-title" id="ck-test-title">Accuracy test</h2></header>
+        <p class="ck-public" id="ck-public"></p>
+        <div class="ck-start">
+          <div class="ck-size">
+            <h3 class="ck-h3">Quick look</h3>
+            <p class="ad-desc" id="ck-quick-note"></p>
+            <button class="ad-btn-ghost" id="ck-quick" type="button">Run a quick look</button>
+          </div>
+          <div class="ck-size">
+            <h3 class="ck-h3">Full test</h3>
+            <p class="ad-desc" id="ck-full-note"></p>
+            <button class="ad-btn" id="ck-full" type="button">Run the full test</button>
+          </div>
+        </div>
+        <p class="status" id="ck-run-status" role="status"></p>
+
+        <div class="ck-run" id="ck-run" hidden>
+          <div class="ck-run-head">
+            <h3 class="ck-h3" id="ck-run-title"></h3>
+            <button class="ad-btn" id="ck-continue" type="button" hidden>Continue</button>
+          </div>
+          <div class="ck-progress" id="ck-progress" role="progressbar" aria-label="Cases checked" aria-valuemin="0"><i></i></div>
+          <p class="ad-desc" id="ck-progress-text"></p>
+          <dl class="ad-tiles ck-tiles" id="ck-tiles"></dl>
+          <div class="ck-review" id="ck-review" hidden>
+            <div class="ck-run-head">
+              <h3 class="ck-h3" id="ck-review-title"></h3>
+              <div class="ad-seg ad-seg-small" role="radiogroup" aria-label="Show" id="ck-review-filter">
+                <button type="button" role="radio" data-f="todo" aria-checked="true">To check</button>
+                <button type="button" role="radio" data-f="done" aria-checked="false">Checked</button>
+              </div>
+            </div>
+            <article class="ck-item" id="ck-item" tabindex="-1"></article>
+          </div>
+          <div class="ad-table-wrap"><table class="ad-table ad-num-table" id="ck-subjects"></table></div>
+          <div class="ck-publish" id="ck-publish-row">
+            <p class="ad-desc" id="ck-publish-note"></p>
+            <button class="ad-btn" id="ck-publish" type="button">Publish this result</button>
+            <button class="ad-btn-ghost" id="ck-unpublish" type="button" hidden>Take it down</button>
+          </div>
+        </div>
+
+        <div class="ad-block" id="ck-runs-block" hidden>
+          <h3 class="ck-h3">Every run</h3>
+          <div class="ad-table-wrap"><table class="ad-table ad-num-table" id="ck-runs"></table></div>
+        </div>
+      </section>
+
+      <section class="ad-group" id="reports" aria-labelledby="ck-rep-title">
+        <header class="ad-group-head"><h2 class="ad-group-title" id="ck-rep-title">Reports from students</h2><span class="ad-count" id="ck-rep-count"></span></header>
+        <p class="ad-desc">Reports don't say who sent them. Most wrong answers never get reported, so use these to find problems, not to work out a percentage.</p>
+        <div class="ad-block" id="ck-origins-block" hidden>
+          <h3 class="ck-h3">What wrote the answers that were wrong</h3>
+          <div class="ad-table-wrap"><table class="ad-table ad-num-table" id="ck-origins"></table></div>
+        </div>
+        <div class="ad-seg ad-seg-small ck-rep-filter" role="radiogroup" aria-label="Show" id="ck-rep-filter">
+          <button type="button" role="radio" data-f="todo" aria-checked="true">To check</button>
+          <button type="button" role="radio" data-f="wrong" aria-checked="false">Wrong</button>
+          <button type="button" role="radio" data-f="all" aria-checked="false">All</button>
+        </div>
+        <div class="ck-reports" id="ck-reports"></div>
+      </section>
+
+      <section class="ad-group" id="trace" aria-labelledby="ck-trace-title">
+        <header class="ad-group-head"><h2 class="ad-group-title" id="ck-trace-title">Look up a set</h2></header>
+        <p class="ad-desc">Type the id shown under a set's list of terms, like S-7KQ2M9XA. It says what wrote the set, never who it belongs to.</p>
+        <form class="ck-trace" id="ck-trace-form">
+          <label class="ad-sr" for="ck-trace-id">Set id</label>
+          <input class="text-input" id="ck-trace-id" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="S-7KQ2M9XA" maxlength="10">
+          <button class="ad-btn-ghost" type="submit">Look it up</button>
+        </form>
+        <div id="ck-trace-out" role="status"></div>
+      </section>
+    </div>
+  </main>
+  <script src="checks.js"></script>
+</body>
+</html>

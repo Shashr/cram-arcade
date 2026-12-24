@@ -13,6 +13,7 @@ import { liveSession } from "./_session.js";
 import { needsAccount } from "./_gate.js";
 import { planOf } from "./_plans.js";
 import { count, seen, studied } from "./_analytics.js";
+import { trace, promptVersion } from "./_trace.js";
 import { LIMITS, AI_ENABLED, PRACTICE, ASK, costMicro, originAllowed, clientIp, whoIs, practiceWho, askWho, usageFor, reserve, settle } from "./_aiguard.js";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
@@ -281,12 +282,28 @@ async function askClaude(headers, body, toolName, parse) {
     try {
       const tool = (data.content || []).find((b) => b.type === "tool_use" && b.name === toolName);
       if (!tool) throw new Error("No tool call");
-      return { result: parse(tool.input), spent };
+      return { result: parse(tool.input), spent, model: data.model || MODEL };
     } catch (err) {
       console.error(`Practice attempt ${attempt}: unusable reply (stop: ${data.stop_reason})`, err.message);
     }
   }
-  return { result: null, spent };
+  return { result: null, spent, model: MODEL };
+}
+// The version of the instructions behind a batch of questions (see _trace.js).
+const VERSION_SAMPLE = { title: "sample", material: "sample", counts: { knowledge: 1, thinking: 1, application: 1, communication: 1 } };
+export const PRACTICE_PROMPT = promptVersion(...LEVELS.flatMap((level) => [buildPrompt({ ...VERSION_SAMPLE, level }), buildPrompt({ ...VERSION_SAMPLE, level, ossd: true, grade: "12" })]), BANK_TOOL);
+// Writes a batch of practice questions. The accuracy test (quality.js) uses this too.
+export function requestQuestions({ title, material, level, counts, ossd = false, grade = "" }) {
+  const total = CATEGORIES.reduce((n, c) => n + (counts[c] || 0), 0);
+  return askClaude({ "content-type": "application/json", "x-api-key": process.env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, {
+    max_tokens: Math.min(BUILD_OUTPUT_TOKENS, 500 + total * 330),
+    messages: [{ role: "user", content: buildPrompt({ title, material, level, counts, ossd, grade }) }],
+    tools: [BANK_TOOL],
+  }, "question_bank", (input) => {
+    const questions = (Array.isArray(input?.questions) ? input.questions : []).map((q) => cleanQuestion(q, level, ossd ? "ossd" : "")).filter(Boolean).slice(0, MAX_COUNT);
+    if (questions.length < Math.min(3, total)) throw new Error("Too few usable questions");
+    return questions;
+  });
 }
 
 /* ----- Quick help: the chat in the corner -----
@@ -313,6 +330,7 @@ const ASK_TOOL = {
   description: "Saves the short answer shown to the student, and whether to offer a full lesson.",
   input_schema: { type: "object", properties: { answer: { type: "string" }, suggest_lesson: { type: "boolean" }, lesson_topic: { type: "string" }, lesson_reason: { type: "string" } }, required: ["answer", "suggest_lesson"] },
 };
+const ASK_PROMPT = promptVersion(ASK_SYSTEM, ASK_TOOL);
 const ASK_OUTPUT_TOKENS = 700;
 const ASK_LIMITS = {
   person: (who) => `That's all your quick questions for today. ${who.signedIn ? "They refill at midnight." : "Sign in for more, or come back tomorrow."}`,
@@ -386,7 +404,8 @@ export default async function handler(req, res) {
     const left = (await usageFor(aWho).catch(() => null))?.left ?? null;
     if (!out.result) return res.status(502).json({ error: "Couldn't answer that. Try again. (It didn't count.)", left });
     count("ai_question"); seen(session?.sub, "ai_question");
-    return res.status(200).json({ ...out.result, left });
+    const origin = await trace("Q", { model: out.model, prompt: ASK_PROMPT, from: "question" });
+    return res.status(200).json({ ...out.result, left, trace: origin.id });
   }
 
   // ---- Build questions ----
@@ -409,22 +428,15 @@ export default async function handler(req, res) {
     if (!r.ticket) return refuse(r.reason);
     let out = { result: null, spent: 0 };
     try {
-      out = await askClaude(headers, {
-        max_tokens: Math.min(BUILD_OUTPUT_TOKENS, 500 + total * 330),
-        messages: [{ role: "user", content: buildPrompt({ title, material, level, counts, ossd, grade }) }],
-        tools: [BANK_TOOL],
-      }, "question_bank", (input) => {
-        const questions = (Array.isArray(input?.questions) ? input.questions : []).map((q) => cleanQuestion(q, level, ossd ? "ossd" : "")).filter(Boolean).slice(0, MAX_COUNT);
-        if (questions.length < Math.min(3, total)) throw new Error("Too few usable questions");
-        return questions;
-      });
+      out = await requestQuestions({ title, material, level, counts, ossd, grade });
     } catch (err) { console.error(err); }
     await settle(r.ticket, out.spent, { gotSet: Boolean(out.result) });
     if (out.result) { count("ai_practice"); seen(session?.sub, "ai_practice"); studied(session?.sub); }
     const u = await usageFor(who).catch(() => null);
     console.log("AI practice build", { ok: Boolean(out.result), asked: total, got: out.result?.length, level, cost_usd: out.spent / 1_000_000 });
     if (!out.result) return res.status(502).json({ error: "Couldn't build questions from that set. Try again. (It didn't count.)", ...(u || {}) });
-    return res.status(200).json({ questions: out.result, ...(u || {}) });
+    const origin = await trace("P", { model: out.model, prompt: PRACTICE_PROMPT, from: "set", level, ossd, count: out.result.length });
+    return res.status(200).json({ questions: out.result.map((q) => ({ ...q, trace: origin.id })), trace: origin, ...(u || {}) });
   }
 
   // ---- Mark written answers ----

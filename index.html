@@ -199,6 +199,7 @@
         <h3 class="set-group-title" id="sg-help">Help</h3>
         <button class="set-row set-action" id="set-tour" type="button"><span class="set-name">Show the tour again</span><span class="set-go" aria-hidden="true">›</span></button>
         <button class="set-row set-action" id="set-plans" type="button"><span class="set-name">Plans</span><span class="set-go" aria-hidden="true">›</span></button>
+        <a class="set-row set-action" href="accuracy.html"><span class="set-name">How accurate is the AI?</span><span class="set-go" aria-hidden="true">›</span></a>
         <a class="set-row set-action" href="privacy.html"><span class="set-name">Privacy Policy</span><span class="set-go" aria-hidden="true">›</span></a>
         <a class="set-row set-action" href="terms.html"><span class="set-name">Terms of Use</span><span class="set-go" aria-hidden="true">›</span></a>
       </section>
@@ -859,6 +860,7 @@
         <div class="set-ready-text">
           <strong id="set-ready-title">Your set is ready</strong>
           <span id="set-ready-meta"></span>
+          <span id="set-ready-accuracy" hidden></span>
         </div>
         <div class="set-ready-actions">
           <button class="btn btn-small" id="set-ready-check" type="button">Check the terms</button>
@@ -870,6 +872,7 @@
         <summary><span id="set-terms-label">See all terms</span></summary>
         <ol class="terms-list" id="terms-list"></ol>
         <p class="terms-foot" id="terms-foot">Spotted a mistake? <button class="link-btn" id="terms-edit" type="button">Edit this set</button></p>
+        <p class="terms-origin" id="terms-origin" hidden></p>
       </details>
 
       <nav class="games tabs" role="tablist" aria-label="Games">
@@ -938,6 +941,7 @@
           <button id="known-btn" class="btn btn-good" type="button">Got it</button>
           <button id="shuffle-btn" class="btn btn-quiet" type="button">Shuffle</button>
         </div>
+        <div class="card-report" id="card-report"></div>
         <p class="tally small" id="tally"><span id="known-count">0</span> known, <span id="learning-count">0</span> still learning</p>
       </div>
 
@@ -1314,7 +1318,7 @@
 
   <footer class="wrap foot">
     <p>AI-made study sets can contain mistakes, so double-check anything important.</p>
-    <p>© 2026 Shashank J Reddy and Kush Gupta. All rights reserved. <a href="terms.html">Terms of Use</a> <a href="privacy.html">Privacy Policy</a> <a href="#" id="footer-app" hidden>Android app</a></p>
+    <p>© 2026 Shashank J Reddy and Kush Gupta. All rights reserved. <a href="terms.html">Terms of Use</a> <a href="privacy.html">Privacy Policy</a> <a href="accuracy.html">Accuracy</a> <a href="#" id="footer-app" hidden>Android app</a></p>
   </footer>
 
   <!-- Practice sessions and mock exams: one question at a time, or the whole paper -->
@@ -1347,6 +1351,36 @@
     </div>
   </dialog>
 
+  <!-- Report a problem with something the AI wrote (report.js) -->
+  <dialog id="report" class="session-ask report-dialog" aria-labelledby="report-title">
+    <form id="report-form" novalidate>
+      <div class="report-head">
+        <h2 id="report-title">What's wrong with this?</h2>
+        <button class="sheet-close" type="button" id="report-x" aria-label="Close">×</button>
+      </div>
+      <dl class="report-about">
+        <div><dt>Question</dt><dd id="report-q"></dd></div>
+        <div><dt id="report-a-label">The answer it gives</dt><dd id="report-a"></dd></div>
+      </dl>
+      <fieldset class="report-reasons">
+        <legend class="sr-only">What's wrong</legend>
+        <label><input type="radio" name="report-reason" value="wrong"><span>The answer is wrong</span></label>
+        <label id="report-several"><input type="radio" name="report-reason" value="several"><span>More than one choice is right</span></label>
+        <label><input type="radio" name="report-reason" value="unclear"><span>It's confusing or missing something</span></label>
+        <label><input type="radio" name="report-reason" value="off_topic"><span>It isn't about my topic</span></label>
+        <label><input type="radio" name="report-reason" value="other"><span>Something else</span></label>
+      </fieldset>
+      <label class="report-note-label" for="report-note">What should it say? (optional)</label>
+      <textarea id="report-note" class="text-input" rows="2" maxlength="300"></textarea>
+      <p class="report-fine">We save this question, its answer and your note. We don't save who sent it, so please leave names out.</p>
+      <p class="status" id="report-status" role="status"></p>
+      <div class="card-controls">
+        <button class="btn" type="button" id="report-cancel">Cancel</button>
+        <button class="btn btn-primary" type="submit" id="report-send">Send report</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="app.js"></script>
   <script src="practice.js"></script>
   <script src="sets.js"></script>
@@ -1362,5 +1396,6 @@
 <script src="tutor.js"></script>
 <script src="curriculum.js"></script>
 <script src="helper.js"></script>
+<script src="report.js"></script>
 </body>
 </html>

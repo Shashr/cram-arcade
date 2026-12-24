@@ -67,7 +67,8 @@ function localQuestions(set) {
   for (const q of typeof cardQuestions === "function" ? cardQuestions(cards) : []) {
     out.push({ cat: "knowledge", level: "easy", topic: null, format: "mc", prompt: `What goes with “${q.question}”?`, options: q.options, answer: q.answer, explanation: q.explanation, marks: 1 });
   }
-  return out.map(withId);
+  // Questions made from an AI set carry its id, so a mistake can be traced back to it.
+  return out.map((q) => withId(set.trace?.id ? { ...q, trace: set.trace.id } : q));
 }
 
 // Questions the AI has already built for a set are kept with it (on this device), so the
@@ -512,6 +513,8 @@ function showFeedback(q, i, box) {
   box.append(el("p", "fb-verdict", m.state === "right" ? "Correct." : m.state === "blank" ? "Skipped." : "Not quite."));
   if (m.state !== "right") box.append(el("p", "fb-right", `Answer: ${m.right}`));
   if (q.explanation) box.append(el("p", "fb-why", q.explanation));
+  const report = window.reportPracticeQuestion?.(q, m.right);
+  if (report) box.append(report);
 }
 
 function askSession({ title, text, yes, no, onYes }) {
@@ -775,6 +778,8 @@ function reviewItem(it, n) {
     if (it.state !== "right") body.append(line("Correct answer:", it.right, "right"));
     if (q.explanation) body.append(line("Why:", q.explanation));
   }
+  const report = window.reportPracticeQuestion?.(q, it.right || q.model);
+  if (report) body.append(report);
   box.append(body);
   return box;
 }
