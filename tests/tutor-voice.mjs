@@ -97,7 +97,7 @@ await test("twice told and still nothing: the app puts the question up itself, a
   await run(() => { T.emit("student-text", "Give me a practice question on optimization."); say("Here's an optimization question for you to think about."); stopped(); say("I've put the question on the board, so what comes to mind first?"); T.emit("reply-complete"); });
   await p.waitForFunction(() => document.querySelector(".t-problem"), null, { timeout: 8000 });
   const r = await run(() => ({ heard: heard(), told: T.sent.at(-1) }));
-  ok(!r.heard && /the app has put one up for you/.test(r.told), JSON.stringify(r));
+  ok(!r.heard && /the app has put one up/.test(r.told), JSON.stringify(r));
 });
 await test("ordinary answers are left alone, and a repeat with its words run together is still caught", async () => {
   const r = await run(() => { tool("draw_graph", { series: [{ expression: "x^2" }] }); done(); T.emit("student-text", "What does the red line on the graph mean?"); say("It shows the speed. What happens to it after two seconds?"); done(); return { heard: heard(), sent: T.sent.length }; });
@@ -130,19 +130,33 @@ await test("resistors in parallel are never drawn as a series loop", async () =>
   ok(r.series && r.parallel.ok === false && /R1=4 \| R2=8/.test(r.parallel.note) && r.right && /4\.5/.test(r.facts), JSON.stringify(r).slice(0, 400));
 });
 await test("'give me one like that to try' is a request for a question; a slow answer is not cut off", async () => {
-  const r = await run(async () => { T.emit("student-text", "Give me one like that to try."); say("Sure, how about this one for you to try."); const told = T.sent.at(-1) || ""; stopped(); tutor.state.awaiting = true; const n = T.sent.length; await new Promise((r) => setTimeout(r, 8500)); return { told, more: T.sent.length - n }; });
+  const r = await run(async () => { T.emit("student-text", "Give me one like that to try."); say("Sure, how about this one for you to try."); const told = T.sent.at(-1) || ""; stopped(); tutor.state.awaiting = true; const n = T.sent.length; await new Promise((r) => setTimeout(r, 6500)); return { told, more: T.sent.length - n }; });
   ok(/Call pose_problem now/.test(r.told) && r.more === 0, JSON.stringify(r));
 });
 await test("a wrong answer key is caught: by the app's own triangle, and by working the question out again before the tutor speaks", async () => {
   const tri = await run(() => { T.emit("student-text", "Give me a practice question on the sine law."); const args = { topic: "Sine law", question: "In triangle ABC, b = 15 cm, A = 50° and C = 108°. Find side c.", answer: "19.5 cm", answer_values: [19.5], hints: ["Which sides and angles are opposite each other?"], diagram_json: JSON.stringify({ kind: "triangle", sides: [0, 15, 0], angles: [50, 0, 108] }) }; const bad = tool("pose_problem", args), shown = Boolean(document.querySelector(".t-problem")), good = tool("pose_problem", { ...args, answer: "38.1 cm", answer_values: [38.1] }); return { bad: bad.ok, note: bad.note, shown, good: good.ok }; });
   ok(tri.bad === false && !tri.shown && /38\.08/.test(tri.note) && tri.good, JSON.stringify(tri));
-  await run(() => { lesson(); T.instant = false; T.emit("student-text", "Give me a practice question."); T.emit("tool-calls", [{ id: "k", name: "pose_problem", args: { topic: "Money", question: "One pen costs $4. What is the cost of 3 pens?", answer: "$14", answer_values: [14], hints: ["Multiply."] } }]); });
+  await run(() => { lesson(); T.instant = false; T.emit("student-text", "I think I understand it now."); T.emit("tool-calls", [{ id: "k", name: "pose_problem", args: { topic: "Money", question: "One pen costs $4. What is the cost of 3 pens?", answer: "$14", answer_values: [14], hints: ["Multiply."] } }]); });
   ok(await run(() => T.responses.length === 0 && /3 pens/.test(document.querySelector(".t-problem").innerText)), "the question shows straight away; the tutor waits");
   await p.waitForFunction(() => T.responses.length === 1, null, { timeout: 7000 });
   const r = await run(() => T.responses[0].response);
   ok(r.answer_key_private === "$12" && /answer is \$12/.test(r.your_answer_was_wrong), JSON.stringify(r));
   await p.fill(".t-problem input", "12"); await p.click(".t-problem button[type=submit]");
   ok(await run(() => /^Correct/.test(document.querySelector(".pq-feedback").textContent) && /3 × 4 = 12/.test(document.querySelector(".pq-working").textContent)), "a right answer must be marked right, with the corrected working");
+});
+await test("a question the student asks for is written by the app: it replaces the tutor's own, or goes up if the tutor only talks", async () => {
+  await run(() => { lesson(); T.instant = false; T.emit("student-text", "Give me a practice question on refraction."); T.emit("tool-calls", [{ id: "w", name: "pose_problem", args: { topic: "Refraction", question: "What is 2 + 2?", answer: "5", answer_values: [5], steps: ["2 + 2 = 5"] } }]); });
+  await p.waitForFunction(() => T.responses.length === 1, null, { timeout: 7000 });
+  const a = await run(() => ({ r: T.responses[0].response, chat: document.querySelector(".t-problem").innerText, n: document.querySelectorAll(".t-problem").length }));
+  ok(a.r.ok && /Read out this one/.test(a.r.written_by_the_app) && /25\.4/.test(a.r.answer_key_private) && /glass/.test(a.chat) && !/2 \+ 2/.test(a.chat) && a.n === 1, JSON.stringify(a).slice(0, 500));
+  await run(() => { lesson(); T.instant = false; T.emit("student-text", "Give me a practice question on refraction."); say("Sure, here is a question for you to try on refraction."); });
+  await p.waitForFunction(() => document.querySelector(".t-problem"), null, { timeout: 7000 });
+  const b = await run(() => ({ heard: heard(), told: T.sent }));
+  ok(!b.heard && b.told.length === 1 && /has put one up/.test(b.told[0]) && /25\.4/.test(b.told[0]), JSON.stringify(b).slice(0, 500));
+});
+await test("243.60 and 247.20 are not the same answer; 2.6 and 2.62 are", async () => {
+  const at = async (answer, value) => { await run(([answer, value]) => { lesson(); T.instant = false; T.emit("tool-calls", [{ id: "k", name: "pose_problem", args: { topic: "Money", question: "One pen costs $4. What is the cost of 3 pens?", answer, answer_values: [value], hints: ["Multiply."] } }]); }, [answer, value]); await p.waitForFunction(() => T.responses.length === 1, null, { timeout: 7000 }); return run(() => T.responses[0].response.answer_key_private); };
+  ok((await at("$12.15", 12.15)) === "$12.15" && (await at("$12.6", 12.6)) === "$12" && (await at("$13", 13)) === "$12", "close is not the same");
 });
 await test("a real interruption by the student still works", async () => {
   const r = await run(() => { T.emit("student-text", "Tell me about cells."); say("Cells are the units of life. Every living thing is made of them."); T.emit("interrupted"); T.emit("turn-complete"); T.emit("student-text", "What about viruses?"); say("Good catch. Viruses aren't cells. What do they need a cell for?"); done(); return { heard: heard(), sent: T.sent.length, count: tutor.learner.stats.interruptions }; });

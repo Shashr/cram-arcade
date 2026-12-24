@@ -966,6 +966,7 @@ ${WRITING_RULES}`;
     let out = await askClaude(prompt, "put_it_up", RESCUE_SCHEMA, 3000);
     if (!out.result) { const again = await askGemini([{ text: prompt }], RESCUE_SCHEMA, 4000); out = { ...again, spent: out.spent + again.spent }; }
     const r = out.result;
+    if (r && !/"kind"/.test(String(r.diagram_json || ""))) r.diagram_json = ""; // "{}" is a way of saying none
     const ok = r && (want === "practice" ? str(r.question, 800) && str(r.answer, 300) : str(r.diagram_json, 6000));
     return { result: ok ? { want, title: str(r.title, 80), diagram_json: str(r.diagram_json, 6000), topic: str(r.topic, 70), question: str(r.question, 800), given: cleanList(r.given, 8, 160), find: str(r.find, 200), formula: str(r.formula, 240), steps: (Array.isArray(r.steps) ? r.steps : []).slice(0, 10).map((st) => ({ title: str(st?.title, 60), work: str(st?.work, 400) })).filter((st) => st.work), answer: str(r.answer, 300), answer_values: (Array.isArray(r.answer_values) ? r.answer_values : []).map(Number).filter(Number.isFinite).slice(0, 6), hints: cleanList(r.hints, 3, 260), check: str(r.check, 240), mode: "practice" } : null, spent: out.spent };
   }

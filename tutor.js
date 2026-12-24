@@ -1764,7 +1764,24 @@ function problemCard(p) {
 }
 // The tutor writes a question's answer before its working, so the key is sometimes wrong. Claude works the question out
 // without seeing the key. If it disagrees it tries once more, and only two separate workings that agree replace the key.
-const sameValues = (a, b) => { const has = (x, y) => x.every((v) => y.some((n) => Math.abs(n - v) <= Math.max(0.011, Math.abs(v) * 0.015))); return a.length > 0 && b.length > 0 && (has(a, b) || has(b, a)); };
+// Two answers are the same if they agree to the last place of the less precise one: 2.6 and 2.62 do, 243.60 and 247.20 don't.
+const places = (v) => (String(+v).split(".")[1] || "").length;
+const sameValue = (a, b) => Math.abs(a - b) <= Math.max(0.51 * 10 ** -Math.min(places(a), places(b)), Math.abs(a) * 0.002);
+const sameValues = (a, b) => { const has = (x, y) => x.every((v) => y.some((n) => sameValue(v, n))); return a.length > 0 && b.length > 0 && (has(a, b) || has(b, a)); };
+// A question the student asks for is written by Claude, which works it out before giving its answer. It starts as soon as
+// it is asked for; the live tutor reads it out and coaches. (What the tutor poses by itself is checked with checkKey.)
+function writeQuestion(request) {
+  const w = { used: false };
+  w.ready = practice.api("rescue", { want: "practice", request, said: "", course: state.course ? courseLine(state.course) : "", recent: String(state.session.notes || "").slice(-1200), grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) : "" }).then((r) => (r.question && r.answer ? r : null)).catch((err) => { console.info("[question]", err?.message || err); return null; });
+  return w;
+}
+// Puts up a question the app had written. A picture that fails its checks is left out rather than losing the question.
+function poseWritten(r) {
+  let out = runTool("pose_problem", { ...r, replace_current: true });
+  if (!out.ok && r.diagram_json) out = runTool("pose_problem", { ...r, diagram_json: "", replace_current: true });
+  if (out.ok) checkKey(problems.get(out.problem_id)); // once more, without holding anything up
+  return out;
+}
 async function checkKey(p) {
   const key = () => (p.answerValues || lone(p.answer)).map(Number).filter(Number.isFinite), open = () => p.state === "published" && !p.status;
   if (p.mode !== "practice" || p.validation.answer !== "given by the tutor" || !key().length) return;
@@ -1872,6 +1889,7 @@ function readSpec(v) {
   if (v == null || v === "") return { spec: null };
   let o = v;
   if (typeof v === "string") { try { o = JSON.parse(v.replace(/^```(json)?|```$/g, "").trim()); } catch { return { error: "The diagram was not valid JSON." }; } }
+  if (o && typeof o === "object" && !Object.keys(o).length) return { spec: null }; // "{}": no diagram
   if (!o || typeof o !== "object" || Array.isArray(o) || !o.kind) return { error: "The diagram needs a kind and its fields." };
   return { spec: unnest(o) };
 }
@@ -2203,6 +2221,7 @@ function noteRequest(text) {
   const firm = expect === "practice" || expect === "simpler" || (expect === "diagram" && FIRM.test(text));
   if (expect === "diagram" && !firm && !nothingUp()) expect = null; // "what does the red line on the graph mean?" is a question, not a request for another graph
   state.turn = blankTurn(String(text).slice(0, 300), expect, firm);
+  if (expect === "practice" && !live?.instant && !/\b(set|sheet|worksheet|\d+|two|three|five|ten|some|several|more) (of )?(practice |practise )?(questions|problems)\b/i.test(text)) state.turn.writer = writeQuestion(state.turn.request);
 }
 function afterTurn(said, t) {
   const turn = state.turn || (state.turn = blankTurn());
@@ -2226,25 +2245,25 @@ function afterTurn(said, t) {
 }
 // The tutor promised a diagram or a question twice over and made neither. The server writes the
 // specification with a model that must answer in that form; it then goes through the same checks as any other.
-async function rescue(owed, request, said) {
+async function rescue(owed, request, said, writer = null) {
   const gaveUp = () => {
     addNote(`${settings.name || "Atlas"} said it would put something on the board but didn't, so nothing was added. Ask again, or type exactly what you want to see.`, true);
     tellTutor(`[app: Nothing could be put on the board for "${safe(request).slice(0, 160)}", and the student has been told so. Do not try again and do not say anything is on the board. Help them in words now, in two or three short sentences.]`);
   };
-  if (!/^(diagram|practice)$/.test(owed) || state.rescues >= 8) return gaveUp();
-  state.rescues = (state.rescues || 0) + 1;
+  if (!/^(diagram|practice)$/.test(owed) || (!writer && state.rescues >= 8)) return gaveUp();
+  if (!writer) state.rescues = (state.rescues || 0) + 1;
   const t = live, mine = (gate.rescue = {});
   try {
-    const r = await practice.api("rescue", { want: owed, request: String(request || "").slice(0, 300), said: String(said || "").slice(-700), course: state.course ? courseLine(state.course) : "", recent: String(state.session.notes || "").slice(-1200), grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) : "" });
+    const r = writer ? (await writer.ready) || {} : await practice.api("rescue", { want: owed, request: String(request || "").slice(0, 300), said: String(said || "").slice(-700), course: state.course ? courseLine(state.course) : "", recent: String(state.session.notes || "").slice(-1200), grade: typeof gradeLabel === "function" ? gradeLabel(player.profile?.grade) : "" });
     let out = null;
     if (live !== t || !state.connected || gate.rescue !== mine) return; // the lesson ended, the student moved on, or the tutor has put it up after all
-    if (owed === "practice" && r.question) out = runTool("pose_problem", { ...r, replace_current: true });
+    if (owed === "practice" && r.question) out = poseWritten(r);
     else if (r.diagram_json) { const sp = readSpec(r.diagram_json); if (!sp.error) out = runTool("draw_diagram", { ...sp.spec, title: r.title || sp.spec.title }); }
     testing?.log("app-drew", { by: "rescue", args: r, response: out });
     if (!out?.ok) { console.error("[rescue]", owed, out?.problems || out?.note || "nothing usable came back"); return gaveUp(); }
     state.session.rescued = (state.session.rescued || 0) + 1;
     tellTutor(owed === "practice"
-      ? `[app: You said you would give a practice question and did not call pose_problem, so the app has put one up for you. Problem ${out.problem_id}: "${safe(r.question).slice(0, 300)}". The private answer is ${safe(r.answer)}; the student cannot see it. Read the question out once and wait for their attempt.]`
+      ? `[app: You said you would give a practice question and did not call pose_problem, so the app has put one up. Problem ${out.problem_id}: "${safe(r.question).slice(0, 300)}". The private answer is ${safe(r.answer)}; the student cannot see it. Read the question out once and wait for their attempt.]`
       : `[app: You said you would draw a diagram and did not call the tool, so the app has drawn one for you: a ${safe(out.drawn)}${r.title ? ` titled "${safe(r.title)}"` : ""}. ${out.computed ? `Its values: ${JSON.stringify(out.computed).slice(0, 500)}.` : ""} Explain it part by part using exactly these values. Do not draw it again.]`);
   } catch (err) { console.error("[rescue]", err); gaveUp(); }
 }
@@ -2549,7 +2568,7 @@ function playTutorAudio(b64) {
 //     talking first is stopped at once and told to put it up; if it still doesn't, the app draws it (rescue, above).
 //   - Private planning, invented app messages and "I've drawn it" with nothing drawn are cut before their sound plays.
 const PRIVATE_TALK = /(thinking|thought) process\s*:|\*\*\s*(analy[sz]e|identify|recall|formulate|refine|draft|examine|synthesi[sz]e)\b|\[\s*app\s*:|\bcall:\s*[a-z_]{3,}|\bself-correction\b|\b(default_api|tool_code)\b/i;
-const GATE = { peek: 16, peekMs: 900, board: 24, boardMs: 2500, dropMs: 1500, silentMs: 900, quietMs: 13000 };
+const GATE = { peek: 16, peekMs: 900, board: 24, boardMs: 2500, dropMs: 1500, silentMs: 900, quietMs: 13000, againMs: 8000 };
 // making: words are still arriving. turnOpen: the server hasn't closed that turn yet (it stays open while it plays).
 // drop: throw away what arrives until the interruption takes hold. skipEnd: the next "turn over" is the stopped one's.
 // quietMs is long on purpose: writing a whole practice question can take it 7 seconds, and stopping it starts it over.
@@ -2573,7 +2592,7 @@ function gateResume() {
   for (const calls of gate.calls.splice(0)) live?.emit("tool-calls", calls);
 }
 // If nothing at all comes back, the student isn't left looking at three dots.
-function gateWatch() { clearTimeout(gate.quiet); gate.quiet = setTimeout(() => { if (state.connected && state.awaiting && !gate.spoke) stopTutor("silent"); }, GATE.quietMs); }
+function gateWatch() { clearTimeout(gate.quiet); gate.quiet = setTimeout(() => { if (state.connected && state.awaiting && !gate.spoke) stopTutor("silent"); }, state.turn?.nudges ? GATE.againMs : GATE.quietMs); }
 function gateHeard() { clearTimeout(gate.quiet); clearTimeout(gate.silent); gate.making = gate.turnOpen = true; gate.skipEnd = false; }
 function hearText(text) {
   if (gate.mode === "mute") return;
@@ -2659,6 +2678,13 @@ function stopTutor(why, at = 0) {
   if (why === "private" && heard.length > 60 && !/\[\s*app/i.test(cut)) return;
   const owed = unmet(turn) ? turn.expect : why === "claim" ? "diagram" : null;
   state.awaiting = true; showThinking();
+  // The question is already being written: put that up instead of sending the tutor back for one of its own.
+  if (owed === "practice" && turn.writer && !turn.writer.used) {
+    const w = turn.writer; w.used = true;
+    state.turn = Object.assign(blankTurn(turn.request), { nudges: 1 });
+    rescue(owed, turn.request, "", w);
+    return;
+  }
   if (turn.nudges >= (owed ? 1 : 2)) {
     if (owed) { state.turn = Object.assign(blankTurn(turn.request), { nudges: 1 }); rescue(owed, turn.request, `${heard} ${cut}`); return; }
     state.awaiting = false; hideThinking();
@@ -2805,6 +2831,17 @@ function wire(t) {
   t.addEventListener("tool-calls", (e) => {
     if (gate.drop) { gate.calls.push(e.detail); return; } // asked for by a reply that is being stopped; the server cancels it
     gateHeard();
+    endStudentMsg(); // the tutor has started acting, so the student's request is complete
+    // The student asked for a question and one is being written for them: it goes up in place of the tutor's own.
+    const w = state.turn?.writer;
+    if (w && !w.used && e.detail.some((fc) => fc.name === "pose_problem")) {
+      w.used = true; gate.making = false;
+      w.ready.then((r) => {
+        if (live !== t || !state.connected || state.turn?.writer !== w) return;
+        t.emit("tool-calls", r ? e.detail.map((fc) => (fc.name === "pose_problem" ? { ...fc, args: { ...r, replace_current: true }, written: true } : fc)) : e.detail);
+      });
+      return;
+    }
     echoRelease();
     endStudentMsg(); // the tutor has started acting, so the student's request is complete: note it before counting what the tutor does
     // Asked for together, a new page comes before what goes on it, or the drawing is left behind on the old one.
@@ -2813,7 +2850,7 @@ function wire(t) {
       let response;
       const turn = state.turn || (state.turn = blankTurn());
       if (BOARD_TOOLS.test(fc.name)) { assist.said = ""; assist.graced = false; clearTimeout(assist.wait); }
-      try { response = takeOver(fc) || runTool(fc.name, fc.args); } catch (err) { console.error("[tool]", fc.name, err); response = { ok: false, error: String(err?.message || err), note: "That tool failed inside the app. Nothing was changed on the board. Carry on in words or try once more." }; }
+      try { response = fc.written ? { ...poseWritten(fc.args), written_by_the_app: "The app wrote this question and worked it out, in place of the one you sent. Read out this one." } : takeOver(fc) || runTool(fc.name, fc.args); } catch (err) { console.error("[tool]", fc.name, err); response = { ok: false, error: String(err?.message || err), note: "That tool failed inside the app. Nothing was changed on the board. Carry on in words or try once more." }; }
       // Only what really reached the board counts as a kept promise: a diagram sent back for failing its checks
       // isn't there, so "there it is" afterwards is still a broken promise and gets caught.
       const done = response?.ok !== false && response?.drawn !== false && response?.shown !== false && response?.written !== false;
@@ -2835,7 +2872,7 @@ function wire(t) {
       testing?.log("held", { why: refused ? "refused" : "too early", text: early.slice(0, 600) });
       responses[0].response = { ...responses[0].response, student_has_heard: `${gate.spoke ? "Only what you said before this reply." : "Nothing yet."} ${early ? "What you said before this tool call was not played. " : ""}${refused ? "What was refused is not on the board: correct it and call again before you speak." : "Begin your answer now, using only the values returned here."}` };
     }
-    const posed = responses.find((r) => r.name === "pose_problem" && r.response?.published), problem = posed && problems.get(posed.response.problem_id), checking = problem && checkKey(problem);
+    const posed = responses.find((r) => r.name === "pose_problem" && r.response?.published), problem = posed && problems.get(posed.response.problem_id), checking = problem && !calls.some((fc) => fc.written) && checkKey(problem);
     if (!gate.rescue) { clearTimeout(gate.timer); Object.assign(gate, { mode: "hold", items: [], text: "", timer: 0 }); }
     gate.making = false; // it is waiting for this answer
     const answerBack = () => { t.sendToolResponses(responses); echoWatch(); }; // what comes next may be the whole reply over again
