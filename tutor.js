@@ -1770,8 +1770,7 @@ function poseProblem(args) {
   if (inHand && !args.replace_current && state.turn?.expect !== "practice" && Date.now() - inHand.at < 20 * 60_000) return { ok: false, published: false, stage: "exercise in progress", current_problem: inHand.id, note: `Nothing was changed. The student is still working on problem ${inHand.id}: "${inHand.question.slice(0, 140)}". Answer what they asked about it without giving its answer away (give_hint shows the next hint). Only if the student asked for a different question, call pose_problem again with replace_current true.` };
   const parsed = readSpec(args.diagram ?? args.diagram_json);
   if (parsed.error) return { ok: false, published: false, stage: "diagram", problems: [parsed.error], note: "Nothing was shown. Send diagram_json as one valid JSON object with a kind, then call pose_problem again." };
-  const dia = parsed.spec;
-  let built = null;
+  let dia = parsed.spec, built = null;
   if (dia) {
     built = window.diagrams.build(dia.kind, dia);
     if (!built.ok) return { ok: false, published: false, stage: "diagram validation", problems: built.errors, note: "Nothing was shown, so the question and the diagram cannot disagree. Correct the diagram and call pose_problem again, or call it without a diagram. Do not tell the student a question is on the board yet." };
@@ -1797,7 +1796,16 @@ function poseProblem(args) {
   const listed = (Array.isArray(args.answer_values) ? args.answer_values : []).map(Number).filter(Number.isFinite).slice(0, 6);
   const answers = auto?.answerValues?.map(Number).filter(Number.isFinite) || (listed.length ? listed : lone(answer).slice(0, 6));
   // What the student sees before answering: the same diagram with the answer left off.
-  let shownBuilt = built, hide = null, noDiagram = "";
+  let hide = null, noDiagram = "";
+  // A graph is only shown with a question that gives its function, and only if the answer can't be read straight off it.
+  if (built && practising && built.kind === "function_graph") {
+    const plain = (v) => flat(v).toLowerCase().replace(/[*·×\\(){}[\]]/g, ""), asked = plain(`${question} ${(Array.isArray(args.given) ? args.given : []).join(" ")}`), fns = (Array.isArray(dia.functions) ? dia.functions : []).map((f) => String(f?.expression ?? f ?? ""));
+    const full = window.diagrams.build("function_graph", { ...dia, features: true }), a = full.facts?.analysis || {}, spots = [...(full.facts?.curves || []).flatMap((c) => c.x_intercepts || []), ...(a.turning_points || []).flatMap((q) => [q.x, q.y])].map(Number).filter(Number.isFinite);
+    if (!fns.every((x) => asked.includes(plain(x)))) noDiagram = "none: the graph was of a different function from the one in the question, so it was left out";
+    else if (answers.some((v) => v !== 0 && spots.some((n) => close(n, v)))) noDiagram = "none: the graph would have shown the answer, so it was left out until the student answers";
+    if (noDiagram) { built = null; dia = null; }
+  }
+  let shownBuilt = built;
   if (built && practising) {
     const pb = practiceBuild(dia, answers, `${question} ${(Array.isArray(args.given) ? args.given : []).join(" ")}`);
     hide = pb.hide;
@@ -1837,7 +1845,7 @@ function readSpec(v) {
   let o = v;
   if (typeof v === "string") { try { o = JSON.parse(v.replace(/^```(json)?|```$/g, "").trim()); } catch { return { error: "The diagram was not valid JSON." }; } }
   if (!o || typeof o !== "object" || Array.isArray(o) || !o.kind) return { error: "The diagram needs a kind and its fields." };
-  return { spec: o };
+  return { spec: unnest(o) };
 }
 function currentProblem(id) { return problems.get(id) || problems.get(state.problem) || null; }
 
@@ -2283,6 +2291,14 @@ function takeOver(fc) {
 }
 
 // ----- the tools the tutor calls -----
+// The real colour of each labelled thing in a drawing, so the tutor doesn't guess ("the demand curve, in red").
+function coloursOf(built) {
+  const out = {};
+  for (const t of built?.items || []) if (t.t === "text" && /^(blue|red|green|orange|purple)$/.test(t.c || "") && t.s.length <= 24 && /[a-z]/i.test(t.s) && Object.keys(out).length < 12) out[t.s] = t.c;
+  return Object.keys(out).length ? { colours: out } : {};
+}
+// { kind: "dna", dna: { sequence: … } }: the fields arrived one level too deep.
+const unnest = (o) => { const inner = o && (o[o.kind] ?? o.spec); return inner && typeof inner === "object" && !Array.isArray(inner) ? { ...inner, ...Object.fromEntries(Object.entries(o).filter(([k]) => k !== o.kind && k !== "spec")) } : o; };
 function runTool(name, args) {
   args = args && typeof args === "object" ? args : {};
   switch (name) {
@@ -2364,7 +2380,7 @@ function runTool(name, args) {
       Object.assign(f, { kind: built.kind, spec: args, computed: facts, state: "drawing", error: undefined, title: args.title || f.title, concealed: Boolean(waiting?.hide) });
       if (p) { p.diagram = { kind: built.kind, spec: args }; p.computed = facts; }
       board.replace(id, "checked", { title: args.title, size: "large", _built: built });
-      return { ok: true, replaced: true, id, drawn: built.kind, computed: facts, ...(waiting?.hide ? { hidden_from_student: waiting.hide } : {}), note: "The corrected diagram is being drawn in place of the old one. Tell the student what was wrong and what changed, in one or two sentences." };
+      return { ok: true, replaced: true, id, drawn: built.kind, computed: facts, ...coloursOf(built), ...(waiting?.hide ? { hidden_from_student: waiting.hide } : {}), note: "The corrected diagram is being drawn in place of the old one. Tell the student what was wrong and what changed, in one or two sentences." };
     }
     case "show_demo": return showDemo(args);
     case "draw_diagram": {
@@ -2372,6 +2388,7 @@ function runTool(name, args) {
       // gets the reason and must correct it or explain in words.
       // Some kinds send their fields as one JSON object in a string.
       if (args.spec_json != null && args.spec_json !== "") { let o = args.spec_json; if (typeof o === "string") { try { o = JSON.parse(o.replace(/^```(json)?|```$/g, "").trim()); } catch { return { ok: false, drawn: false, problems: ["spec_json was not valid JSON."], note: "Nothing was drawn. Send spec_json as one valid JSON object and call draw_diagram again." }; } } if (!o || typeof o !== "object" || Array.isArray(o)) return { ok: false, drawn: false, problems: ["spec_json must be one JSON object."], note: "Nothing was drawn. Send spec_json as one JSON object." }; const { spec_json: _drop, ...rest } = args; args = { ...o, ...rest, kind: args.kind || o.kind }; }
+      args = unnest(args);
       // "A right triangle with legs 3 and 4": the student has said where the right angle is, even if the tutor left it out.
       if (args.kind === "triangle" && args.right_angle == null && /\blegs\b[^.?!]{0,16}\d/i.test(state.turn?.request || "")) args = { ...args, right_angle: true };
       // A practice question the student is still working on: nothing that equals its answer goes on the board.
@@ -2385,7 +2402,7 @@ function runTool(name, args) {
       if (!built.ok) return { ok: false, drawn: false, problems: built.errors, note: built.unsupported ? "Nothing was drawn. Explain this in words; do not use draw_sketch to imitate it." : "Nothing was drawn. Correct the specification and call draw_diagram again, or explain in words. Do not use draw_sketch to draw it anyway." };
       const id = trackFigure(board.diagram("checked", { title: args.title, size: args.size || "large", _built: built }), { tool: "draw_diagram", kind: built.kind, title: args.title || "", spec: args, computed: built.facts });
       if (pb?.hide) return { ok: true, id, state: "validated; it draws step by step as you speak", drawn: built.kind, hidden_from_student: pb.hide, private_values_do_not_say: pb.open.facts, note: "It is drawn with the answer left off, because the student has not answered the practice problem yet. Do not say the hidden values." };
-      return { ok: true, id, state: "validated; it draws step by step as you speak", drawn: built.kind, computed: built.facts, shown_as: built.caption, note: "Explain it part by part, in the order it appears. Use these computed values when you talk about the diagram; they are what is on the board. You will be told if drawing fails." };
+      return { ok: true, id, state: "validated; it draws step by step as you speak", drawn: built.kind, computed: built.facts, ...coloursOf(built), shown_as: built.caption, note: "Explain it part by part, in the order it appears. Use these computed values when you talk about the diagram; they are what is on the board. You will be told if drawing fails." };
     }
     case "highlight": {
       // Ids are handed out before the drawing is finished, so they are checked by their number, not by what is up yet.
@@ -2756,7 +2773,9 @@ function wire(t) {
     gateHeard();
     echoRelease();
     endStudentMsg(); // the tutor has started acting, so the student's request is complete: note it before counting what the tutor does
-    const responses = e.detail.map((fc) => {
+    // Asked for together, a new page comes before what goes on it, or the drawing is left behind on the old one.
+    const pages = e.detail.filter((fc) => fc.name === "new_page"), calls = pages.length === 1 ? [...pages, ...e.detail.filter((fc) => fc.name !== "new_page")] : e.detail;
+    const responses = calls.map((fc) => {
       let response;
       const turn = state.turn || (state.turn = blankTurn());
       if (BOARD_TOOLS.test(fc.name)) { assist.said = ""; assist.graced = false; clearTimeout(assist.wait); }

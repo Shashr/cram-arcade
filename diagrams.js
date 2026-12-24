@@ -981,6 +981,7 @@ function molecule(given) {
   const charged = atoms.filter((a) => a.charge);
   if (charged.length) facts.formal_charges = charged.map((a) => ({ atom: `${a.el}${a.n}`, charge: a.charge }));
   const shape = c.nb.length >= 2 ? SHAPES[`${c.nb.length},${Math.floor(c.lone / 2)}`] : null;
+  if (shape) facts.electron_groups_around_central_atom = `${c.nb.length + Math.floor(c.lone / 2)} (a double or triple bond counts as one group): ${c.bonds} bonding pair${c.bonds === 1 ? "" : "s"} and ${Math.floor(c.lone / 2)} lone pair${Math.floor(c.lone / 2) === 1 ? "" : "s"}`;
   if (shape) facts.shape_around_central_atom = { atom: c.el, bonded_atoms: c.nb.length, lone_pairs: Math.floor(c.lone / 2), shape: shape[0], bond_angle: shape[1] };
   return finish(p, { scale: "schematic", facts, note: `Flat structure: it shows what is joined to what${shape ? `. Real shape around ${c.el}: ${shape[0]}, ${shape[1]}` : ""}.` });
 }
@@ -1901,6 +1902,7 @@ function functionGraph(spec) {
     if (Math.abs(c.ys[N]) < 1e-9) zeros.push(x1);
     const uniq = zeros.filter((z, k) => k === 0 || Math.abs(z - zeros[k - 1]) > (x1 - x0) / 200).slice(0, 14);
     const fin = c.ys.filter(Number.isFinite), show = (v) => (usePi ? piStr(v) : Number(fmt(v, 3))), hi = Math.max(...fin), lo = Math.min(...fin), breaks = c.ys.some((y, k) => {
+      if (k && k < N && !Number.isFinite(y)) return Math.abs(c.fn(xs[k] + 1e-7)) > 1e4; // the break sits exactly on a sample
       if (!k || !Number.isFinite(y) || !Number.isFinite(c.ys[k - 1]) || Math.abs(y - c.ys[k - 1]) <= jump) return false;
       // A steep curve (2^x) is not a broken one: zoom in on the jump, and if it closes up there was no break.
       let a = xs[k - 1], b = xs[k], fa = c.ys[k - 1], fb = y; const first = Math.abs(fb - fa);

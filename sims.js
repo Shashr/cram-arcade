@@ -410,7 +410,7 @@ function lightSlits(host, args) {
     for (let m = 1; m <= maxOrder; m++) if (Math.abs((m * a) / d - Math.round((m * a) / d)) < 1e-6 && Math.round((m * a) / d) >= 1) missing.push(m);
     if (cfg.setup === "double_slit") {
       const y1 = yAt(l / d), dark1 = yAt(l / (2 * d));
-      return { ...out, slit_spacing_mm: Number((d * 1e3).toFixed(3)), slit_width_um: Number((a * 1e6).toFixed(1)), fringe_spacing_mm: Number((y1 * 1000).toFixed(3)), first_bright_fringe_mm: Number((y1 * 1000).toFixed(3)), first_dark_fringe_mm: Number((dark1 * 1000).toFixed(3)), bright_fringes_inside_central_envelope: 2 * Math.ceil(ratio - 1e-9) - 1, missing_orders: missing.slice(0, 4) };
+      return { ...out, why: "Light from the two slits travels different distances to each spot. Where the difference is a whole number of wavelengths the waves arrive in step: bright. Where it is half a wavelength off they arrive exactly out of step and cancel: dark. With the slits closer together you must go to a bigger angle before the distances differ by one more wavelength, so the fringes are further apart.", slit_spacing_mm: Number((d * 1e3).toFixed(3)), slit_width_um: Number((a * 1e6).toFixed(1)), fringe_spacing_mm: Number((y1 * 1000).toFixed(3)), first_bright_fringe_mm: Number((y1 * 1000).toFixed(3)), first_dark_fringe_mm: Number((dark1 * 1000).toFixed(3)), bright_fringes_inside_central_envelope: 2 * Math.ceil(ratio - 1e-9) - 1, missing_orders: missing.slice(0, 4) };
     }
     const orders = [];
     for (let m = 1; m <= Math.min(maxOrder, 4); m++) orders.push({ order: m, angle_deg: Number(((Math.asin((m * l) / d) * 180) / Math.PI).toFixed(2)), position_m: Number(yAt((m * l) / d).toFixed(3)) });

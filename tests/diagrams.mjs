@@ -542,7 +542,7 @@ test("function graphs are plotted from the formula: amplitude, period, intercept
   ok(par.x_intercepts.join() === "-2,2" && par.y_intercept === -4 && par.lowest_in_view === -4, JSON.stringify(par));
   ok(/breaks/.test(good("function_graph", { functions: [{ expression: "tan(x)" }] }).facts.curves[0].breaks), "tan x has asymptotes, drawn as breaks");
   for (const expression of ["2^x", "e^x", "x^3 - 2x", "x^5"]) ok(!good("function_graph", { functions: [{ expression }] }).facts.curves[0].breaks, `${expression} is steep, not broken`);
-  for (const expression of ["1/(x-0.3)", "(x+1)/(x-2)", "1/(x-1)^2"]) ok(good("function_graph", { functions: [{ expression }] }).facts.curves[0].breaks, `${expression} has a break`);
+  for (const expression of ["1/x", "1/(x-0.3)", "(x+1)/(x-2)", "1/(x-1)^2"]) ok(good("function_graph", { functions: [{ expression }] }).facts.curves[0].breaks, `${expression} has a break`);
   bad("function_graph", { functions: [{ expression: "sin(x" }] }, /could not be read/);
 });
 test("concept maps: every link must join real boxes, cycles must close, hierarchies must be trees", () => {

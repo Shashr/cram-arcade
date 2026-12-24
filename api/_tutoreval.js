@@ -59,7 +59,7 @@ export function plainProblems(c, lesson) {
   const ev = lesson.events, out = [];
   const lost = new Set(ev.filter((e) => e.type === "figure" && e.outcome === "failed").map((e) => e.id));
   const worked = ev.filter((e) => (e.type === "tool" || e.type === "app-drew") && !failed(e.response) && !lost.has(e.response?.id));
-  const kinds = new Set(worked.flatMap((e) => [e.name, e.response?.drawn, e.args?.kind, e.args?.demo, e.name === "pose_problem" || e.name === "create_practice_set" || e.name === "ask_practice_question" ? "practice" : ""].filter(Boolean).map(String)));
+  const kinds = new Set(worked.flatMap((e) => [e.name, e.response?.drawn, e.args?.kind, e.args?.demo, (e.type === "app-drew" && e.args?.want === "practice") || e.name === "pose_problem" || e.name === "create_practice_set" || e.name === "ask_practice_question" ? "practice" : ""].filter(Boolean).map(String)));
   if (c.draw && !c.draw.some((k) => kinds.has(k))) out.push({ type: "drawing", text: c.draw[0] === "practice" ? "The student asked for a practice question and none was shown." : "The student asked for a drawing and the right one never appeared.", sure: true });
   const said = ev.filter((e) => e.type === "said").map((e) => e.text).join(" ").trim();
   if (!said) out.push({ type: "asked", text: "The tutor never said anything.", sure: true });
