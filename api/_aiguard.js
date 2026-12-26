@@ -77,7 +77,8 @@ const monthKey = () => `aim:${torontoDate().slice(0, 7)}`;
 const minuteKey = () => `aib:${Math.floor(Date.now() / 60_000)}`;
 
 const ALLOWED_ORIGINS = new Set([
-  "https://cram-arcade.vercel.app",
+  "https://studysaga.com", "https://www.studysaga.com",
+  "https://cram-arcade.vercel.app", // the first address; the Android app and older links still use it
   "https://localhost", "capacitor://localhost", // the Android app
   ...String(process.env.AI_ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean),
 ]);
