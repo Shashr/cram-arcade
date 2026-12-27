@@ -5,7 +5,7 @@ say a topic out loud, and Study Saga uses AI to build flashcards, a quiz, a matc
 a boss battle from it. Students earn arcade tickets for real studying, teachers see which
 questions their class keeps missing, and a calendar plans study sessions before each test.
 
-**Try it now:** https://cram-arcade.vercel.app (works in any browser, no install or account needed) &nbsp;·&nbsp; **Android app:** download it from the site on any Android phone
+**Try it now:** https://studysaga.com (works in any browser, no install or account needed) &nbsp;·&nbsp; **Android app:** download it from the site on any Android phone
 
 <p>
   <img src="docs/screenshots/home.png" alt="Study Saga home page with upcoming tests and the study set maker" width="62%">
@@ -139,7 +139,7 @@ ones that apply to it:
 **Helping build it?** Start with [CONTRIBUTING.md](CONTRIBUTING.md): setup in VS Code, free test mode
 (`npm run dev`), the one-command test (`npm test`) and how changes go live.
 
-To just use Study Saga, open **https://cram-arcade.vercel.app**. Nothing to install.
+To just use Study Saga, open **https://studysaga.com**. Nothing to install.
 The steps below are only for someone who wants to run or change the code on their own computer.
 
 1. Install [Node.js](https://nodejs.org) (version 22 or newer).
